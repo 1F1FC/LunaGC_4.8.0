@@ -46,6 +46,14 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
                             && player.getAbilityManager().isAbilityInvulnerable()) break;
 
                     // Handle damage
+                    if (emu.grasscutter.game.ability.ArlecchinoReclaim48.caster(player,
+                            player.getScene().getEntityById(attackResult.getAttackerId())) != null) {
+                        try {
+                            player.getAbilityManager().getArlecchinoReclaim().combatHit(attackResult);
+                        } catch (RuntimeException exception) {
+                            Grasscutter.getLogger().debug("Unable to update Arlecchino's mark ledger", exception);
+                        }
+                    }
                     player.getAttackResults().add(attackResult);
                     player.getEnergyManager().handleAttackHit(hitInfo);
                 }

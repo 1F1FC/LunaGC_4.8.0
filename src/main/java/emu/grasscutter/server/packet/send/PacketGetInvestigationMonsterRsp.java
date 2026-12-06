@@ -9,6 +9,12 @@ import emu.grasscutter.data.GameData;
 
 public class PacketGetInvestigationMonsterRsp extends BasePacket {
 
+    public PacketGetInvestigationMonsterRsp(Player player, WorldDataSystem worldDataManager) {
+        super(PacketOpcodes.GetInvestigationMonsterRsp);
+        this.setData(GetInvestigationMonsterRspOuterClass.GetInvestigationMonsterRsp.newBuilder()
+                .addAllMonsterList(worldDataManager.getWorldBosses(player)).build());
+    }
+
     public PacketGetInvestigationMonsterRsp(
             Player player, WorldDataSystem worldDataManager, List<Integer> cityIdListList) {
         this(player, worldDataManager, cityIdListList, false);

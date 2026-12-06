@@ -14,6 +14,12 @@ public final class Protocol48 {
     private static final Map<String, MessageRule> MESSAGES = load();
     private static final Map<Integer, String> OLD_OPCODES = oldOpcodes();
     private static final Set<String> NATIVE_LOGIN = Set.of("GetPlayerTokenReq", "GetPlayerTokenRsp", "PlayerLoginReq", "PlayerLoginRsp");
+    // Private model envelope, never a field in the 4.8 protocol. Preserve native layout
+    // features (doors, stairs, furniture groups, planting) that the editable model omits.
+    private static final int HOME_LAYOUT_EXTRAS = 60001;
+    private static final Set<String> HOME_LAYOUTS = Set.of("HomeSceneArrangementInfo",
+            "HomeBlockArrangementInfo", "HomeFurnitureData", "HomeFurnitureGroupData",
+            "HomeFurnitureCustomSuiteData", "HomeBlockFieldData", "HomePlantFieldData");
 
     private Protocol48() {}
 
@@ -90,6 +96,7 @@ public final class Protocol48 {
                 || packet instanceof ExpeditionMessages53.ExpeditionPacket) return packet;
         String name = packet.getClass().getSimpleName();
         name = name.startsWith("Packet") ? name.substring(6) : OLD_OPCODES.get(packet.getOpcode());
+        if ("Windy".equals(name)) name = "WindSeedClientNotify";
         if (name == null) return null;
         if (NATIVE_LOGIN.contains(name)) return packet;
         int id = opcode(name);
@@ -121,9 +128,21 @@ public final class Protocol48 {
         if (rule == null) throw new IOException("No 4.8 layout for " + name);
         var bytes = new ByteArrayOutputStream(payload.length);
         var out = CodedOutputStream.newInstance(bytes);
+        boolean homeLayout = HOME_LAYOUTS.contains(name);
+        var extras = reverse && homeLayout ? new ByteArrayOutputStream() : null;
+        var extrasOut = extras == null ? null : CodedOutputStream.newInstance(extras);
         var in = CodedInputStream.newInstance(payload);
         for (int tag; (tag = in.readTag()) != 0;) {
             int number = tag >>> 3, wire = tag & 7;
+            if (!reverse && homeLayout && number == HOME_LAYOUT_EXTRAS && wire == 2) {
+                var original = com.google.protobuf.UnknownFieldSet.parseFrom(in.readByteArray());
+                for (var extra : original.asMap().entrySet()) {
+                    // A mapped field is always emitted from the current editable model.
+                    if (rule.fields.values().stream().noneMatch(f -> f.to == extra.getKey()))
+                        extra.getValue().writeTo(extra.getKey(), out);
+                }
+                continue;
+            }
             FieldRule field = null;
             int target = 0;
             if (reverse) {
@@ -139,7 +158,9 @@ public final class Protocol48 {
                 if (field != null) target = field.to;
             }
             if (field == null || (wire != field.wire && !(field.packed && wire == 2))) {
-                if (!in.skipField(tag)) throw new IOException("Unexpected protobuf group");
+                boolean skipped = reverse && homeLayout
+                        ? in.skipField(tag, extrasOut) : in.skipField(tag);
+                if (!skipped) throw new IOException("Unexpected protobuf group");
                 continue;
             }
             switch (wire) {
@@ -156,6 +177,10 @@ public final class Protocol48 {
                 }
                 default -> throw new IOException("Unsupported protobuf wire type " + wire);
             }
+        }
+        if (extrasOut != null) {
+            extrasOut.flush();
+            if (extras.size() != 0) out.writeByteArray(HOME_LAYOUT_EXTRAS, extras.toByteArray());
         }
         out.flush();
         byte[] result = bytes.toByteArray();

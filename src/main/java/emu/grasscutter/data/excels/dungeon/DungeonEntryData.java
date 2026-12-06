@@ -16,6 +16,7 @@ public class DungeonEntryData extends GameResource {
     private int sceneId;
     private boolean isShowInAdvHandbook;
     private boolean isDefaultOpen;
+    private int[] cooldownTipsDungeonId;
     private DungunEntryType type;
     private DungeonEntryCondCombType condComb;
     private List<DungeonEntryCondition> satisfiedCond;

@@ -56,7 +56,8 @@ public class HomeWorld extends World {
     }
 
     public int getActiveOutdoorSceneId() {
-        return this.getHost().getCurrentRealmId() + 2000;
+        var module = GameData.getHomeWorldModuleDataMap().get(this.getHost().getCurrentRealmId());
+        return module == null ? -1 : module.getWorldSceneId();
     }
 
     public int getActiveIndoorSceneId() {
@@ -66,7 +67,7 @@ public class HomeWorld extends World {
     }
 
     public boolean isRealmIdValid() {
-        return this.getSceneById(this.getHost().getCurrentRealmId() + 2000) != null;
+        return getActiveOutdoorSceneId() > 0 && this.getSceneById(getActiveOutdoorSceneId()) != null;
     }
 
     @Override
@@ -176,7 +177,8 @@ public class HomeWorld extends World {
         }
 
         var sceneData = GameData.getSceneDataMap().get(sceneId);
-        if (sceneData != null) {
+        if (sceneData != null && (sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_WORLD
+                || sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_ROOM)) {
             scene = new HomeScene(this, sceneData);
             this.registerScene(scene);
             return (HomeScene) scene;

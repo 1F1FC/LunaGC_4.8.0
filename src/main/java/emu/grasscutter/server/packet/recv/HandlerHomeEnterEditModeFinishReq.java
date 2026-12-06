@@ -16,7 +16,8 @@ public class HandlerHomeEnterEditModeFinishReq extends PacketHandler {
          * This packet is about the edit mode
          */
 
-        var scene = (HomeScene) session.getPlayer().getScene();
+        if (!(session.getPlayer().getScene() instanceof HomeScene scene)
+                || session.getPlayer().getCurHomeWorld().getHost().getUid() != session.getPlayer().getUid()) return;
         scene.onEnterEditModeFinish();
 
         session.send(new PacketHomeEnterEditModeFinishRsp());

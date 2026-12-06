@@ -184,6 +184,12 @@
       "giveall_success": "Successfully gave all items.",
       "description": "Gives an item to you or the specified player. Can also give all weapons, avatars and/or materials, and can construct custom artifacts."
     },
+    "gamespeed": {
+      "description": "Set client game speed with a custom positive multiplier.",
+      "list": "Presets: %s; custom: /speed 12.345x; reset: /speed 1.",
+      "invalid": "Enter a finite positive multiplier, e.g. /speed 1.25, or use /speed list.",
+      "sent": "Sent %sx game speed to the target client. Use /speed 1 to reset."
+    },
     "bol": {
       "description": "View, set or clear the current avatar Bond of Life; now shows its percentage and HP amount.",
       "no_avatar": "No current avatar is available, or its maximum HP is invalid.",

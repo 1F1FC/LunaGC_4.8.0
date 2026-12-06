@@ -287,11 +287,17 @@ public class ConfigContainer {
         public HandbookOptions handbook = new HandbookOptions();
 
         public static class InventoryLimits {
-            public int weapons = 2000;
-            public int relics = 2000;
-            public int materials = 2000;
-            public int furniture = 2000;
-            public int all = 30000;
+            public int weapons = Integer.MAX_VALUE;
+            public int relics = Integer.MAX_VALUE;
+            public int materials = Integer.MAX_VALUE;
+            public int furniture = Integer.MAX_VALUE;
+            public int all = Integer.MAX_VALUE;
+            // Keep native stackLimit for reusable-item semantics; only admission uses this limit.
+            public int stackableItems = Integer.MAX_VALUE;
+
+            public int stackLimit(int resourceLimit) {
+                return stackableItems > 0 ? Math.max(resourceLimit, stackableItems) : resourceLimit;
+            }
         }
 
         public static class AvatarLimits {

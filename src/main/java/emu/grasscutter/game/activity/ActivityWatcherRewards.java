@@ -93,10 +93,11 @@ public final class ActivityWatcherRewards {
             if (tab == null) return false;
             long count = type == ItemType.ITEM_WEAPON || type == ItemType.ITEM_RELIQUARY
                     ? item.getCount() : (long) tab.getItemCountById(item.getItemId()) + item.getCount();
-            if (type == ItemType.ITEM_MATERIAL && count > item.getItemData().getStackLimit()) return false;
+            if ((type == ItemType.ITEM_MATERIAL || type == ItemType.ITEM_FURNITURE)
+                    && count > item.getItemData().getInventoryStackLimit()) return false;
             if (tab.getItemById(item.getItemId()) == null) newSlots.merge(tab, 1, Integer::sum);
         }
         return newSlots.entrySet().stream().allMatch(entry ->
-                entry.getKey().getSize() + entry.getValue() <= entry.getKey().getMaxCapacity());
+                (long) entry.getKey().getSize() + entry.getValue() <= entry.getKey().getMaxCapacity());
     }
 }

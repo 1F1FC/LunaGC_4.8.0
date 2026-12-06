@@ -52,6 +52,12 @@ public final class AbilityManager extends BasePlayerManager {
     private int burstCasterId;
     private int burstSkillId;
     private volatile FurinaTeamWaterWalk furinaTeamWaterWalk;
+    private ArlecchinoReclaim48 arlecchinoReclaim;
+
+    public synchronized ArlecchinoReclaim48 getArlecchinoReclaim() {
+        if (arlecchinoReclaim == null) arlecchinoReclaim = new ArlecchinoReclaim48(player);
+        return arlecchinoReclaim;
+    }
 
     public synchronized FurinaTeamWaterWalk getFurinaTeamWaterWalk() {
         if (furinaTeamWaterWalk == null) furinaTeamWaterWalk = new FurinaTeamWaterWalk(player);
@@ -228,6 +234,13 @@ public final class AbilityManager extends BasePlayerManager {
             Grasscutter.getLogger()
                     .trace("Target: " + this.player.getScene().getEntityById(invoke.getHead().getTargetId()));
         }
+        // Metadata updates can carry their originating action's local ID. They still need
+        // to create/remove the modifier; routing them as actions loses its onAdded effects.
+        if (invoke.getArgumentType() == emu.grasscutter.net.proto.AbilityInvokeArgumentOuterClass
+                .AbilityInvokeArgument.ABILITY_INVOKE_ARGUMENT_META_MODIFIER_CHANGE) {
+            this.handleModifierChange(invoke);
+            return;
+        }
         if (invoke.getHead().getLocalId() != 0) {
             this.handleServerInvoke(invoke);
             return;
@@ -332,6 +345,8 @@ public final class AbilityManager extends BasePlayerManager {
         if (currentAvatar == null || currentAvatar.getId() != casterId) {
             return;
         }
+        if (currentAvatar.getAvatar().getAvatarId() == 10000096)
+            getArlecchinoReclaim().skillStarted(currentAvatar, skillId);
 
         var skillData = GameData.getAvatarSkillDataMap().get(skillId);
         if (skillData == null) {
@@ -446,8 +461,7 @@ public final class AbilityManager extends BasePlayerManager {
         var modChange = AbilityMetaModifierChange.parseFrom(invoke.getAbilityData());
         var head = invoke.getHead();
 
-        if (head.getInstancedAbilityId() == 0 || head.getInstancedModifierId() > 2000)
-            return; // Error: TODO: display error
+        if (head.getInstancedModifierId() == 0) return;
 
         if (head.getIsServerbuffModifier()) {
             // TODO
@@ -472,7 +486,7 @@ public final class AbilityManager extends BasePlayerManager {
                 // Get ability from target entity
                 var targetEntity = this.player.getScene().getEntityById(head.getTargetId());
                 if (targetEntity != null) {
-                    if ((head.getInstancedAbilityId() - 1) < targetEntity.getInstancedAbilities().size()) {
+                    if (head.getInstancedAbilityId() > 0 && (head.getInstancedAbilityId() - 1) < targetEntity.getInstancedAbilities().size()) {
                         instancedAbility =
                                 targetEntity.getInstancedAbilities().get(head.getInstancedAbilityId() - 1);
                         if (instancedAbility != null) instancedAbilityData = instancedAbility.getData();
@@ -482,17 +496,17 @@ public final class AbilityManager extends BasePlayerManager {
 
             if (instancedAbilityData == null) {
                 // search on entity base id
-                if ((head.getInstancedAbilityId() - 1) < entity.getInstancedAbilities().size()) {
+                if (head.getInstancedAbilityId() > 0 && (head.getInstancedAbilityId() - 1) < entity.getInstancedAbilities().size()) {
                     instancedAbility = entity.getInstancedAbilities().get(head.getInstancedAbilityId() - 1);
                     if (instancedAbility != null) instancedAbilityData = instancedAbility.getData();
                 }
             }
 
-            if (instancedAbilityData == null) {
-                // Search for the parent ability
-
-                // TODO: Research about hash
-                instancedAbilityData = GameData.getAbilityData(modChange.getParentAbilityName().getStr());
+            var parentName = Ability.getAbilityName(modChange.getParentAbilityName());
+            if (parentName != null && (instancedAbilityData == null
+                    || !parentName.equals(instancedAbilityData.abilityName))) {
+                instancedAbilityData = GameData.getAbilityData(parentName);
+                instancedAbility = null;
             }
 
             if (instancedAbilityData == null) {
@@ -500,14 +514,17 @@ public final class AbilityManager extends BasePlayerManager {
                 return; // TODO: Display error message
             }
 
-            var modifierArray = instancedAbilityData.modifiers.values().toArray();
-            if (modChange.getModifierLocalId() >= modifierArray.length) {
+            // Modifier local IDs follow the ordinal order used by AbilityData.initializeModifiers.
+            var modifierNames = new ArrayList<>(new TreeSet<>(instancedAbilityData.modifiers.keySet()));
+            if (modChange.getModifierLocalId() < 0 || modChange.getModifierLocalId() >= modifierNames.size()) {
                 Grasscutter.getLogger()
                         .trace("Modifier local id {} not found", modChange.getModifierLocalId());
                 return;
             }
 
-            var modifierData = (AbilityModifier) modifierArray[modChange.getModifierLocalId()];
+            var modifierName = modifierNames.get(modChange.getModifierLocalId());
+            var modifierData = instancedAbilityData.modifiers.get(modifierName);
+            var previousModifier = entity.getInstancedModifiers().get(head.getInstancedModifierId());
             if (entity.getInstancedModifiers().containsKey(head.getInstancedModifierId())) {
                 Grasscutter.getLogger()
                         .trace(
@@ -532,6 +549,13 @@ public final class AbilityManager extends BasePlayerManager {
                     new AbilityModifierController(instancedAbility, instancedAbilityData, modifierData);
 
             entity.getInstancedModifiers().put(head.getInstancedModifierId(), modifier);
+
+            // These 4.8 onAdded actions arrive as modifier changes, without an action invocation.
+            if (previousModifier == null || previousModifier.getModifierData() != modifierData
+                    || previousModifier.getAbilityData() != instancedAbilityData) {
+                getArlecchinoReclaim().onModifierAdded(entity, instancedAbility,
+                        instancedAbilityData, modifierName, modifierData, modChange.getApplyEntityId());
+            }
 
             // TODO: Add all the ability modifier property change
         } else if (modChange.getAction() == ModifierAction.MODIFIER_ACTION_REMOVED) {

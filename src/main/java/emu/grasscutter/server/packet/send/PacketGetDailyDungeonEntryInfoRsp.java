@@ -36,8 +36,13 @@ public class PacketGetDailyDungeonEntryInfoRsp extends BasePacket {
         var id = data.getId();
 
         var point = GameData.getScenePointEntryById(data.getSceneId(), dungeonEntryId);
-        if (point == null || point.getPointData().getDungeonIds() == null) return null;
-        var candidates = Arrays.stream(point.getPointData().getDungeonIds())
+        if (point == null || point.getPointData() == null) return null;
+        point.getPointData().updateDailyDungeon();
+        var ids = point.getPointData().getDungeonIds();
+        // Trounce entrances use a client roster; the entry table retains its real difficulty IDs.
+        if (ids == null || ids.length == 0) ids = data.getCooldownTipsDungeonId();
+        if (ids == null || ids.length == 0) return null;
+        var candidates = Arrays.stream(ids)
                 .mapToObj(dungeon -> GameData.getDungeonDataMap().get(dungeon)).filter(Objects::nonNull).toList();
         if (candidates.isEmpty()) return null;
         var order = Comparator.comparingInt(emu.grasscutter.data.excels.dungeon.DungeonData::getLimitLevel)

@@ -63,7 +63,8 @@ class HandbookListsProtocolTest {
         router=allocate(GameServerPacketHandler.class);
         set(router,GameServerPacketHandler.class,"handlers",new Int2ObjectOpenHashMap<PacketHandler>());
         for(var c:List.of(HandlerGetDailyDungeonEntryInfoReq.class,HandlerGetInvestigationMonsterReq.class,
-                HandlerGetDungeonEntryExploreConditionReq.class))router.registerPacketHandler(c);
+                HandlerGetDungeonEntryExploreConditionReq.class,
+                HandlerInteractDailyDungeonInfoNotify.class))router.registerPacketHandler(c);
         entry(1,3,48,true,25); entry(2,6,50,true,0); entry(3,3,51,false,0); entry(4,3,52,true,0);
         point(3,48,100,101); point(6,50,102); point(3,51,100);
         for(int id:new int[]{100,101,102})GameData.getDungeonDataMap().put(id,JSON.fromJson(
@@ -113,6 +114,14 @@ class HandbookListsProtocolTest {
         var rows=daily(3);assertEquals(1,rows.size());var entry=(Message)rows.get(0);
         assertEquals(48,field(entry,1));assertEquals(1,field(entry,2));assertEquals(true,field(entry,4));
         assertEquals(100,field(entry,14));assertEquals(100,field((Message)field(entry,15),4));
+    }
+    @Test void openingHandbookRefreshesDomainsAfterClientClearsItsList() throws Exception {
+        router.handle(session,4086,new byte[0],new byte[0]);
+        var rows=(List<?>)field(last("GFACBHDOGGH",22067),6);
+        assertEquals(2,rows.size());
+    }
+    @Test void requestFromSpecialSceneStillReturnsTheDomainCatalog() throws Exception {
+        assertEquals(2,daily(2001).size());
     }
     @Test void recommendedDifficultyRespectsAdventureRank()throws Exception{
         player.rank=60;var row=(Message)daily(3).get(0);assertEquals(101,field(row,14));

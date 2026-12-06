@@ -1547,7 +1547,7 @@ public class Player implements PlayerHook, FieldFetch {
         // Packets
         session.send(new PacketPlayerDataNotify(this)); // Player data
         session.send(new PacketStoreWeightLimitNotify());
-        session.send(new PacketPlayerStoreNotify(this));
+        PacketPlayerStoreNotify.inventoryPackets(this.getInventory()).forEach(session::send);
         session.send(new PacketAvatarDataNotify(this));
 
         this.getProgressManager().onPlayerLogin();

@@ -108,7 +108,7 @@ public class GameItem {
                 this.addAppendProps(data.getAppendPropNum());
                 break;
             default:
-                this.count = Math.min(count, data.getStackLimit());
+                this.count = Math.min(count, data.getInventoryStackLimit());
         }
     }
 

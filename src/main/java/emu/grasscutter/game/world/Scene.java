@@ -49,6 +49,7 @@ import javax.annotation.Nullable;
 import lombok.*;
 
 public class Scene {
+    private final WorldBossSpawn48 worldBossSpawns = new WorldBossSpawn48();
     @Getter private final World world;
     @Getter private final SceneData sceneData;
     @Getter private final List<Player> players;
@@ -571,6 +572,7 @@ public class Scene {
         }
 
         if (this.getScriptManager().isInit()) {
+            if (worldBossSpawns != null) worldBossSpawns.tick(this);
             // this.checkBlocks();
             this.checkGroups();
         } else {

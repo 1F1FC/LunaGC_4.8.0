@@ -47,5 +47,10 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // Rsp
         session.send(new PacketEnterSceneDoneRsp(player));
+
+        // The 4.8 handbook consumes an initial domain list even before issuing a query.
+        // Supply the main-world catalog after the client finishes initializing its scene data.
+        session.send(new PacketGetDailyDungeonEntryInfoRsp(player, 3));
+        session.send(new PacketGetInvestigationMonsterRsp(player, session.getServer().getWorldDataSystem()));
     }
 }

@@ -257,7 +257,7 @@ class RewardsHandbookV50ProtocolTest {
         assertEquals(old.getInvestigationChapterRewards(),restored.getInvestigationChapterRewards());assertEquals(old.getInvestigationWorldEvents(),restored.getInvestigationWorldEvents());
     }
     @Test void combinedDuplicateStacksCannotOverflowAndLoseForgeOutputs() {
-        var data=GameData.getItemDataMap().get(104011);int cap=data.getStackLimit();assertTrue(cap>0);
+        var data=GameData.getItemDataMap().get(104011);int cap=data.getInventoryStackLimit();assertTrue(cap>0);
         assertFalse(InventoryCapacity50.canReceive(player.inventory,List.of(new GameItem(104011,cap),new GameItem(104011,1))));
         assertTrue(InventoryCapacity50.canReceive(player.inventory,List.of(new GameItem(104011,cap-1),new GameItem(104011,1))));
     }

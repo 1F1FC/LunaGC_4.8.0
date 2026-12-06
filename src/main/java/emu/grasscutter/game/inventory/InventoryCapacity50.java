@@ -12,11 +12,11 @@ public final class InventoryCapacity50 {
             if(item.getItemType()==ItemType.ITEM_VIRTUAL)continue;
             var tab=inventory.getInventoryTab(item.getItemType());if(tab==null)return false;
             long count=counts.merge(item.getItemId(),(long)item.getCount(),Long::sum);
-            if(item.getItemType()==ItemType.ITEM_MATERIAL) {
-                if(count+tab.getItemCountById(item.getItemId())>item.getItemData().getStackLimit())return false;
+            if(item.getItemType()==ItemType.ITEM_MATERIAL || item.getItemType()==ItemType.ITEM_FURNITURE) {
+                if(count+tab.getItemCountById(item.getItemId())>item.getItemData().getInventoryStackLimit())return false;
                 if(count==item.getCount()&&tab.getItemById(item.getItemId())==null)slots.merge(tab,1,Integer::sum);
             } else slots.merge(tab,item.getCount(),Integer::sum);
         }
-        return slots.entrySet().stream().allMatch(entry -> entry.getKey().getSize()+entry.getValue()<=entry.getKey().getMaxCapacity());
+        return slots.entrySet().stream().allMatch(entry -> (long)entry.getKey().getSize()+entry.getValue()<=entry.getKey().getMaxCapacity());
     }
 }
