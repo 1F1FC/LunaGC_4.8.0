@@ -62,6 +62,9 @@ def generate():
         for key, field in list(rule['fields'].items()):
             if field['child'] and field['child'] not in rules:
                 del rule['fields'][key]
+    # Retain explicitly audited bridge rules whose legacy API has no descriptor
+    # equivalent (including the private model fields used by older Java sources).
+    rules.update(override.get('runtime_rules', {}))
     target = REPO / 'src/main/resources/proto48/runtime.json'
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps({'messages': rules}, separators=(',', ':')) + '\n', 'utf-8')

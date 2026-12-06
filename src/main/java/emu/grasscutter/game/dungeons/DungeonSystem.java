@@ -59,29 +59,45 @@ public final class DungeonSystem extends BaseGameSystem {
      * @param pointId The dungeon point ID.
      */
     public void sendEntryInfoFor(Player player, int pointId, int sceneId) {
-        sendEntryInfoFor(player, List.of(emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair
-                .newBuilder().setKey(sceneId).setValue(pointId).build()));
+        sendEntryInfoFor(
+                player,
+                List.of(
+                        emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair.newBuilder()
+                                .setKey(sceneId)
+                                .setValue(pointId)
+                                .build()));
     }
 
-    public void sendEntryInfoFor(Player player, List<emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair> requested) {
-        var points = new java.util.ArrayList<emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo>();
+    public void sendEntryInfoFor(
+            Player player, List<emu.grasscutter.net.proto.Uint32PairOuterClass.Uint32Pair> requested) {
+        var points =
+                new java.util.ArrayList<
+                        emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo>();
         for (var point : requested.stream().distinct().toList()) {
             int sceneId = point.getKey(), pointId = point.getValue();
-            var ids = new java.util.LinkedHashSet<>(emu.grasscutter.net.proto48.RechargeDiskDetails48
-                    .dungeonsForEntry(player, sceneId, pointId));
+            var ids =
+                    new java.util.LinkedHashSet<>(
+                            emu.grasscutter.net.proto48.RechargeDiskDetails48.dungeonsForEntry(
+                                    player, sceneId, pointId));
             var entry = GameData.getScenePointEntryById(sceneId, pointId);
             if (sceneId == 3 && pointId == 1344 && ids.isEmpty()) continue;
             if (ids.isEmpty() && entry == null) continue;
             if (ids.isEmpty()) {
-                if (entry.getPointData().getDungeonIds() != null) {
-                    java.util.Arrays.stream(entry.getPointData().getDungeonIds()).forEach(ids::add);
-                }
+                ids.addAll(DungeonEntryResolver.dungeonIds(sceneId, pointId));
                 ids.addAll(player.getQuestManager().questsForDungeon(entry));
             }
-            var info = emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo
-                    .newBuilder().setSceneId(sceneId).setPointId(pointId);
-            ids.forEach(id -> info.addDungeonEntryList(emu.grasscutter.net.proto.DungeonEntryInfoOuterClass.DungeonEntryInfo
-                    .newBuilder().setDungeonId(id)));
+            ids.removeIf(id -> !GameData.getDungeonDataMap().containsKey(id));
+            if (ids.isEmpty()) continue;
+            var info =
+                    emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo
+                            .newBuilder()
+                            .setSceneId(sceneId)
+                            .setPointId(pointId);
+            ids.forEach(
+                    id ->
+                            info.addDungeonEntryList(
+                                    emu.grasscutter.net.proto.DungeonEntryInfoOuterClass.DungeonEntryInfo.newBuilder()
+                                            .setDungeonId(id)));
             points.add(info.build());
         }
         player.sendPacket(new PacketDungeonEntryInfoRsp(points));

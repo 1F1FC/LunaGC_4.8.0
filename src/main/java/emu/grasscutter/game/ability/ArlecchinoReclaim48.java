@@ -34,7 +34,24 @@ public final class ArlecchinoReclaim48 {
 
     public void skillStarted(EntityAvatar caster, int skillId) {
         synchronized (player) {
-            if (skillId != 10962 && skillId != 10963) return;
+            if (caster(player, caster) == null) return;
+            // The charged skill succeeds even when it hits no target. Reclaiming nearby
+            // directives must not depend on a subsequent combat-hit/child-modifier packet.
+            if (skillId == 10961) {
+                var extra = GameData.getAbilityData("Avatar_Arlecchino_ExtraAttack");
+                if (extra != null)
+                    onModifierAdded(
+                            caster,
+                            null,
+                            extra,
+                            "Arlecchino_Clear_HPDebtsMark_Handler",
+                            extra.modifiers.get("Arlecchino_Clear_HPDebtsMark_Handler"),
+                            caster.getId());
+                return;
+            }
+            // 10963 is the strike within the same elemental skill, not a new cast.
+            // Resetting here discarded marks already recorded for 10962.
+            if (skillId != 10962) return;
             roundCaster = caster;
             roundStart = clock.getAsLong();
             grantedRatio = 0;

@@ -131,6 +131,8 @@ public class HomeWorld extends World {
 
     @Override
     public synchronized void removePlayer(Player player) {
+        player.setInEditMode(false);
+        player.setHasSentInitPacketInHome(false);
         // Remove team entities
         this.broadcastPacket(
                 new PacketDelTeamEntityNotify(
@@ -177,8 +179,9 @@ public class HomeWorld extends World {
         }
 
         var sceneData = GameData.getSceneDataMap().get(sceneId);
-        if (sceneData != null && (sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_WORLD
-                || sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_ROOM)) {
+        if (sceneData != null
+                && (sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_WORLD
+                        || sceneData.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_ROOM)) {
             scene = new HomeScene(this, sceneData);
             this.registerScene(scene);
             return (HomeScene) scene;
@@ -214,6 +217,18 @@ public class HomeWorld extends World {
 
     public int getOwnerUid() {
         return this.getHost().getUid();
+    }
+
+    /**
+     * Synchronize the saved layout during scene initialization and after the client loads its level.
+     */
+    public void sendHomeSceneData(Player player) {
+        player.sendPacket(
+                new emu.grasscutter.server.packet.send.PacketHomeBasicInfoNotify(
+                        player, this.getHost().isInEditMode()));
+        player.sendPacket(
+                new emu.grasscutter.server.packet.send.PacketHomeGetArrangementInfoRsp(
+                        player, List.of(player.getSceneId())));
     }
 
     public List<Player> getGuests() {

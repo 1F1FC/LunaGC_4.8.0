@@ -82,20 +82,28 @@ public class HomeSceneItem {
         }
         var house = mainHouse == null ? null : mainHouse.getAsItem();
         if (house != null && house.getRoomSceneId() > 0) return house.getRoomSceneId();
-        var module = GameData.getHomeWorldModuleDataMap().values().stream()
-                .filter(m -> m.getWorldSceneId() == sceneId).findFirst().orElse(null);
+        var module =
+                GameData.getHomeWorldModuleDataMap().values().stream()
+                        .filter(m -> m.getWorldSceneId() == sceneId)
+                        .findFirst()
+                        .orElse(null);
         return module == null ? 0 : module.getDefaultRoomSceneId();
     }
 
     public boolean isRoom() {
         var scene = GameData.getSceneDataMap().get(sceneId);
-        return scene != null ? scene.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_ROOM
+        return scene != null
+                ? scene.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_HOME_ROOM
                 : sceneId >= 2200 && sceneId < 2300;
     }
 
     @Nullable public Position getTeleportPointPos(int guid) {
         return this.getBlockItems().values().stream()
-                .map(HomeBlockItem::getDeployFurnitureList)
+                .flatMap(
+                        block ->
+                                java.util.stream.Stream.of(
+                                        block.getDeployFurnitureList(), block.getPersistentFurnitureList()))
+                .filter(java.util.Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(homeFurnitureItem -> homeFurnitureItem.getGuid() == guid)
                 .map(HomeFurnitureItem::getSpawnPos)
@@ -128,16 +136,19 @@ public class HomeSceneItem {
     public List<HomeMarkPointProtoFactory> getMarkPointProtoFactories() {
         var result = new java.util.ArrayList<HomeMarkPointProtoFactory>();
         blockItems.values().forEach(block -> result.addAll(block.getMarkPointProtoFactories()));
-        if (mainHouse != null && result.stream().noneMatch(marker ->
-                marker.adjustByFurnitureId() == SpecialFurnitureType.Apartment)) result.add(mainHouse);
+        if (mainHouse != null
+                && result.stream()
+                        .noneMatch(marker -> marker.adjustByFurnitureId() == SpecialFurnitureType.Apartment))
+            result.add(mainHouse);
         return result;
     }
 
     public HomeSceneArrangementInfo toProto() {
         var proto = HomeSceneArrangementInfo.newBuilder();
         if (arrangementData != null) {
-            try { proto.mergeFrom(arrangementData); }
-            catch (com.google.protobuf.InvalidProtocolBufferException exception) {
+            try {
+                proto.mergeFrom(arrangementData);
+            } catch (com.google.protobuf.InvalidProtocolBufferException exception) {
                 Grasscutter.getLogger().warn("Invalid saved home layout for scene {}", sceneId, exception);
                 proto.clear();
             }

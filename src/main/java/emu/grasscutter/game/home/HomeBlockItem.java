@@ -48,6 +48,7 @@ public class HomeBlockItem {
     public void update(HomeBlockArrangementInfo homeBlockArrangementInfo, Player owner) {
         this.arrangementData = homeBlockArrangementInfo.toByteArray();
         this.blockId = homeBlockArrangementInfo.getBlockId();
+        this.unlocked = homeBlockArrangementInfo.getIsUnlocked();
 
         this.deployFurnitureList =
                 homeBlockArrangementInfo.getDeployFurniureListList().stream()
@@ -83,12 +84,21 @@ public class HomeBlockItem {
     public HomeBlockArrangementInfo toProto() {
         var proto = HomeBlockArrangementInfo.newBuilder();
         if (arrangementData != null) {
-            try { proto.mergeFrom(arrangementData); }
-            catch (com.google.protobuf.InvalidProtocolBufferException ignored) { proto.clear(); }
+            try {
+                proto.mergeFrom(arrangementData);
+            } catch (com.google.protobuf.InvalidProtocolBufferException ignored) {
+                proto.clear();
+            }
         }
-        proto.setBlockId(blockId).setIsUnlocked(unlocked).setComfortValue(calComfort())
-                .clearDeployFurniureList().clearPersistentFurnitureList()
-                .clearDeployAnimalList().clearDeployNpcList().clearFurnitureSuiteList();
+        proto
+                .setBlockId(blockId)
+                .setIsUnlocked(unlocked)
+                .setComfortValue(calComfort())
+                .clearDeployFurniureList()
+                .clearPersistentFurnitureList()
+                .clearDeployAnimalList()
+                .clearDeployNpcList()
+                .clearFurnitureSuiteList();
 
         this.reassignIfNull();
 

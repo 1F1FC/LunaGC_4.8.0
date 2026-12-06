@@ -35,6 +35,14 @@ public class PlayerProgress {
     private java.util.Set<String> investigationWorldEvents;
     @Setter private boolean dailyTaskCitiesUnlocked;
     @Setter private int dailyTaskFilterCity;
+    private emu.grasscutter.game.dailytask.DailyCommissionBoard dailyCommissionBoard;
+
+    public synchronized emu.grasscutter.game.dailytask.DailyCommissionBoard
+            getDailyCommissionBoard() {
+        if (dailyCommissionBoard == null)
+            dailyCommissionBoard = new emu.grasscutter.game.dailytask.DailyCommissionBoard();
+        return dailyCommissionBoard;
+    }
 
     public synchronized java.util.Set<String> getInvestigationWorldEvents() {
         if (investigationWorldEvents == null) investigationWorldEvents = new java.util.HashSet<>();
@@ -52,7 +60,8 @@ public class PlayerProgress {
     }
 
     public synchronized java.util.Set<Integer> getInvestigationChapterRewards() {
-        if (investigationChapterRewards == null) investigationChapterRewards = new java.util.HashSet<>();
+        if (investigationChapterRewards == null)
+            investigationChapterRewards = new java.util.HashSet<>();
         return investigationChapterRewards;
     }
 
@@ -70,7 +79,7 @@ public class PlayerProgress {
      * @param dungeonId The dungeon which was completed.
      */
     public void markDungeonAsComplete(int dungeonId) {
-        InvestigationProgress50.record(player,"TRIGGER_FINISH_DUNGEON",dungeonId,1);
+        InvestigationProgress50.record(player, "TRIGGER_FINISH_DUNGEON", dungeonId, 1);
         if (this.getCompletedDungeons().contains(dungeonId)) return;
 
         // Mark the dungeon as completed.

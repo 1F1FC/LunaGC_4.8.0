@@ -57,10 +57,12 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (type == null) return null;
         // Hidden/display definitions and currencies without a player property need
         // persistent storage too, including when reloading a GM catalog grant.
-        return getInventoryTypes().get(switch (type) {
-            case ITEM_VIRTUAL, ITEM_NONE, ITEM_DISPLAY -> ItemType.ITEM_MATERIAL.getValue();
-            default -> type.getValue();
-        });
+        return getInventoryTypes()
+                .get(
+                        switch (type) {
+                            case ITEM_VIRTUAL, ITEM_NONE, ITEM_DISPLAY -> ItemType.ITEM_MATERIAL.getValue();
+                            default -> type.getValue();
+                        });
     }
 
     public void createInventoryTab(ItemType type, InventoryTab tab) {
@@ -313,8 +315,8 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                 params.usedItemId = data.getId();
                 for (var action : actions) {
                     switch (action.getItemUseOp()) {
-                        case ITEM_USE_GAIN_NAME_CARD, ITEM_USE_GAIN_FLYCLOAK, ITEM_USE_GAIN_COSTUME ->
-                                action.useItem(params);
+                        case ITEM_USE_GAIN_NAME_CARD, ITEM_USE_GAIN_FLYCLOAK, ITEM_USE_GAIN_COSTUME -> action
+                                .useItem(params);
                         default -> {}
                     }
                 }
@@ -383,8 +385,11 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
             item.save();
             return item;
         }
-        existing.setCount((int) Math.min((long) existing.getCount() + item.getCount(),
-                item.getItemData().getInventoryStackLimit()));
+        existing.setCount(
+                (int)
+                        Math.min(
+                                (long) existing.getCount() + item.getCount(),
+                                item.getItemData().getInventoryStackLimit()));
         existing.save();
         return existing;
     }
@@ -457,9 +462,10 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
             player.setHomeCoin(player.getHomeCoin() - count);
             default -> {
                 var gameItem = getInventoryTab(ItemType.ITEM_MATERIAL).getItemById(itemId);
-                boolean paid=removeItem(gameItem, count);
-                if(paid&&(itemId==305||itemId==307))
-                    emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_COST_MATERIAL",itemId,count);
+                boolean paid = removeItem(gameItem, count);
+                if (paid && (itemId == 305 || itemId == 307))
+                    emu.grasscutter.game.player.InvestigationProgress50.record(
+                            player, "TRIGGER_COST_MATERIAL", itemId, count);
                 return gameItem;
             }
         }
@@ -685,6 +691,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         Utils.waitFor(this.getPlayer().getAvatars()::isLoaded);
 
         List<GameItem> items = DatabaseHelper.getInventoryItems(getPlayer());
+        var repairedAffixes = new java.util.ArrayList<GameItem>();
 
         for (GameItem item : items) {
             // Should never happen
@@ -698,6 +705,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
             }
 
             item.setItemData(itemData);
+            if (item.repairMissingReliquaryAffixes()) repairedAffixes.add(item);
 
             InventoryTab tab = null;
             if (item.getItemData() != null) {
@@ -721,6 +729,8 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                 }
             }
         }
+
+        if (!repairedAffixes.isEmpty()) DatabaseHelper.saveReliquaryAffixRepairs(repairedAffixes);
 
         // Load avatars after inventory.
         this.getPlayer().getAvatars().postLoad();

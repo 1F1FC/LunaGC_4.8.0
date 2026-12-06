@@ -22,8 +22,9 @@ public class HandlerHomeChangeEditModeReq extends PacketHandler {
         if (!(player.getScene() instanceof HomeScene)
                 || player.getWorld() != player.getCurHomeWorld()
                 || player.getCurHomeWorld().getHost().getUid() != player.getUid()) {
-            session.send(new PacketHomeChangeEditModeRsp(
-                    RetcodeOuterClass.Retcode.RET_HOME_PLAYER_NOT_IN_SELF_HOME_WORLD_VALUE));
+            session.send(
+                    new PacketHomeChangeEditModeRsp(
+                            RetcodeOuterClass.Retcode.RET_HOME_PLAYER_NOT_IN_SELF_HOME_WORLD_VALUE));
             return;
         }
 
@@ -37,6 +38,8 @@ public class HandlerHomeChangeEditModeReq extends PacketHandler {
         session.getPlayer().getCurHomeWorld().getHome().save();
         session.send(new PacketHomePreChangeEditModeNotify(req.getIsEnterEditMode()));
         session.send(new PacketHomeBasicInfoNotify(session.getPlayer(), req.getIsEnterEditMode()));
+        // Applying a layout rebuilds the client's home scene asynchronously. The layout is
+        // synchronized at PostEnterScene; doing it here races the editor-open response.
         session.send(new PacketHomeComfortInfoNotify(session.getPlayer()));
 
         if (!req.getIsEnterEditMode()) {

@@ -121,6 +121,10 @@ public class HomeWorldMPSystem extends BaseGameSystem {
         var world = this.server.getHomeWorldOrCreate(owner);
         var targetHome = world.getHome();
 
+        // An owner outside their home cannot still be editing it. Recover stale
+        // transient state before applying the normal guest/owner entry checks.
+        if (owner.getWorld() != world) owner.setInEditMode(false);
+
         var event = new PlayerEnterHomeEvent(requester, owner, targetHome);
         event.call();
         if (event.isCanceled()) {
@@ -139,8 +143,9 @@ public class HomeWorldMPSystem extends BaseGameSystem {
 
         int realmId = world.getActiveOutdoorSceneId();
         if (realmId <= 0 || world.getSceneById(realmId) == null) {
-            requester.sendPacket(new PacketTryEnterHomeRsp(
-                    RetcodeOuterClass.Retcode.RET_INVALID_SCENE_ID_VALUE, owner.getUid()));
+            requester.sendPacket(
+                    new PacketTryEnterHomeRsp(
+                            RetcodeOuterClass.Retcode.RET_INVALID_SCENE_ID_VALUE, owner.getUid()));
             return;
         }
         var item = targetHome.getHomeSceneItem(realmId);

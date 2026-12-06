@@ -9,8 +9,8 @@ import emu.grasscutter.command.commands.UnlockAllCommand;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.OpenStateData;
 import emu.grasscutter.game.player.Player;
-import emu.grasscutter.game.player.PlayerProgressManager;
 import emu.grasscutter.game.player.PlayerProgress;
+import emu.grasscutter.game.player.PlayerProgressManager;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.server.packet.send.PacketOpenStateChangeNotify;
@@ -29,10 +29,13 @@ class OpenStateProtocolTest {
     private boolean originalResinUsage;
 
     static {
-        try (var input = OpenStateProtocolTest.class.getResourceAsStream("/protocol48/openstate-4.8.pb")) {
+        try (var input =
+                OpenStateProtocolTest.class.getResourceAsStream("/protocol48/openstate-4.8.pb")) {
             // Original client descriptors, extracted independently of the runtime conversion rules.
-            NATIVE = Descriptors.FileDescriptor.buildFrom(
-                    DescriptorProtos.FileDescriptorProto.parseFrom(input), new Descriptors.FileDescriptor[0]);
+            NATIVE =
+                    Descriptors.FileDescriptor.buildFrom(
+                            DescriptorProtos.FileDescriptorProto.parseFrom(input),
+                            new Descriptors.FileDescriptor[0]);
             var field = Unsafe.class.getDeclaredField("theUnsafe");
             field.setAccessible(true);
             MEMORY = (Unsafe) field.get(null);
@@ -41,12 +44,14 @@ class OpenStateProtocolTest {
         }
     }
 
-    @BeforeEach void prepareStates() {
+    @BeforeEach
+    void prepareStates() {
+        assertNotNull(emu.grasscutter.Grasscutter.getConfig());
         originalResinUsage = GAME_OPTIONS.resinOptions.resinUsage;
         originalStates = new ArrayList<>(GameData.getOpenStateList());
         originalDefaults = new HashSet<>(PlayerProgressManager.DEFAULT_OPEN_STATES);
         GameData.getOpenStateList().clear();
-        for (int id : new int[]{1, 31, 45, 48, 99, 1404}) {
+        for (int id : new int[] {1, 31, 45, 48, 99, 1404}) {
             new Gson().fromJson("{\"id\":" + id + "}", OpenStateData.class).onLoad();
         }
         PlayerProgressManager.DEFAULT_OPEN_STATES.clear();
@@ -54,7 +59,8 @@ class OpenStateProtocolTest {
         GAME_OPTIONS.resinOptions.resinUsage = true;
     }
 
-    @AfterEach void restoreStates() {
+    @AfterEach
+    void restoreStates() {
         GAME_OPTIONS.resinOptions.resinUsage = originalResinUsage;
         GameData.getOpenStateList().clear();
         GameData.getOpenStateList().addAll(originalStates);
@@ -64,21 +70,46 @@ class OpenStateProtocolTest {
 
     // Override persistence and delivery so command tests never touch the real database or sessions.
     public static class TestPlayer extends Player {
+        @Override
+        public int getLevel() {
+            return 1;
+        }
+
         Map<Integer, Integer> states;
         Map<Integer, Integer> saved;
         List<BasePacket> packets;
         PlayerProgressManager progress;
         PlayerProgress progressData;
         int saves;
-        @Override public Map<Integer, Integer> getOpenStates() { return states; }
-        @Override public PlayerProgressManager getProgressManager() { return progress; }
-        @Override public PlayerProgress getPlayerProgress() { return progressData; }
-        @Override public String getNickname() { return "unlockall-test"; }
-        @Override public void save() {
+
+        @Override
+        public Map<Integer, Integer> getOpenStates() {
+            return states;
+        }
+
+        @Override
+        public PlayerProgressManager getProgressManager() {
+            return progress;
+        }
+
+        @Override
+        public PlayerProgress getPlayerProgress() {
+            return progressData;
+        }
+
+        @Override
+        public String getNickname() {
+            return "unlockall-test";
+        }
+
+        @Override
+        public void save() {
             saved = new HashMap<>(states);
             saves++;
         }
-        @Override public void sendPacket(BasePacket packet) {
+
+        @Override
+        public void sendPacket(BasePacket packet) {
             assertEquals(states, saved, "Persist the state before reporting success to the client");
             packets.add(packet);
         }
@@ -93,7 +124,8 @@ class OpenStateProtocolTest {
         return player;
     }
 
-    private static Map<Integer, Integer> decode(BasePacket packet, int opcode, String raw) throws Exception {
+    private static Map<Integer, Integer> decode(BasePacket packet, int opcode, String raw)
+            throws Exception {
         var converted = Protocol48.outbound(packet);
         assertNotNull(converted, "The game session must not discard the open-state notification");
         assertEquals(opcode, converted.getOpcode());
@@ -104,7 +136,8 @@ class OpenStateProtocolTest {
         for (var entry : (List<?>) message.getField(map)) {
             var value = (Message) entry;
             assertTrue(value.getUnknownFields().asMap().isEmpty());
-            states.put((Integer) value.getField(value.getDescriptorForType().findFieldByNumber(1)),
+            states.put(
+                    (Integer) value.getField(value.getDescriptorForType().findFieldByNumber(1)),
                     (Integer) value.getField(value.getDescriptorForType().findFieldByNumber(2)));
         }
         return states;
@@ -118,27 +151,32 @@ class OpenStateProtocolTest {
         return decode(new PacketOpenStateUpdateNotify(player), 7645, "DFLJNLJIFEM");
     }
 
-    @Test void singleStateChangeUsesTheClientCommandAndMapLayout() throws Exception {
+    @Test
+    void singleStateChangeUsesTheClientCommandAndMapLayout() throws Exception {
         assertEquals(Map.of(31, 1), change(new PacketOpenStateChangeNotify(31, 1)));
     }
 
-    @Test void mapChangePreservesClosedStatesAndFullUint32Values() throws Exception {
+    @Test
+    void mapChangePreservesClosedStatesAndFullUint32Values() throws Exception {
         var states = Map.of(1, 1, 31, 0, 1404, 7, -1, -1);
         assertEquals(states, change(new PacketOpenStateChangeNotify(states)));
     }
 
-    @Test void emptyChangeRemainsAValidClientNotification() throws Exception {
+    @Test
+    void emptyChangeRemainsAValidClientNotification() throws Exception {
         assertTrue(change(new PacketOpenStateChangeNotify(Map.of())).isEmpty());
     }
 
-    @Test void loginSnapshotPreservesSavedClosuresAndUsesDefaultsOnlyWhenAbsent() throws Exception {
+    @Test
+    void loginSnapshotPreservesSavedClosuresAndUsesDefaultsOnlyWhenAbsent() throws Exception {
         var player = player(Map.of(31, 1, 99, 0));
         assertEquals(Map.of(1, 1, 31, 1, 99, 0), snapshot(player));
         player.states.put(1, 0);
         assertEquals(Map.of(1, 0, 31, 1, 99, 0), snapshot(player));
     }
 
-    @ParameterizedTest @ValueSource(booleans = {true, false})
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     void commandAndReloginRespectTheConfiguredResinVisibility(boolean resin) throws Exception {
         GAME_OPTIONS.resinOptions.resinUsage = resin;
         var player = player(Map.of());
@@ -148,12 +186,14 @@ class OpenStateProtocolTest {
         assertEquals(live, snapshot(player(player.saved)));
     }
 
-    @Test void commandUnlocksPersistsAndNotifiesWithoutEnablingTheRegionRestriction() throws Exception {
+    @Test
+    void commandUnlocksPersistsAndNotifiesWithoutEnablingTheRegionRestriction() throws Exception {
         var player = player(Map.of(31, 0, 99, 7, 48, 0, 9999, 1));
         new UnlockAllCommand().execute(null, player, List.of());
         assertEquals(1, player.saves);
         assertEquals(Map.of(1, 1, 31, 1, 45, 1, 48, 0, 99, 7, 1404, 1, 9999, 1), player.saved);
-        assertEquals(1, player.packets.stream().filter(PacketOpenStateChangeNotify.class::isInstance).count());
+        assertEquals(
+                1, player.packets.stream().filter(PacketOpenStateChangeNotify.class::isInstance).count());
         assertEquals(Map.of(1, 1, 31, 1, 45, 1, 99, 7, 1404, 1), change(player.packets.get(0)));
         var relogin = snapshot(player(player.saved));
         assertEquals(1, relogin.get(31));
@@ -161,7 +201,8 @@ class OpenStateProtocolTest {
         assertEquals(7, relogin.get(99));
     }
 
-    @Test void repeatedCommandResendsThePreviouslyUnlockedStates() throws Exception {
+    @Test
+    void repeatedCommandResendsThePreviouslyUnlockedStates() throws Exception {
         var player = player(Map.of());
         var command = new UnlockAllCommand();
         command.execute(null, player, List.of());
@@ -169,7 +210,8 @@ class OpenStateProtocolTest {
         command.execute(null, player, List.of());
         assertEquals(original, player.saved);
         assertEquals(2, player.saves);
-        var changes=player.packets.stream().filter(PacketOpenStateChangeNotify.class::isInstance).toList();
+        var changes =
+                player.packets.stream().filter(PacketOpenStateChangeNotify.class::isInstance).toList();
         assertEquals(2, changes.size());
         var first = change(changes.get(0));
         assertFalse(first.isEmpty());
@@ -177,7 +219,8 @@ class OpenStateProtocolTest {
         assertEquals(first, change(changes.get(1)));
     }
 
-    @Test void accountSavedByTheOldCommandRecoversBothOnLoginAndOnRetry() throws Exception {
+    @Test
+    void accountSavedByTheOldCommandRecoversBothOnLoginAndOnRetry() throws Exception {
         var saved = Map.of(1, 1, 31, 1, 45, 1, 99, 1, 1404, 1);
         var player = player(saved);
         assertEquals(saved, snapshot(player));

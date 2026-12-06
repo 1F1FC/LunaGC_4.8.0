@@ -184,6 +184,21 @@ public class GameItem {
         }
     }
 
+    /** Repair only empty rolls created while the resource pack had no affix weights. */
+    public boolean repairMissingReliquaryAffixes() {
+        if (itemData == null
+                || itemData.getItemType() != ItemType.ITEM_RELIQUARY
+                || itemData.getAppendPropNum() <= 0
+                || appendPropIdList != null && !appendPropIdList.isEmpty()) return false;
+        var pool = GameDepot.getRelicAffixList(itemData.getAppendPropDepotId());
+        if (pool == null || pool.isEmpty()) return false;
+        int rolls = itemData.getAppendPropNum();
+        if (itemData.getAddPropLevels() != null)
+            for (int milestone : itemData.getAddPropLevels()) if (milestone <= level) rolls++;
+        addAppendProps(rolls);
+        return appendPropIdList != null && !appendPropIdList.isEmpty();
+    }
+
     private Set<FightProperty> getAppendFightProperties() {
         Set<FightProperty> props = new HashSet<>();
         // Previously this would check no more than the first four affixes, however custom artifacts may

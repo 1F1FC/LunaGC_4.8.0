@@ -555,6 +555,10 @@ public class Scene {
 
         // Death event
         target.onDeath(attackerId);
+        if (target instanceof EntityMonster monster && getId() == 3 && getWorld().getHost() != null) {
+            var owner = getWorld().getHost();
+            owner.getPlayerProgress().getDailyCommissionBoard().monsterDied(owner, monster);
+        }
         this.triggerDungeonEvent(
                 DungeonPassConditionType.DUNGEON_COND_KILL_MONSTER_COUNT, ++killedMonsterCount);
     }
@@ -920,6 +924,9 @@ public class Scene {
             activeGroups.addAll(grid.getNearbyGroups(i, playerPosition));
         }
 
+        if (getId() == 3 && getWorld().getHost() == player)
+            activeGroups.addAll(
+                    player.getPlayerProgress().getDailyCommissionBoard().activeGroups(player));
         return activeGroups;
     }
 
@@ -951,7 +958,14 @@ public class Scene {
                                     for (var b : scriptManager.getBlocks().values()) {
                                         loadBlock(b);
                                         SceneGroup group = b.groups.getOrDefault(g, null);
-                                        if (group != null && !group.dynamic_load) return group;
+                                        if (group != null
+                                                && (!group.dynamic_load
+                                                        || getId() == 3
+                                                                && getWorld()
+                                                                        .getHost()
+                                                                        .getPlayerProgress()
+                                                                        .getDailyCommissionBoard()
+                                                                        .ownsGroup(g))) return group;
                                     }
 
                                     return null;

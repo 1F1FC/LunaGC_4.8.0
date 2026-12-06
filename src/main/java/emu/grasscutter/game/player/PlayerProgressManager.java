@@ -82,6 +82,8 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
         player.getSession().send(new PacketOpenStateUpdateNotify(this.player));
         this.sendInvestigationInfo();
         DailyTaskUnlock52.send(player);
+        player.sendPacket(new PacketPersonalLineAllDataRsp(player));
+        player.sendPacket(new PacketCoopDataNotify());
 
         // Add statue quests if necessary.
         this.addStatueQuestsOnLogin();
@@ -97,9 +99,9 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
     }
 
     public void sendInvestigationInfo() {
-        var packet=new PacketPlayerInvestigationAllInfoNotify(player);
-        investigationSnapshotHash=java.util.Arrays.hashCode(packet.getData());
-        nextInvestigationRefresh=System.currentTimeMillis()+2000;
+        var packet = new PacketPlayerInvestigationAllInfoNotify(player);
+        investigationSnapshotHash = java.util.Arrays.hashCode(packet.getData());
+        nextInvestigationRefresh = System.currentTimeMillis() + 2000;
         player.sendPacket(packet);
     }
 
@@ -107,19 +109,21 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
     private transient int investigationSnapshotHash;
 
     public void sendInvestigationUpdates() {
-        var snapshot=InvestigationProgress50.snapshot(player);
-        investigationSnapshotHash=java.util.Arrays.hashCode(snapshot.toByteArray());
-        nextInvestigationRefresh=System.currentTimeMillis()+2000;
+        var snapshot = InvestigationProgress50.snapshot(player);
+        investigationSnapshotHash = java.util.Arrays.hashCode(snapshot.toByteArray());
+        nextInvestigationRefresh = System.currentTimeMillis() + 2000;
         player.sendPacket(new PacketPlayerInvestigationTargetNotify(snapshot));
         player.sendPacket(new PacketPlayerInvestigationNotify(snapshot));
     }
 
     public void refreshInvestigation() {
-        if(System.currentTimeMillis()<nextInvestigationRefresh)return;
-        nextInvestigationRefresh=System.currentTimeMillis()+2000;
-        var packet=new PacketPlayerInvestigationAllInfoNotify(player);
-        int hash=java.util.Arrays.hashCode(packet.getData());
-        if(hash!=investigationSnapshotHash)sendInvestigationUpdates();
+        if (System.currentTimeMillis() < nextInvestigationRefresh) return;
+        nextInvestigationRefresh = System.currentTimeMillis() + 2000;
+        var board = player.getPlayerProgress().getDailyCommissionBoard();
+        if (board.ensure(player, java.time.Instant.now())) board.sync(player);
+        var packet = new PacketPlayerInvestigationAllInfoNotify(player);
+        int hash = java.util.Arrays.hashCode(packet.getData());
+        if (hash != investigationSnapshotHash) sendInvestigationUpdates();
     }
 
     /**********

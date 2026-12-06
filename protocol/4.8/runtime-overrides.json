@@ -82,7 +82,7 @@
     "Investigation.State": "DLEEILLODKA.LNLDKBGBONK",
     "InvestigationTarget.State": "NDPFPNFHEHO.MGJDCGLEJAD",
     "PersonalSceneJumpReq": "JAMKAEMCJMC",
-    "PersonalLineAllDataReq": "LKNFHLNNEPP",
+    "PersonalLineAllDataReq": "HGFNNNKONNK",
     "PersonalLineAllDataRsp": "GAHPMEMAMAK",
     "UnlockPersonalLineReq": "LMILLBCPOHO",
     "AvatarSkillUpgradeReq": "JPNNMLBJCGJ",
@@ -133,7 +133,11 @@
     "AvatarExpeditionGetRewardReq": "FBCABNOINFO",
     "AvatarExpeditionGetRewardRsp": "OMMDKNNEGFH",
     "AvatarExpeditionCallBackReq": "IABMLJJOOJF",
-    "AvatarExpeditionCallBackRsp": "PAAMDFBBDIF"
+    "AvatarExpeditionCallBackRsp": "PAAMDFBBDIF",
+    "RedeemLegendaryKeyReq": "LKNFHLNNEPP",
+    "RedeemLegendaryKeyRsp": "EDGELEOKMJL",
+    "HomeEnterEditModeFinishReq": "FMGLBDECMKI",
+    "HomeEnterEditModeFinishRsp": "KIJCOJPNELF"
   },
   "fields": {
     "AvatarDataNotify": {
@@ -219,7 +223,9 @@
     },
     "SceneTeamAvatar": {
       "4": "weapon_entity_id",
-      "8": "weapon_guid"
+      "8": "weapon_guid",
+      "512": "is_player_cur_avatar",
+      "5": "is_on_scene"
     },
     "EnterSceneReadyRsp": {
       "15": "enter_scene_token"
@@ -847,6 +853,13 @@
     "AvatarExpeditionCallBackRsp": {
       "12": "retcode",
       "15": "expedition_info_map"
+    },
+    "RedeemLegendaryKeyRsp": {
+      "9": "legendary_key_count",
+      "10": "retcode"
+    },
+    "HomeEnterEditModeFinishRsp": {
+      "1": "retcode"
     }
   },
   "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier.",
@@ -854,6 +867,1272 @@
     "SceneEntityDisappearNotify": {
       "entity_list": 9,
       "disappear_type": 13
+    }
+  },
+  "runtime_rules": {
+    "AbilityInvokeEntryHead": {
+      "raw": "MLMAMCNIDHJ",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "7": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "15": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "8": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "3": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "CreateVehicleReq": {
+      "raw": "LBIDCMLHNJF",
+      "opcode": 5260,
+      "oldOpcode": 1,
+      "fields": {
+        "5": {
+          "to": 4,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "10": {
+          "to": 15,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "11": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "4": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DailyDungeonEntryInfo": {
+      "raw": "ADMHNAMIGFM",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "7": {
+          "to": 15,
+          "child": "DungeonEntryInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "1": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DailyTaskInfo": {
+      "raw": "LIINDPHHHJF",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "8": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 13,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 10,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "EvtDoSkillSuccNotify": {
+      "raw": "FIIMEBKNADC",
+      "opcode": 24015,
+      "oldOpcode": 9433,
+      "fields": {
+        "1": {
+          "to": 1,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "9": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "8": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeBasicInfo": {
+      "raw": "IIEEINHDIHO",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "3": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 15,
+          "child": "HomeLimitedShopInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "5": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "2": {
+          "to": 13,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeBlockArrangementInfo": {
+      "raw": "EDNPHDCLDMH",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "1": {
+          "to": 1,
+          "child": "HomeFurnitureGroupData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "15": {
+          "to": 5,
+          "child": "WeekendDjinnInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "7": {
+          "to": 6,
+          "child": "HomeFurnitureCustomSuiteData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "11": {
+          "to": 7,
+          "child": "HomeBlockDotPattern",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "2": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 9,
+          "child": "HomeBlockFieldData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "6": {
+          "to": 10,
+          "child": "HomeAnimalData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "8": {
+          "to": 13,
+          "child": "HomeNpcData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "14": {
+          "to": 15,
+          "child": "HomeFurnitureSuiteData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "9": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 11,
+          "child": "HomeFurnitureData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "13": {
+          "to": 3,
+          "child": "HomeFurnitureData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "HomeFurnitureData": {
+      "raw": "EDJINGFJAMM",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "3": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 6,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "15": {
+          "to": 7,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "4": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 13,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "HomeMarkPointSceneData": {
+      "raw": "HKHLPANKJFA",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "12": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 9,
+          "child": "HomeMarkPointFurnitureData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeSceneArrangementInfo": {
+      "raw": "LLPHFKAABIC",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "8": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 10,
+          "child": "HomeFurnitureData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 11,
+          "child": "HomeBlockArrangementInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "15": {
+          "to": 13,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "12": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 1,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "5": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "PlayerHomeCompInfo": {
+      "raw": "LJDMFCDJOLL",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "7": {
+          "to": 7,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "13": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "15": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        }
+      }
+    },
+    "ServerBuff": {
+      "raw": "EHIENGBKMOH",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "4": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "1": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "2": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "3": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "StoreWeightLimitNotify": {
+      "raw": "COIOIDOPGDN",
+      "opcode": 27728,
+      "oldOpcode": 28467,
+      "fields": {
+        "12": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "15": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "1": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "4": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "7": {
+          "to": 7,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "VehicleInteractRsp": {
+      "raw": "PGGLHMDKPMI",
+      "opcode": 595,
+      "oldOpcode": 1,
+      "fields": {
+        "5": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "7": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "6": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 10,
+          "child": "VehicleMember",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "13": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "4": {
+          "to": 7,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "1": {
+          "to": 4,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "10": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "WorldOwnerDailyTaskNotify": {
+      "raw": "MKJFFEIBMIN",
+      "opcode": 28867,
+      "oldOpcode": 1,
+      "fields": {
+        "8": {
+          "to": 13,
+          "child": "DailyTaskInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "3": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "4": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "GetDailyDungeonEntryInfoReq": {
+      "raw": "AOKPDMLIAMJ",
+      "opcode": 27819,
+      "oldOpcode": 1,
+      "fields": {
+        "7": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "GetInvestigationMonsterReq": {
+      "raw": "CCNHPLPELHD",
+      "opcode": 3943,
+      "oldOpcode": 1,
+      "fields": {
+        "11": {
+          "to": 10,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        }
+      }
+    },
+    "GetDungeonEntryExploreConditionReq": {
+      "raw": "LDPPNJGNIDA",
+      "opcode": 25820,
+      "oldOpcode": 1,
+      "fields": {
+        "14": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "CreateVehicleRsp": {
+      "raw": "IMCFMAHIEEF",
+      "opcode": 4903,
+      "oldOpcode": 1,
+      "fields": {
+        "9": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "2": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "ForgeQueueManipulateRsp": {
+      "raw": "BJKKNKHEAPG",
+      "opcode": 4254,
+      "oldOpcode": 1,
+      "fields": {
+        "6": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 13,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 4,
+          "child": "ForgeItemParam48",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 14,
+          "child": "ForgeItemParam48",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "13": {
+          "to": 5,
+          "child": "ForgeItemParam48",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "ForgeItemParam48": {
+      "raw": "PGDAOAOHNBN",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "1": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "2": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "ForgeQueueManipulateAllReq": {
+      "raw": "MBOEMDDLKHO",
+      "opcode": 22644,
+      "oldOpcode": 1,
+      "fields": {}
+    },
+    "ForgeQueueManipulateAllRsp": {
+      "raw": "JODACPIDDCI",
+      "opcode": 23197,
+      "oldOpcode": 1,
+      "fields": {
+        "7": {
+          "to": 7,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "3": {
+          "to": 3,
+          "child": "ForgeItemParam48",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "InteractDailyDungeonInfoNotify": {
+      "raw": "EINNNCNGOFB",
+      "opcode": 4086,
+      "oldOpcode": 1,
+      "fields": {}
+    },
+    "HomeChooseModuleReq": {
+      "raw": "EFPJMGMCNML",
+      "opcode": 4848,
+      "oldOpcode": 1,
+      "fields": {
+        "9": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeChooseModuleRsp": {
+      "raw": "IKDLPECAOGK",
+      "opcode": 28537,
+      "oldOpcode": 1,
+      "fields": {
+        "6": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 13,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeChangeModuleReq": {
+      "raw": "NJOOHLHCBMD",
+      "opcode": 8401,
+      "oldOpcode": 1,
+      "fields": {
+        "7": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeChangeModuleRsp": {
+      "raw": "NECMKCDNFPL",
+      "opcode": 21590,
+      "oldOpcode": 1,
+      "fields": {
+        "3": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "TryEnterHomeReq": {
+      "raw": "AOFLDJHPLIF",
+      "opcode": 22705,
+      "oldOpcode": 1,
+      "fields": {
+        "4": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeGetArrangementInfoReq": {
+      "raw": "CJLAMALCBMC",
+      "opcode": 23429,
+      "oldOpcode": 1,
+      "fields": {
+        "3": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        }
+      }
+    },
+    "HomeChangeEditModeReq": {
+      "raw": "HDGFJDMFMII",
+      "opcode": 23778,
+      "oldOpcode": 1,
+      "fields": {
+        "10": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomePreChangeEditModeNotify": {
+      "raw": "AMJHNOCBMIC",
+      "opcode": 24187,
+      "oldOpcode": 1,
+      "fields": {
+        "5": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeChangeEditModeRsp": {
+      "raw": "HMBMKFKDEEP",
+      "opcode": 6664,
+      "oldOpcode": 1,
+      "fields": {
+        "9": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeSceneJumpReq": {
+      "raw": "OMMJCPMEBMN",
+      "opcode": 3656,
+      "oldOpcode": 1,
+      "fields": {
+        "10": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeSceneJumpRsp": {
+      "raw": "GOGMBNIEHLE",
+      "opcode": 2161,
+      "oldOpcode": 1,
+      "fields": {
+        "5": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeSaveArrangementNoChangeReq": {
+      "raw": "EEABLJELKEG",
+      "opcode": 3878,
+      "oldOpcode": 1,
+      "fields": {
+        "1": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeUpdateArrangementInfoRsp": {
+      "raw": "FNJNLIIDBLB",
+      "opcode": 9324,
+      "oldOpcode": 1,
+      "fields": {
+        "2": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeComfortInfoNotify": {
+      "raw": "ALAFHAICNDO",
+      "opcode": 26767,
+      "oldOpcode": 1,
+      "fields": {
+        "11": {
+          "to": 7,
+          "child": "HomeModuleComfortInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "HomeModuleComfortInfo": {
+      "raw": "PJIODNOKJJF",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "6": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "7": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "8": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "HomeTransferReq": {
+      "raw": "NFGBFFAAFLP",
+      "opcode": 1735,
+      "oldOpcode": 1,
+      "fields": {
+        "1": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 13,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DailyTaskDataNotify": {
+      "raw": "IPHPCMJJIIN",
+      "opcode": 8221,
+      "oldOpcode": 1,
+      "fields": {
+        "11": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "3": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DailyTaskRewardReq": {
+      "raw": "PCNLMNMOHLM",
+      "opcode": 5590,
+      "oldOpcode": 1,
+      "fields": {}
+    },
+    "DailyTaskRewardRsp": {
+      "raw": "JGGCLHHGAAP",
+      "opcode": 328,
+      "oldOpcode": 1,
+      "fields": {
+        "1": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DailyTaskAttendanceNotify": {
+      "raw": "BCJJEAAODOG",
+      "opcode": 2971,
+      "oldOpcode": 1,
+      "fields": {
+        "12": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
     }
   }
 }
