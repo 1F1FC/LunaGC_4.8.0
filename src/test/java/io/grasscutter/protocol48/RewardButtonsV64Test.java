@@ -437,6 +437,10 @@ class RewardButtonsV64Test {
         player.world.allowTransfer = true;
         player.scene.world = player.world;
         player.scene.entities = new HashMap<>();
+        // Match onLogin: an owner has a HomeWorld reference while playing in Teyvat.
+        var ownedHome = allocate(HomeWorld.class);
+        set(ownedHome, World.class, "players", new ArrayList<Player>());
+        player.setCurHomeWorld(ownedHome);
         set(player, Player.class, "sceneId", 3);
         session = allocate(TestSession.class);
         session.player = player;
@@ -866,9 +870,9 @@ class RewardButtonsV64Test {
         assertEquals(3, field(data, 6));
         player.setPortableAnchor(JSON.fromJson(JSON.toJson(anchor), PortableAnchor.class));
         assertEquals(1, player.getPortableAnchorData().size());
-        assertEquals(0, field(operate(anchor.getId(), 2), 4));
-        assertEquals(1, player.world.transfers);
         assertEquals(0, field(operate(anchor.getId(), 1), 4));
+        assertEquals(1, player.world.transfers);
+        assertEquals(0, field(operate(anchor.getId(), 2), 4));
         assertNull(player.getPortableAnchor());
         assertEquals(1, item.getCount());
     }
@@ -896,10 +900,42 @@ class RewardButtonsV64Test {
     }
 
     @Test
+    void initializedHomeReferenceDoesNotBlockAnchorPlacementAndTeleport() throws Exception {
+        var item = anchorItem(2);
+        assertNotNull(player.getCurHomeWorld());
+        assertFalse(player.getCurHomeWorld().isInHome(player));
+        assertEquals(0, field(place(true), 2));
+        assertEquals(1, item.getCount());
+        assertEquals(0, field(operate(player.getPortableAnchor().getId(), 1), 4));
+        assertEquals(1, player.world.transfers);
+    }
+
+    @Test
+    void actualHomeMembershipRejectsAnchorWithoutConsuming() throws Exception {
+        var item = anchorItem(2);
+        player.getCurHomeWorld().getPlayers().add(player);
+        assertEquals(530, field(place(true), 2));
+        assertEquals(2, item.getCount());
+        assertNull(player.getPortableAnchor());
+        player.getCurHomeWorld().getPlayers().clear();
+        assertEquals(0, field(place(true), 2));
+        assertEquals(1, item.getCount());
+    }
+
+    @Test
+    void actualHomeMembershipBlocksAnchorTeleport() throws Exception {
+        anchorItem(1);
+        place(true);
+        player.getCurHomeWorld().getPlayers().add(player);
+        assertEquals(553, field(operate(player.getPortableAnchor().getId(), 1), 4));
+        assertEquals(0, player.world.transfers);
+    }
+
+    @Test
     void expiredOrForeignAnchorCannotTeleport() throws Exception {
         player.setPortableAnchor(new PortableAnchor(7, 3, new Position(12, 20, 30), new Position(), 1));
-        assertNotEquals(0, field(operate(7, 2), 4));
-        assertNotEquals(0, field(operate(8, 2), 4));
+        assertNotEquals(0, field(operate(7, 1), 4));
+        assertNotEquals(0, field(operate(8, 1), 4));
         assertEquals(0, player.world.transfers);
         assertTrue(player.getPortableAnchorData().isEmpty());
     }
@@ -1101,7 +1137,7 @@ class RewardButtonsV64Test {
         var anchor = player.getPortableAnchor();
         anchor.spawn(player);
         assertEquals(1, player.scene.entities.size());
-        assertEquals(0, field(operate(anchor.getId(), 1), 4));
+        assertEquals(0, field(operate(anchor.getId(), 2), 4));
         assertTrue(player.scene.entities.isEmpty());
     }
 

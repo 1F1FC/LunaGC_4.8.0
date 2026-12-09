@@ -32,6 +32,16 @@ public final class ActionAddHPDebts extends AbilityActionHandler {
             return false;
 
         if (target instanceof EntityAvatar) {
+            var avatar = (EntityAvatar) target;
+            if (avatar.getAvatar().getAvatarId() == 10000096) {
+                synchronized (avatar.getPlayer()) {
+                    var bond = avatar.getPlayer().getAbilityManager().getArlecchinoBondOfLife();
+                    if (!bond.blocksBurstAdd(ability))
+                        emu.grasscutter.game.ability.ArlecchinoBondOfLife48.sync(avatar,
+                                avatar.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP_DEBTS) + debt);
+                }
+                return true;
+            }
             float curDebt = target.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP_DEBTS);
             float newDebt = curDebt + debt;
             if (newDebt < 0) {

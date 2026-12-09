@@ -1389,6 +1389,7 @@ public class Player implements PlayerHook, FieldFetch {
         // Handle buff
         this.getBuffManager().onTick();
         this.getAbilityManager().tickFurinaTeamWaterWalk();
+        this.getAbilityManager().tickArlecchinoBondOfLife();
         // Ping
         if (this.getWorld() != null) {
             // RTT notify - very important to send this often
@@ -1685,15 +1686,14 @@ public class Player implements PlayerHook, FieldFetch {
         // comes in to be interactable again.
         GameData.getScenePointEntryMap().values().stream()
                 .filter(scenePointEntry ->
-                        // Note: Only DungeonEntry scene points need to be unfrozen
-                        scenePointEntry.getPointData().getType().equals("DungeonEntry")
-                        // groupLimit says this scene point needs to be unfrozen
+                        // Resource $type names can be obfuscated; groupLimit is the actual lock.
+                        scenePointEntry.getSceneId() == sceneId
                         && scenePointEntry.getPointData().isGroupLimit())
                 .forEach(scenePointEntry -> {
                         // If this is a previously unlocked scene point,
                         // send unfreeze packet.
                         val pointId = scenePointEntry.getPointData().getId();
-                        if (unlockedScenePoints.get(sceneId).contains(pointId)) {
+                        if (getUnlockedScenePoints(sceneId).contains(pointId)) {
                             this.sendPacket(new PacketUnfreezeGroupLimitNotify(pointId, sceneId));
                         }
                 });

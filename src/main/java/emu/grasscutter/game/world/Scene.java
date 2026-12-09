@@ -492,6 +492,11 @@ public class Scene {
 
         // Sanity check
         target.damage(result.getDamage(), result.getAttackerId(), attackType);
+        var attacker = getEntityById(result.getAttackerId());
+        var owner = attacker instanceof EntityAvatar avatar ? avatar.getPlayer()
+                : attacker instanceof EntityClientGadget gadget ? gadget.getOwner() : null;
+        if (owner != null && emu.grasscutter.game.ability.ArlecchinoReclaim48.caster(owner, attacker) != null)
+            owner.getAbilityManager().getArlecchinoBondOfLife().onHit(result);
     }
 
     public void killEntity(GameEntity target) {

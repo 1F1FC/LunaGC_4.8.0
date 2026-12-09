@@ -34,6 +34,7 @@ public class PlayerProgress {
     private java.util.Set<Integer> investigationChapterRewards;
     private java.util.Set<String> investigationWorldEvents;
     @Setter private boolean dailyTaskCitiesUnlocked;
+    @Setter private boolean allScenePointsUnlocked;
     @Setter private int dailyTaskFilterCity;
     private emu.grasscutter.game.dailytask.DailyCommissionBoard dailyCommissionBoard;
 

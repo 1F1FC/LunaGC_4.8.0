@@ -39,9 +39,11 @@ public final class UnlockAllCommand implements CommandHandler {
         }
 
         targetPlayer.getPlayerProgress().setDailyTaskCitiesUnlocked(true);
+        ScenePointUnlocks.unlockAll(targetPlayer);
         targetPlayer.save();
         targetPlayer.sendPacket(new PacketOpenStateChangeNotify(unlocked));
         DailyTaskUnlock52.send(targetPlayer);
+        ScenePointUnlocks.send(targetPlayer);
 
         CommandHandler.sendMessage(
                 sender, translate(sender, "commands.unlockall.success", targetPlayer.getNickname()));

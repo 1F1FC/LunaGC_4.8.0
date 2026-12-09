@@ -438,7 +438,21 @@ public class ScriptLib {
         return 1;
     }
 
-    // TODO: ChangeGroupTempValue
+    public int ChangeGroupTempValue(String name, int value, LuaTable options) {
+        var variables = getGroupTempVariables(options);
+        if (variables == null) return -1;
+        variables.merge(name, value, Integer::sum);
+        return 0;
+    }
+
+    private Map<String, Integer> getGroupTempVariables(LuaTable options) {
+        var manager = sceneScriptManager.getIfExists();
+        var group = currentGroup.getIfExists();
+        int groupId = options == null ? 0 : options.get("group_id").optint(0);
+        if (groupId == 0 && group != null) groupId = group.id;
+        if (manager == null || groupId <= 0) return null;
+        return manager.getGroupTempVariables(groupId);
+    }
 
     public LuaValue ChangeGroupVariableValue(String var, int value) {
         logger.debug("[LUA] Call ChangeGroupVariableValue with {},{}", var, value);
@@ -874,10 +888,9 @@ public class ScriptLib {
         return 0;
     }
 
-    public int GetGroupTempValue(String name, LuaTable var2) {
-        logger.warn("[LUA] Call unimplemented GetGroupTempValue with {} {}", name, printTable(var2));
-        // TODO implement var3 has int group_id
-        return 0;
+    public int GetGroupTempValue(String name, LuaTable options) {
+        var variables = getGroupTempVariables(options);
+        return variables == null ? 0 : variables.getOrDefault(name, 0);
     }
 
     public int GetGroupVariableValue(String var) {
@@ -1438,9 +1451,10 @@ public class ScriptLib {
         return 1;
     }
 
-    public int SetGroupTempValue(String name, int value, LuaTable var3) {
-        logger.warn("[LUA] Call unimplemented SetGroupTempValue with {} {} {}", name, value, printTable(var3));
-        // TODO implement var3 has int group_id
+    public int SetGroupTempValue(String name, int value, LuaTable options) {
+        var variables = getGroupTempVariables(options);
+        if (variables == null) return -1;
+        variables.put(name, value);
         return 0;
     }
 

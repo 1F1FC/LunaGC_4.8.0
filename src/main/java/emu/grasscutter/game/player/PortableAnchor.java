@@ -15,6 +15,11 @@ public class PortableAnchor {
     private Position rotation;
     private transient emu.grasscutter.game.entity.EntityGadget entity;
 
+    public static boolean isInHome(Player player) {
+        // onLogin creates and assigns the owner's HomeWorld even while in Teyvat.
+        return player.getCurHomeWorld() != null && player.getCurHomeWorld().isInHome(player);
+    }
+
     public void removeEntity() {
         if (entity != null) {
             entity.getScene().removeEntity(entity);
@@ -27,7 +32,7 @@ public class PortableAnchor {
         if (!isActive()
                 || scene == null
                 || player.getSceneId() != sceneId
-                || player.getCurHomeWorld() != null
+                || isInHome(player)
                 || player.getWorld().isMultiplayer()
                 || !emu.grasscutter.data.GameData.getGadgetDataMap().containsKey(70500004)
                 || emu.grasscutter.data.GameData.getGadgetDataMap().get(70500004).getJsonName() == null)

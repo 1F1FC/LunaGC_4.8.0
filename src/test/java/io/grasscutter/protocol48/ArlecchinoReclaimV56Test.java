@@ -40,6 +40,7 @@ class ArlecchinoReclaimV56Test {
         TestScene() {super(null,null);}
         @Override public World getWorld(){return world;}
         @Override public GameEntity getEntityById(int id){return entities.get(id);}
+        @Override public void broadcastPacket(BasePacket packet){world.packets.add(packet);}
     }
     public static class TestPlayer extends Player {
         TestScene scene; AbilityManager manager;
@@ -47,6 +48,7 @@ class ArlecchinoReclaimV56Test {
         @Override public World getWorld(){return scene.world;}
         @Override public AbilityManager getAbilityManager(){return manager;}
         @Override public TeamManager getTeamManager(){return null;}
+        @Override public void sendPacket(BasePacket packet){scene.world.packets.add(packet);}
     }
     TestPlayer player; EntityAvatar avatar; EntityClientGadget gadget; AbilityData data;
     @BeforeEach void setup() throws Exception {

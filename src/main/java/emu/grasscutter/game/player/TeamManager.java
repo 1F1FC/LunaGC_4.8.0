@@ -1023,12 +1023,14 @@ public final class TeamManager extends BasePlayerDataManager {
         var respawnPoint =
                 this.getPlayer().getUnlockedScenePoints(sceneId).stream()
                         .map(pointId -> GameData.getScenePointEntryById(sceneId, pointId))
+                        .filter(Objects::nonNull)
+                        .filter(point -> point.getPointData().getTranPos() != null)
                         .filter(point -> point.getPointData().getType().equals("SceneTransPoint"))
                         .min(
                                 (Comparator.comparingDouble(
                                         pos -> Utils.getDist(pos.getPointData().getTranPos(), deathPos))));
 
-        return respawnPoint.get().getPointData().getTranPos();
+        return respawnPoint.map(point -> point.getPointData().getTranPos()).orElse(deathPos).clone();
     }
 
     public void saveAvatars() {

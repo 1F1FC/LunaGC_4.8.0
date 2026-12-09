@@ -11,16 +11,15 @@ public class PacketGetScenePointRsp extends BasePacket {
         super(PacketOpcodes.GetScenePointRsp);
 
         GetScenePointRsp.Builder p = GetScenePointRsp.newBuilder().setSceneId(sceneId);
+        var visible = emu.grasscutter.game.player.ScenePointUnlocks.visiblePoints(player, sceneId);
 
         if (GameData.getScenePointIdList().size() == 0) {
             for (int i = 1; i < 1000; i++) {
-                p.addUnlockedPointList(i);
-                p.addUnhidePointList(i);
+                visible.add(i);
             }
-        } else {
-            p.addAllUnlockedPointList(player.getUnlockedScenePoints(sceneId));
-            p.addAllUnhidePointList(player.getUnlockedScenePoints(sceneId));
         }
+        p.addAllUnlockedPointList(visible);
+        p.addAllUnhidePointList(visible);
 
         if (sceneId == 48000) {
             for (var entry : GameData.getScenePointEntryMap().values()) {
@@ -46,9 +45,9 @@ public class PacketGetScenePointRsp extends BasePacket {
             if (!p.getUnhidePointListList().contains(point)) p.addUnhidePointList(point);
         }
 
-        for (int i = 1; i < 9; i++) {
-            p.addUnlockAreaList(i);
-        }
+        var areas = new java.util.TreeSet<>(player.getUnlockedSceneAreas(sceneId));
+        for (int i = 1; i < 9; i++) areas.add(i);
+        p.addAllUnlockAreaList(areas);
 
         this.setData(p);
     }

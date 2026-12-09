@@ -23,6 +23,14 @@ public final class ArlecchinoReclaim48 {
     private long roundStart;
     private float grantedRatio;
 
+    public void clearForBurst(EntityAvatar caster) {
+        synchronized (player) {
+            if (roundCaster != caster) return;
+            reclaimed.addAll(marks.keySet());
+            marks.clear();
+        }
+    }
+
     public ArlecchinoReclaim48(Player player) {
         this(player, System::currentTimeMillis);
     }

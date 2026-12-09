@@ -53,6 +53,16 @@ public final class AbilityManager extends BasePlayerManager {
     private int burstSkillId;
     private volatile FurinaTeamWaterWalk furinaTeamWaterWalk;
     private ArlecchinoReclaim48 arlecchinoReclaim;
+    private ArlecchinoBondOfLife48 arlecchinoBondOfLife;
+
+    public synchronized ArlecchinoBondOfLife48 getArlecchinoBondOfLife() {
+        if (arlecchinoBondOfLife == null) arlecchinoBondOfLife = new ArlecchinoBondOfLife48(player);
+        return arlecchinoBondOfLife;
+    }
+
+    public void tickArlecchinoBondOfLife() {
+        if (arlecchinoBondOfLife != null) arlecchinoBondOfLife.tick();
+    }
 
     public synchronized ArlecchinoReclaim48 getArlecchinoReclaim() {
         if (arlecchinoReclaim == null) arlecchinoReclaim = new ArlecchinoReclaim48(player);
@@ -111,7 +121,7 @@ public final class AbilityManager extends BasePlayerManager {
         }
 
         if (this.burstCasterId == entityId
-                && (ability.getAvatarSkillStartIds().contains(this.burstSkillId) || skillInvincibility)) {
+                && (ability != null && ability.getAvatarSkillStartIds().contains(this.burstSkillId) || skillInvincibility)) {
             Grasscutter.getLogger()
                     .trace(
                             "Caster ID's {} burst successful, clearing energy and setting invulnerability",
@@ -345,8 +355,10 @@ public final class AbilityManager extends BasePlayerManager {
         if (currentAvatar == null || currentAvatar.getId() != casterId) {
             return;
         }
-        if (currentAvatar.getAvatar().getAvatarId() == 10000096)
+        if (currentAvatar.getAvatar().getAvatarId() == 10000096) {
             getArlecchinoReclaim().skillStarted(currentAvatar, skillId);
+            getArlecchinoBondOfLife().skillStarted(currentAvatar, skillId);
+        }
 
         var skillData = GameData.getAvatarSkillDataMap().get(skillId);
         if (skillData == null) {
@@ -601,6 +613,16 @@ public final class AbilityManager extends BasePlayerManager {
             key = GameData.getAbilityHashes().get(entry.getKey().getHash());
 
         if (key == null) return;
+
+        if (entity instanceof EntityAvatar avatar && avatar.getAvatar().getAvatarId() == 10000096
+                && ArlecchinoBondOfLife48.isDebtKey(key)) {
+            // Client predictions must not restore a cleared debt or erase a server-owned grant.
+            float debt = avatar.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP_DEBTS);
+            entity.getGlobalAbilityValues().put(key, debt);
+            if (entry.getFloatValue() != debt)
+                player.sendPacket(new emu.grasscutter.server.packet.send.PacketServerGlobalValueChangeNotify(entity, key, debt));
+            return;
+        }
 
         if (key.startsWith("SGV_")) return; // Server does not allow to change this variables I think
         switch (entry.getValueType().getNumber()) {

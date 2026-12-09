@@ -11,23 +11,28 @@ import emu.grasscutter.server.packet.send.PacketAnchorPointOpRsp;
 
 @Opcodes(PacketOpcodes.AnchorPointOpReq)
 public class HandlerAnchorPointOpReq extends PacketHandler {
+    // 4.8: op 1 is sent by the teleport flow; op 2 removes the map entry.
+    private static final int TELEPORT = 1;
+    private static final int REMOVE = 2;
+
     @Override
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var req = AnchorPointOpReq.parseFrom(payload);
         var player = session.getPlayer();
-        var result = Retcode.RET_FAIL;
+        var result = Retcode.RET_WIDGET_ANCHOR_POINT_NOT_FOUND;
         synchronized (player) {
             var anchor = player.getPortableAnchor();
             if (anchor != null && anchor.isActive() && anchor.getId() == req.getAnchorPointId()) {
-                if (req.getAnchorPointOpType() == 1) {
+                result = Retcode.RET_INVALID_SCENE_TO_USE_ANCHOR_POINT;
+                if (req.getAnchorPointOpType() == REMOVE) {
                     anchor.removeEntity();
                     player.setPortableAnchor(null);
                     player.save();
                     session.send(new PacketAnchorPointDataNotify(player));
                     result = Retcode.RET_SUCC;
-                } else if (req.getAnchorPointOpType() == 2
+                } else if (req.getAnchorPointOpType() == TELEPORT
                         && player.getWorld() != null
-                        && player.getCurHomeWorld() == null
+                        && !emu.grasscutter.game.player.PortableAnchor.isInHome(player)
                         && !player.getWorld().isMultiplayer()
                         && player
                                 .getWorld()

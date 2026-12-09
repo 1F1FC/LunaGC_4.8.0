@@ -98,6 +98,9 @@ class OpenStateProtocolTest {
         }
 
         @Override
+        public Map<Integer, Set<Integer>> getSceneTags() { return Map.of(); }
+
+        @Override
         public String getNickname() {
             return "unlockall-test";
         }
@@ -120,6 +123,8 @@ class OpenStateProtocolTest {
         player.states = new HashMap<>(saved);
         player.packets = new ArrayList<>();
         player.progressData = new PlayerProgress();
+        player.setUnlockedScenePoints(new HashMap<>());
+        player.setUnlockedSceneAreas(new HashMap<>());
         player.progress = new PlayerProgressManager(player);
         return player;
     }

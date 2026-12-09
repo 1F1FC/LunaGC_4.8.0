@@ -72,7 +72,7 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
 
     private void placeAnchor(GameSession session, WidgetDoBagReqOuterClass.WidgetDoBagReq req) {
         var player = session.getPlayer();
-        var result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL;
+        var result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_INVALID_SCENE_TO_USE_ANCHOR_POINT;
         synchronized (player) {
             var scene = player.getScene();
             var item = player.getInventory().getFirstItem(220005);
@@ -95,9 +95,11 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
                             : player.getRotation().clone();
             if (item == null || item.getCount() < 1)
                 result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_NOT_EXIST;
+            else if (emu.grasscutter.game.player.PortableAnchor.isInHome(player))
+                result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_CANT_USE_WIDGET_IN_HOME_SCENE;
             else if (scene != null
                     && scene.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_WORLD
-                    && player.getCurHomeWorld() == null
+                    && !emu.grasscutter.game.player.PortableAnchor.isInHome(player)
                     && player.getWorld() != null
                     && !player.getWorld().isMultiplayer()
                     && finite(pos)
