@@ -176,24 +176,27 @@ public final class DungeonSystem extends BaseGameSystem {
         }
 
         // Get previous scene
-        int prevScene = scene.getPrevScene() > 0 ? scene.getPrevScene() : 3;
+        int prevScene =
+                scene.getId() == 48000 ? 1004 : scene.getPrevScene() > 0 ? scene.getPrevScene() : 3;
 
         // Get previous position
         val dungeonManager = scene.getDungeonManager();
         DungeonData dungeonData = dungeonManager != null ? dungeonManager.getDungeonData() : null;
         Position prevPos = new Position(GameConstants.START_POSITION);
 
-        if (dungeonData != null) {
-            ScenePointEntry entry = GameData.getScenePointEntryById(prevScene, scene.getPrevScenePoint());
+        if (dungeonData != null || scene.getId() == 48000) {
+            ScenePointEntry entry =
+                    GameData.getScenePointEntryById(
+                            prevScene, scene.getId() == 48000 ? 2 : scene.getPrevScenePoint());
 
             if (entry != null) {
                 prevPos.set(entry.getPointData().getTranPos());
             }
-            if (!dungeonManager.isFinishedSuccessfully()) {
+            if (dungeonManager != null && !dungeonManager.isFinishedSuccessfully()) {
                 dungeonManager.quitDungeon();
             }
 
-            dungeonManager.unsetTrialTeam(player);
+            if (dungeonManager != null) dungeonManager.unsetTrialTeam(player);
         }
         // clean temp team if it has
         if (!player.getTeamManager().cleanTemporaryTeam()) {
@@ -202,7 +205,7 @@ public final class DungeonSystem extends BaseGameSystem {
             player.getTeamManager().checkCurrentAvatarIsAlive(null);
         }
         player.getTowerManager().clearEntry();
-        dungeonManager.setTowerDungeon(false);
+        if (dungeonManager != null) dungeonManager.setTowerDungeon(false);
 
         // Transfer player back to world after a small delay.
         // This wait is important for avoiding double teleports,

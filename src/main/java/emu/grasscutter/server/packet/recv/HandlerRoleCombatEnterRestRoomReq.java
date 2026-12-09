@@ -13,10 +13,13 @@ import emu.grasscutter.server.game.GameSession;
 /** The map's preparation-room button sends a dedicated empty request, rather than a waypoint. */
 @Opcodes(6994)
 public final class HandlerRoleCombatEnterRestRoomReq extends PacketHandler {
-    @Override public void handle(GameSession session, byte[] header, byte[] payload) {
+    @Override
+    public void handle(GameSession session, byte[] header, byte[] payload) {
         var player = session.getPlayer();
         var data = GameData.getDungeonDataMap().get(156);
-        if (data == null || player.getWorld() == null || !GameData.getSceneDataMap().containsKey(data.getSceneId())) {
+        if (data == null
+                || player.getWorld() == null
+                || !GameData.getSceneDataMap().containsKey(data.getSceneId())) {
             Grasscutter.getLogger().warn("[RoleCombat] Preparation room resources unavailable");
             return;
         }
@@ -31,19 +34,26 @@ public final class HandlerRoleCombatEnterRestRoomReq extends PacketHandler {
             return;
         }
         if (pos == null) return;
-        int previous = player.getSceneId();
-        var teleport = TeleportProperties.builder().sceneId(data.getSceneId()).dungeonId(data.getId())
-                .teleportType(TeleportType.INTERNAL).enterReason(EnterReason.DungeonEnter)
-                .enterType(EnterType.ENTER_TYPE_DUNGEON).teleportTo(pos.clone())
-                .teleportRot(rot == null ? null : rot.clone()).build();
+        var teleport =
+                TeleportProperties.builder()
+                        .sceneId(data.getSceneId())
+                        .dungeonId(data.getId())
+                        .teleportType(TeleportType.INTERNAL)
+                        .enterReason(EnterReason.DungeonEnter)
+                        .enterType(EnterType.ENTER_TYPE_DUNGEON)
+                        .teleportTo(pos.clone())
+                        .teleportRot(rot == null ? null : rot.clone())
+                        .build();
         if (player.getWorld().transferPlayerToScene(player, teleport)) {
             player.getScene().setDungeonManager(new DungeonManager(player.getScene(), data));
-            if (previous != data.getSceneId()) {
-                player.getScene().setPrevScene(previous);
-                player.getScene().setPrevScenePoint(previous == 1004 ? 2 : 1218);
-            }
-            Grasscutter.getLogger().info("[RoleCombat] UID {} entered preparation room scene {}",
-                    player.getUid(), data.getSceneId());
+            // Room 48000 belongs to the Knights' headquarters entrance (1004/2).
+            player.getScene().setPrevScene(1004);
+            player.getScene().setPrevScenePoint(2);
+            Grasscutter.getLogger()
+                    .info(
+                            "[RoleCombat] UID {} entered preparation room scene {}",
+                            player.getUid(),
+                            data.getSceneId());
         }
     }
 }

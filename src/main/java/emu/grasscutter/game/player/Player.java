@@ -99,6 +99,18 @@ public class Player implements PlayerHook, FieldFetch {
     private transient ActivityClientPlayManager activityClientPlayManager;
     @Getter private int attachedWidgetId;
     private Set<Integer> backgroundActiveWidgetList = new HashSet<>();
+    @Getter @Setter private PortableAnchor portableAnchor;
+    private int nextPortableAnchorId;
+
+    public synchronized int allocatePortableAnchorId() {
+        if (nextPortableAnchorId <= 0 || nextPortableAnchorId == Integer.MAX_VALUE) nextPortableAnchorId = 1;
+        return nextPortableAnchorId++;
+    }
+
+    public List<emu.grasscutter.net.proto.AnchorPointDataOuterClass.AnchorPointData> getPortableAnchorData() {
+        var anchor = portableAnchor;
+        return anchor != null && anchor.isActive() ? List.of(anchor.toProto()) : List.of();
+    }
     @Getter @Setter private int sceneId;
     @Getter @Setter private int regionId;
     @Getter private int mainCharacterId;
@@ -1357,6 +1369,14 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public synchronized void onTick() {
+        if (portableAnchor != null) {
+            if (!portableAnchor.isActive()) {
+                portableAnchor.removeEntity();
+                portableAnchor = null;
+                save();
+                sendPacket(new PacketAnchorPointDataNotify(this));
+            } else if (getSceneLoadState() == SceneLoadState.LOADED) portableAnchor.spawn(this);
+        }
         // Check ping
         if (this.getLastPingTime() > System.currentTimeMillis() + 60000) {
             this.getSession().close();

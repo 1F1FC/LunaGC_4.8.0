@@ -3,7 +3,7 @@
 @rem
 
 @if "%DEBUG%" == "" echo off
-pushd %~dp0
+pushd "%~dp0"
 set CUR_PATH=%~dp0
 title Grasscutter
 call :LOG [INFO] Welcome to Grasscutter
@@ -37,7 +37,7 @@ if not "%JAVA_PATH%" == "DO_NOT_CHECK_PATH" (
 		goto :EXIT
 	)
 ) else set JAVA_PATH=
-if not exist "%SERVER_PATH%%SERVER_JAR_NAME%" (
+if not exist "%SERVER_JAR_PATH%%SERVER_JAR_NAME%" (
 	call :LOG [ERROR] Server jar not found.
 	goto :EXIT
 )
@@ -133,7 +133,7 @@ del /f /q "%temp%\db.vbs" >nul 2>nul
 
 :GAME
 call :LOG [INFO] Starting server...
-"%JAVA_PATH%java.exe" -jar "%SERVER_PATH%%SERVER_JAR_NAME%"
+"%JAVA_PATH%java.exe" -Xms512m -Xmx4g -Dfile.encoding=UTF-8 -Dgrasscutter.console.plain=true -jar "%SERVER_JAR_PATH%%SERVER_JAR_NAME%" %*
 call :LOG [INFO] Server stopped
 
 :EXIT

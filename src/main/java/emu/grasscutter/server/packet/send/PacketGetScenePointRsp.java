@@ -22,14 +22,26 @@ public class PacketGetScenePointRsp extends BasePacket {
             p.addAllUnhidePointList(player.getUnlockedScenePoints(sceneId));
         }
 
+        if (sceneId == 48000) {
+            for (var entry : GameData.getScenePointEntryMap().values()) {
+                if (entry.getSceneId() != sceneId || !entry.getPointData().isUnlocked()) continue;
+                int id = entry.getPointData().getId();
+                if (!p.getUnlockedPointListList().contains(id)) p.addUnlockedPointList(id);
+                if (!p.getUnhidePointListList().contains(id)) p.addUnhidePointList(id);
+            }
+        }
+
         // The shipped scene point table predates this 4.8 activity entry. The client
         // knows point 1344, but cannot navigate to it while it is hidden server-side.
-        if (sceneId == 3 && !emu.grasscutter.config.Configuration.GAME_OPTIONS.questing.enabled
-                && player.getActivityManager() != null && player.getActivityManager().isActivityOpen(5202)) {
+        if (sceneId == 3
+                && !emu.grasscutter.config.Configuration.GAME_OPTIONS.questing.enabled
+                && player.getActivityManager() != null
+                && player.getActivityManager().isActivityOpen(5202)) {
             if (!p.getUnlockedPointListList().contains(1344)) p.addUnlockedPointList(1344);
             if (!p.getUnhidePointListList().contains(1344)) p.addUnhidePointList(1344);
         }
-        for (int point : emu.grasscutter.net.proto48.FairyTalesNavigation48.visibleClientPoints(player, sceneId)) {
+        for (int point :
+                emu.grasscutter.net.proto48.FairyTalesNavigation48.visibleClientPoints(player, sceneId)) {
             if (!p.getUnlockedPointListList().contains(point)) p.addUnlockedPointList(point);
             if (!p.getUnhidePointListList().contains(point)) p.addUnhidePointList(point);
         }

@@ -137,7 +137,36 @@
     "RedeemLegendaryKeyReq": "LKNFHLNNEPP",
     "RedeemLegendaryKeyRsp": "EDGELEOKMJL",
     "HomeEnterEditModeFinishReq": "FMGLBDECMKI",
-    "HomeEnterEditModeFinishRsp": "KIJCOJPNELF"
+    "HomeEnterEditModeFinishRsp": "KIJCOJPNELF",
+    "UseItemReq": "NBJFGDJFHDA",
+    "UseItemRsp": "MNGDBJLNNPA",
+    "AvatarFetterLevelRewardReq": "FCBBJJHJBIK",
+    "AvatarFetterLevelRewardRsp": "IKMCOGIEDMP",
+    "TakeAchievementRewardReq": "APIAGPIGEJN",
+    "TakeAchievementRewardRsp": "GPDDKCFOEPO",
+    "TakeAchievementGoalRewardReq": "FOGAPAKIHOE",
+    "TakeAchievementGoalRewardRsp": "PCIIADBAKIE",
+    "GetMailItemReq": "CKKJBDGIIID",
+    "DelMailReq": "JGPBBKMCMAE",
+    "GetAllMailNotify": "MEFAIFIGMKL",
+    "GetHomeLevelUpRewardReq": "LPPNIMPLFME",
+    "GetHomeLevelUpRewardRsp": "ANBMJFBLINA",
+    "AnchorPointOpReq": "ELOPKNDNFJI",
+    "AnchorPointOpRsp": "EACDCBBKOOC",
+    "AnchorPointData": "HMJFNDLCDEN",
+    "BattlePassRewardTag": "DHBNPNGLODL",
+    "BattlePassRewardTakeOption": "MBIMONMFEDI",
+    "ReceivedTrialAvatarActivityRewardReq": "BAAFLCGLIKG",
+    "ReceivedTrialAvatarActivityRewardRsp": "EGPDFJPMBCG",
+    "TrialAvatarActivityRewardDetailInfo": "HMPPHJDNEMD",
+    "AvatarPromoteGetRewardReq": "EEBNGJNHICE",
+    "AvatarPromoteGetRewardRsp": "AIPEPPOLNNM",
+    "AvatarFetterInfo": "JJMEONMKJMC",
+    "TowerGetFloorStarRewardReq": "HCJGOGFMCMB",
+    "TowerFloorRecord": "NPOLCAMNEJM",
+    "TowerAllDataReq": "KONGCLJGEHA",
+    "TakeBattlePassMissionPointReq": "IPNABNPNKHP",
+    "TakeBattlePassMissionPointRsp": "CLPFEAEDIBB"
   },
   "fields": {
     "AvatarDataNotify": {
@@ -521,7 +550,8 @@
     },
     "AvatarFetterInfo": {
       "1": "exp_number",
-      "2": "exp_level"
+      "2": "exp_level",
+      "5": "rewarded_fetter_level_list"
     },
     "MotionInfo": {
       "4": "state"
@@ -571,7 +601,11 @@
       "3": "schedule_id"
     },
     "BattlePassSchedule": {
-      "5": "is_viewed"
+      "5": "is_viewed",
+      "1": "is_extra_paid_reward_taken",
+      "3": "point",
+      "8": "cur_cycle_points",
+      "9": "paid_platform_flags"
     },
     "ActivityTakeWatcherRewardReq": {
       "6": "activity_id",
@@ -860,6 +894,119 @@
     },
     "HomeEnterEditModeFinishRsp": {
       "1": "retcode"
+    },
+    "UseItemReq": {
+      "3": "target_guid"
+    },
+    "UseItemRsp": {
+      "3": "target_guid"
+    },
+    "AvatarFetterLevelRewardReq": {
+      "8": "fetter_level",
+      "10": "avatar_guid"
+    },
+    "AvatarFetterLevelRewardRsp": {
+      "8": "retcode",
+      "9": "fetter_level",
+      "10": "reward_id",
+      "14": "avatar_guid"
+    },
+    "TakeAchievementRewardReq": {
+      "5": "id_list"
+    },
+    "TakeAchievementRewardRsp": {
+      "5": "id_list",
+      "11": "retcode",
+      "13": "item_list"
+    },
+    "TakeAchievementGoalRewardReq": {
+      "15": "id_list"
+    },
+    "TakeAchievementGoalRewardRsp": {
+      "8": "item_list",
+      "12": "id_list",
+      "14": "retcode"
+    },
+    "GetMailItemReq": {
+      "10": "mail_id_list"
+    },
+    "DelMailReq": {
+      "7": "mail_id_list"
+    },
+    "GetAllMailNotify": {
+      "4": "is_collected"
+    },
+    "GetHomeLevelUpRewardReq": {
+      "11": "level"
+    },
+    "GetHomeLevelUpRewardRsp": {
+      "4": "retcode",
+      "11": "level"
+    },
+    "AnchorPointOpReq": {
+      "10": "anchor_point_op_type",
+      "13": "anchor_point_id"
+    },
+    "AnchorPointOpRsp": {
+      "3": "anchor_point_id",
+      "4": "retcode",
+      "12": "anchor_point_op_type"
+    },
+    "AnchorPointData": {
+      "13": "anchor_point_id"
+    },
+    "BattlePassRewardTag": {
+      "4": "reward_id",
+      "14": "JHANOGEFHHG"
+    },
+    "BattlePassRewardTakeOption": {
+      "6": "option_idx"
+    },
+    "ReceivedTrialAvatarActivityRewardReq": {
+      "14": "trial_avatar_index_id"
+    },
+    "ReceivedTrialAvatarActivityRewardRsp": {
+      "9": "retcode",
+      "12": "activity_id",
+      "15": "trial_avatar_index_id"
+    },
+    "TrialAvatarActivityRewardDetailInfo": {
+      "2": "received_reward",
+      "6": "passed_dungeon",
+      "7": "reward_id",
+      "8": "trial_avatar_index_id"
+    },
+    "AvatarPromoteGetRewardReq": {
+      "1": "promote_level",
+      "15": "avatar_guid"
+    },
+    "AvatarPromoteGetRewardRsp": {
+      "2": "promote_level",
+      "5": "retcode",
+      "6": "reward_id",
+      "7": "avatar_guid"
+    },
+    "TowerGetFloorStarRewardReq": {
+      "4": "floor_id"
+    },
+    "TowerFloorRecord": {
+      "15": "floor_star_reward_progress"
+    },
+    "TowerAllDataReq": {},
+    "BattlePassMission": {
+      "1": "mission_type",
+      "4": "total_progress",
+      "13": "reward_battle_pass_point"
+    },
+    "BattlePassCycle": {
+      "2": "cycle_idx"
+    },
+    "TakeBattlePassMissionPointReq": {
+      "13": "mission_id_list"
+    },
+    "TakeBattlePassMissionPointRsp": {
+      "3": "mission_id_list",
+      "5": "retcode"
     }
   },
   "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier.",
@@ -2127,6 +2274,83 @@
       "fields": {
         "12": {
           "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "PlayerEnterSceneNotify": {
+      "raw": "FMPEKNIDLOP",
+      "opcode": 4684,
+      "oldOpcode": 23590,
+      "fields": {
+        "7": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "6": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "13": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "9": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "1": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "15": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "11": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "10": {
+          "to": 15,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "607": {
+          "to": 1859,
+          "child": "",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "60002": {
+          "to": 5,
           "child": "",
           "map": false,
           "wire": 0,

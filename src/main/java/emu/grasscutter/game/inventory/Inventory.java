@@ -125,6 +125,18 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
     }
 
     public boolean addItem(GameItem item) {
+        // Books and other immediate-use pickups have no stored inventory stack.
+        if (item != null && item.getItemData().isUseOnGain()) {
+            var params = new UseItemParams(player, item.getItemData().getUseTarget());
+            params.usedItemId = item.getItemId();
+            params.count = item.getCount();
+            boolean used = player.getServer().getInventorySystem().useItemDirect(item.getItemData(), params);
+            if (used) {
+                triggerAddItemEvents(item);
+                new PlayerObtainItemEvent(player, item).call();
+            }
+            return used;
+        }
         GameItem result = putItem(item);
 
         if (result != null) {

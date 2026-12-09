@@ -172,9 +172,10 @@ public class EntityGadget extends EntityBaseGadget {
 
         var oldState = this.getState();
         this.setState(state);
-        if(state==emu.grasscutter.scripts.constants.ScriptGadgetState.GearStart&&getScene().getWorld()!=null)
+        if (state == emu.grasscutter.scripts.constants.ScriptGadgetState.GearStart
+                && getScene().getWorld() != null)
             emu.grasscutter.game.player.InvestigationProgress50.recordWorldEvent(
-                    getScene().getWorld().getHost(),"TRIGGER_UNLOCK_GATE_TEMPLE",this);
+                    getScene().getWorld().getHost(), "TRIGGER_UNLOCK_GATE_TEMPLE", this);
         ticksSinceChange = getScene().getSceneTimeSeconds();
         this.getScene().broadcastPacket(new PacketGadgetStateNotify(this, state));
         getScene()
@@ -205,6 +206,10 @@ public class EntityGadget extends EntityBaseGadget {
                 switch (this.getGadgetData().getType()) {
                     case GatherPoint -> new GadgetGatherPoint(this);
                     case GatherObject -> new GadgetGatherObject(this);
+                    case QuestGadget -> GameData.getGatherDataMap().containsKey(getPointType())
+                            ? new GadgetGatherObject(this)
+                            : null;
+                    case ViewPoint -> new GadgetViewPoint(this);
                     case Worktop, SealGadget -> new GadgetWorktop(this);
                     case RewardStatue -> new GadgetRewardStatue(this);
                     case Chest -> new GadgetChest(this);
@@ -224,11 +229,11 @@ public class EntityGadget extends EntityBaseGadget {
         boolean shouldDelete = this.getContent().onInteract(player, interactReq);
 
         if (shouldDelete) {
-            var disappearType=this.getContent().getInteractDisappearType();
+            var disappearType = this.getContent().getInteractDisappearType();
             if (disappearType == VisionType.VISION_TYPE_PICKUP) {
                 // 4.8 handles VisionPickup separately from death and plays the absorb effect.
                 // A LIFE_DEAD notification first would destroy that effect prematurely.
-                this.getScene().removeEntity(this,disappearType);
+                this.getScene().removeEntity(this, disappearType);
                 this.onDeath(0); // Preserve collected-spawn/group persistence and Lua events.
             } else {
                 this.getScene().killEntity(this);

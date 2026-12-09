@@ -3,7 +3,7 @@
 @rem
 
 @echo off
-pushd %~dp0
+pushd "%~dp0"
 set CUR_PATH=%~dp0
 
 @rem This will not work if your java or mitmproxy is in a different location, plugin as necessary

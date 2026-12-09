@@ -888,6 +888,7 @@ public class InventorySystem extends BaseGameSystem {
             int optionId,
             boolean isEnterMpDungeonTeam) {
         Grasscutter.getLogger().debug("Attempting to use item from inventory");
+        if (count <= 0) return null;
         Avatar target = player.getAvatars().getAvatarByGuid(targetGuid);
         GameItem item = player.getInventory().getItemByGuid(itemGuid);
         if (item == null) return null;
@@ -913,7 +914,7 @@ public class InventorySystem extends BaseGameSystem {
 
     // Uses an item without checking the player's inventory.
     public synchronized boolean useItemDirect(ItemData itemData, UseItemParams params) {
-        if (itemData == null) return false;
+        if (itemData == null || params.count <= 0) return false;
 
         // Ensure targeting conditions are satisfied
         val target = Optional.ofNullable(params.targetAvatar);
@@ -923,27 +924,29 @@ public class InventorySystem extends BaseGameSystem {
                 if (target.isEmpty()) return false;
             }
             case ITEM_USE_TARGET_SPECIFY_ALIVE_AVATAR -> {
-                if (target.map(a -> !a.getAsEntity().isAlive()).orElse(true)) return false;
+                if (target.map(a -> a.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP) <= 0).orElse(true)) return false;
             }
             case ITEM_USE_TARGET_SPECIFY_DEAD_AVATAR -> {
-                if (target.map(a -> a.getAsEntity().isAlive()).orElse(true)) return false;
+                if (target.map(a -> a.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP) > 0).orElse(true)) return false;
             }
             case ITEM_USE_TARGET_CUR_AVATAR -> {}
             case ITEM_USE_TARGET_CUR_TEAM -> {}
         }
 
         int[] satiationParams = itemData.getSatiationParams();
-        if (satiationParams != null && satiationParams.length > 0 && target.isPresent()) {
+        if (satiationParams != null && satiationParams.length >= 2 && target.isPresent()) {
             // Invoke and call player use food event.
             var event =
                     new PlayerUseFoodEvent(params.player, itemData, params.targetAvatar.getAsEntity());
             event.call();
             if (event.isCanceled()) return false;
 
+            float maximumHp = params.targetAvatar.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP);
+            if (maximumHp <= 0 || !Float.isFinite(maximumHp)) return false;
             float satiationIncrease =
                     satiationParams[0]
                             + ((float) satiationParams[1])
-                                    / params.targetAvatar.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP);
+                                    / maximumHp;
             if (!params
                     .player
                     .getSatiationManager()
