@@ -1279,7 +1279,11 @@ public class Scene {
         sceneNpcBornCanidates.forEach(
                 i -> {
                     var groupInstance = scriptManager.getGroupInstanceById(i.getGroupId());
-                    if (groupInstance == null) return;
+                    if (groupInstance == null) {
+                        if (Scene100NpcRecovery48.allows(getId(), i)
+                                || StatueNpcRecovery48.allows(player, getId(), i)) sceneNpcBornEntries.add(i);
+                        return;
+                    }
                     if (i.getSuiteIdList() != null
                             && !i.getSuiteIdList().contains(groupInstance.getActiveSuiteId())) return;
                     sceneNpcBornEntries.add(i);

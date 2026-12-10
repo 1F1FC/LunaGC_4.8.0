@@ -212,6 +212,7 @@ public class EntityGadget extends EntityBaseGadget {
                     case ViewPoint -> new GadgetViewPoint(this);
                     case Worktop, SealGadget -> new GadgetWorktop(this);
                     case RewardStatue -> new GadgetRewardStatue(this);
+                    case OfferingGadget -> getGadgetId() == 70330637 ? new GadgetFountain48(this) : null;
                     case Chest -> new GadgetChest(this);
                     case Gadget -> new GadgetObject(this);
                     default -> null;

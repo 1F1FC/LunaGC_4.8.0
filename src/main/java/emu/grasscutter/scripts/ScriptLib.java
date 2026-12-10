@@ -95,6 +95,46 @@ public class ScriptLib {
         return Optional.of(this.currentEntity.get());
     }
 
+    /** Runs a controller on the entity's scene, preserving any enclosing Lua invocation. */
+    public LuaValue callWithEntityContext(GameEntity entity, LuaValue function, LuaValue... args) {
+        var previousManager = sceneScriptManager.getIfExists();
+        var previousGroup = currentGroup.getIfExists();
+        var previousEntity = currentEntity.getIfExists();
+        var previousParams = callParams.getIfExists();
+        try {
+            var manager = entity.getScene().getScriptManager();
+            sceneScriptManager.set(manager);
+            currentEntity.set(entity);
+            currentGroup.remove();
+            callParams.remove();
+
+            // Use the already loaded group when possible; player-created gadgets have no group.
+            if (entity.getGroupId() > 0 && manager != null) {
+                SceneGroup group = null;
+                if (entity instanceof EntityGadget gadget && gadget.getMetaGadget() != null) {
+                    group = gadget.getMetaGadget().group;
+                }
+                if (group == null) {
+                    var instance = manager.getGroupInstanceById(entity.getGroupId());
+                    group = instance == null ? null : instance.getLuaGroup();
+                }
+                if (group == null) group = manager.getGroupById(entity.getGroupId());
+                if (group != null) currentGroup.set(group);
+            }
+            return function.invoke(args).arg1();
+        } finally {
+            restoreContext(sceneScriptManager, previousManager);
+            restoreContext(currentGroup, previousGroup);
+            restoreContext(currentEntity, previousEntity);
+            restoreContext(callParams, previousParams);
+        }
+    }
+
+    private static <T> void restoreContext(FastThreadLocal<T> local, T previous) {
+        if (previous == null) local.remove();
+        else local.set(previous);
+    }
+
     private GameEntity createGadget(int configId, SceneGroup group) {
         var gadget = group.gadgets.get(configId);
         var entity = getSceneScriptManager().createGadget(group.id, group.block_id, gadget);

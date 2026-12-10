@@ -66,6 +66,7 @@ public class SceneBlock {
                     ScriptLoader.getSerializer().toList(SceneGroup.class, bindings.get("groups")).stream()
                             .collect(Collectors.toMap(x -> x.id, y -> y, (a, b) -> a));
 
+            StaticSceneRecovery48.addMissingGroups(this);
             this.groups.values().forEach(g -> g.block_id = this.id);
 
             var event = new SceneBlockLoadedEvent(this);

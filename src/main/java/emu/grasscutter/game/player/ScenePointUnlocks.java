@@ -57,5 +57,6 @@ public final class ScenePointUnlocks {
             player.unfreezeUnlockedScenePoints(scene);
         }
         player.sendPacket(new PacketPlayerWorldSceneInfoListNotify(player));
+        player.sendPacket(new PacketQuestListUpdateNotify(player));
     }
 }

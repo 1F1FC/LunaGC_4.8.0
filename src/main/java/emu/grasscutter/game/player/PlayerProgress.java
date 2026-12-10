@@ -37,6 +37,14 @@ public class PlayerProgress {
     @Setter private boolean allScenePointsUnlocked;
     @Setter private int dailyTaskFilterCity;
     private emu.grasscutter.game.dailytask.DailyCommissionBoard dailyCommissionBoard;
+    @Setter private int fontaineOfferingLevel;
+    @Setter private boolean fontaineOfferingInteracted;
+    private java.util.Set<Integer> fontaineOfferingRewards;
+
+    public synchronized java.util.Set<Integer> getFontaineOfferingRewards() {
+        if (fontaineOfferingRewards == null) fontaineOfferingRewards = new java.util.HashSet<>();
+        return fontaineOfferingRewards;
+    }
 
     public synchronized emu.grasscutter.game.dailytask.DailyCommissionBoard
             getDailyCommissionBoard() {

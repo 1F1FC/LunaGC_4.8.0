@@ -11,6 +11,9 @@ import lombok.*;
 public final class PointData {
     @Getter @Setter private int id;
     @Getter private int areaId;
+    @Getter private int npcId;
+    @Getter private int maxSpringVolume;
+    @Getter private int gadgetId;
 
     private String $type;
     @Getter private Position tranPos;
