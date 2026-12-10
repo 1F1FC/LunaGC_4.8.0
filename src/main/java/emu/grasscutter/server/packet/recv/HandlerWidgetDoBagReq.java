@@ -1,6 +1,5 @@
 package emu.grasscutter.server.packet.recv;
 
-import emu.grasscutter.game.entity.EntityVehicle;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.WidgetDoBagReqOuterClass;
@@ -15,7 +14,7 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
         WidgetDoBagReqOuterClass.WidgetDoBagReq req =
                 WidgetDoBagReqOuterClass.WidgetDoBagReq.parseFrom(payload);
         if (req.getMaterialId() == 220005) {
-            placeAnchor(session, req);
+            session.send(new PacketWidgetDoBagRsp(220005, placeAnchor(session.getPlayer(), req)));
             return;
         }
         if (emu.grasscutter.game.player.WidgetSlots48.isCompanion(req.getMaterialId())) {
@@ -31,6 +30,7 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
             var tag =
                     emu.grasscutter.net.proto.WidgetSlotTagOuterClass.WidgetSlotTag
                             .WIDGET_SLOT_TAG_ATTACH_AVATAR;
+            int previous = player.getAttachedWidgetId();
             player.updateWidgetSlots(java.util.List.of(tag), req.getMaterialId());
             session.send(
                     new PacketWidgetSlotChangeNotify(
@@ -45,34 +45,19 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
                                                     .setMaterialId(req.getMaterialId())
                                                     .setIsActive(true))
                                     .build()));
+            emu.grasscutter.game.player.WidgetCompanion48.changed(player, previous);
+            session.send(new PacketWidgetDoBagRsp(req.getMaterialId()));
+            return;
         }
-        var locationInfo = req.getWidgetCreatorInfo().getLocationInfo();
-        Position pos = new Position(locationInfo.getPos());
-        Position rot = new Position(locationInfo.getRot());
-        switch (req.getMaterialId()) {
-            case 220026 -> {
-                this.spawnVehicle(session, 70500025, pos, rot);
-                session.send(new PacketWidgetCoolDownNotify(15, System.currentTimeMillis() + 5000L, true));
-                session.send(new PacketWidgetCoolDownNotify(15, System.currentTimeMillis() + 5000L, true));
-            }
-            case 220047 -> this.spawnVehicle(session, 70800058, pos, rot);
-            default -> {}
-        }
-        session.send(new PacketWidgetDoBagRsp(req.getMaterialId()));
+        session.send(
+                new PacketWidgetDoBagRsp(
+                        req.getMaterialId(), session.getPlayer().getWidgetGadgets48().use(req)));
     }
 
-    private void spawnVehicle(GameSession session, int gadgetId, Position pos, Position rot)
-            throws Exception {
-        var player = session.getPlayer();
-        var scene = player.getScene();
-        var entity = new EntityVehicle(scene, player, gadgetId, 0, pos, rot);
-        scene.addEntity(entity);
-        session.send(new PacketWidgetGadgetDataNotify(gadgetId, entity.getId()));
-    }
-
-    private void placeAnchor(GameSession session, WidgetDoBagReqOuterClass.WidgetDoBagReq req) {
-        var player = session.getPlayer();
-        var result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_INVALID_SCENE_TO_USE_ANCHOR_POINT;
+    public static emu.grasscutter.net.proto.RetcodeOuterClass.Retcode placeAnchor(
+            emu.grasscutter.game.player.Player player, WidgetDoBagReqOuterClass.WidgetDoBagReq req) {
+        var result =
+                emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_INVALID_SCENE_TO_USE_ANCHOR_POINT;
         synchronized (player) {
             var scene = player.getScene();
             var item = player.getInventory().getFirstItem(220005);
@@ -96,7 +81,8 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
             if (item == null || item.getCount() < 1)
                 result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_NOT_EXIST;
             else if (emu.grasscutter.game.player.PortableAnchor.isInHome(player))
-                result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_CANT_USE_WIDGET_IN_HOME_SCENE;
+                result =
+                        emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_CANT_USE_WIDGET_IN_HOME_SCENE;
             else if (scene != null
                     && scene.getSceneType() == emu.grasscutter.game.props.SceneType.SCENE_WORLD
                     && !emu.grasscutter.game.player.PortableAnchor.isInHome(player)
@@ -116,12 +102,12 @@ public class HandlerWidgetDoBagReq extends PacketHandler {
                                     (int) (System.currentTimeMillis() / 1000L + 7 * 86400)));
                     player.getPortableAnchor().spawn(player);
                     player.save();
-                    session.send(new PacketAnchorPointDataNotify(player));
+                    player.sendPacket(new PacketAnchorPointDataNotify(player));
                     result = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_SUCC;
                 }
             }
         }
-        session.send(new PacketWidgetDoBagRsp(220005, result));
+        return result;
     }
 
     private static boolean finite(Position pos) {

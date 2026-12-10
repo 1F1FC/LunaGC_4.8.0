@@ -268,6 +268,12 @@ public class Scene {
         }
 
         // Remove player widget gadgets
+        // Do not take the player's widget lock while holding the scene lock. The next widget
+        // tick/scene-entry sync drops its stale registry entries after these entities disappear.
+        this.getEntities().values().stream()
+                .filter(entity -> entity instanceof EntityWidget widget && widget.getPlayer() == player)
+                .toList()
+                .forEach(entity -> this.removeEntity(entity, VisionType.VISION_TYPE_REMOVE));
         this.getEntities().values().stream()
                 .filter(gameEntity -> gameEntity instanceof EntityVehicle)
                 .map(gameEntity -> (EntityVehicle) gameEntity)
@@ -496,7 +502,7 @@ public class Scene {
         var owner = attacker instanceof EntityAvatar avatar ? avatar.getPlayer()
                 : attacker instanceof EntityClientGadget gadget ? gadget.getOwner() : null;
         if (owner != null && emu.grasscutter.game.ability.ArlecchinoReclaim48.caster(owner, attacker) != null)
-            owner.getAbilityManager().getArlecchinoBondOfLife().onHit(result);
+            owner.getAbilityManager().getArlecchinoBondOfLife().onHit(result, target);
     }
 
     public void killEntity(GameEntity target) {

@@ -98,6 +98,11 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter @Setter private int widgetId;
     private transient ActivityClientPlayManager activityClientPlayManager;
     @Getter private int attachedWidgetId;
+    @Transient private WidgetGadgets48 widgetGadgets48;
+    public synchronized WidgetGadgets48 getWidgetGadgets48() {
+        if (widgetGadgets48 == null) widgetGadgets48 = new WidgetGadgets48(this);
+        return widgetGadgets48;
+    }
     private Set<Integer> backgroundActiveWidgetList = new HashSet<>();
     @Getter @Setter private PortableAnchor portableAnchor;
     private int nextPortableAnchorId;
@@ -1390,6 +1395,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.getBuffManager().onTick();
         this.getAbilityManager().tickFurinaTeamWaterWalk();
         this.getAbilityManager().tickArlecchinoBondOfLife();
+        if (widgetGadgets48 != null) widgetGadgets48.tick();
         // Ping
         if (this.getWorld() != null) {
             // RTT notify - very important to send this often
@@ -1583,7 +1589,7 @@ public class Player implements PlayerHook, FieldFetch {
         //Achievements
         this.achievements.onLogin(this);
 
-        session.send(new PacketWidgetGadgetAllDataNotify());
+        session.send(new PacketWidgetGadgetAllDataNotify(getWidgetGadgets48().data()));
         session.send(new PacketCombineDataNotify(this.unlockedCombines));
         session.send(new PacketGetChatEmojiCollectionRsp(this.getChatEmojiIdList()));
         this.forgingManager.sendForgeDataNotify();

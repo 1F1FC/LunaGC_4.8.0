@@ -22,7 +22,14 @@ public final class ArlecchinoBondOfLife48 {
                     "ATK04_1_Plus",
                     "ATK04_2_Plus",
                     "ATK05_Plus",
-                    "ATK06_Plus");
+                    "ATK06_Plus",
+                    // ReplaceEventPatternMixin in the 4.8 FireAttack buff uses these names.
+                    "Arlecchino_Attack01_Plus",
+                    "Arlecchino_Attack02_Plus",
+                    "Arlecchino_Attack03_Plus",
+                    "Arlecchino_Attack04_Plus",
+                    "Arlecchino_Attack05_Plus",
+                    "Arlecchino_Attack06_Plus");
     private final Player player;
     private final LongSupplier clock;
     private EntityAvatar normalCaster;
@@ -57,13 +64,22 @@ public final class ArlecchinoBondOfLife48 {
     }
 
     public void onHit(AttackResult hit) {
+        var scene = player.getScene();
+        if (scene != null) onHit(hit, scene.getEntityById(hit.getDefenseId()));
+    }
+
+    /** Scene retains the validated target: lethal damage removes it before bond settlement. */
+    public void onHit(AttackResult hit, GameEntity target) {
         synchronized (player) {
             var scene = player.getScene();
             if (scene == null || !Float.isFinite(hit.getDamage()) || hit.getDamage() <= 0) return;
             var source = scene.getEntityById(hit.getAttackerId());
             var caster = ArlecchinoReclaim48.caster(player, source);
-            var target = scene.getEntityById(hit.getDefenseId());
-            if (caster == null || target == null || target instanceof EntityAvatar) return;
+            if (caster == null
+                    || target == null
+                    || target.getId() != hit.getDefenseId()
+                    || target.getScene() != scene
+                    || target instanceof EntityAvatar) return;
             String animation = hit.getAnimEventId();
             int abilityId = hit.getAbilityIdentifier().getInstancedAbilityId();
             String abilityName =

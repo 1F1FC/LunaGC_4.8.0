@@ -123,6 +123,7 @@ public final class TeamManager extends BasePlayerDataManager {
                             .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
         }
 
+        WidgetCompanion48.addEmbryo(abilityControlBlock, this.getPlayer().getAttachedWidgetId());
         // return block to add
         return abilityControlBlock.build();
     }

@@ -25,6 +25,8 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // Spawn other entites already in world
         player.getScene().showOtherEntities(player);
+        emu.grasscutter.game.player.WidgetCompanion48.enteredScene(player);
+        player.getWidgetGadgets48().sync();
 
         // Locations
         session.send(new PacketWorldPlayerLocationNotify(player.getWorld()));

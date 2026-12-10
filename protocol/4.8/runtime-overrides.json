@@ -1010,9 +1010,12 @@
     },
     "ServerGlobalValueChangeNotify": {
       "6": "key_hash"
+    },
+    "SceneGadgetInfo": {
+      "7": "KPKNNJLPMFP"
     }
   },
-  "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier.",
+  "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier. v71 widget rules: 4.8 raw descriptors and ARM64 command getters; material_id/gadget_id anchors and unique widget-data parent graph. See docs/LOGIN48_V71_zh-CN.md. v72 WispCageData: 4.8 WISP_CAGE_STATE enum anchor -> NIJFOHIKKPA -> LEIFNKNOPIA command 23544; AllWidgetDataNotify field 1051; vector/entity/scene names verified by global anchors.",
   "source_fields": {
     "SceneEntityDisappearNotify": {
       "entity_list": 9,
@@ -2357,6 +2360,202 @@
           "child": "",
           "map": false,
           "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "WidgetUseAttachAbilityGroupChangeNotify": {
+      "raw": "NJKCMNMJPLC",
+      "opcode": 3987,
+      "oldOpcode": 1,
+      "fields": {
+        "1": {
+          "to": 12,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "2": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "WidgetGadgetData": {
+      "raw": "BJJEFBJIMNK",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "1": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "10": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "WidgetGadgetDataNotify": {
+      "raw": "GBPGBMPLHCH",
+      "opcode": 6431,
+      "oldOpcode": 1,
+      "fields": {
+        "12": {
+          "to": 2,
+          "child": "WidgetGadgetData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "WidgetGadgetAllDataNotify": {
+      "raw": "GLIEILKOEJP",
+      "opcode": 23557,
+      "oldOpcode": 1,
+      "fields": {
+        "15": {
+          "to": 10,
+          "child": "WidgetGadgetData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "WispCageData": {
+      "raw": "NIJFOHIKKPA",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "4": {
+          "to": 4,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "6": {
+          "to": 6,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "9": {
+          "to": 9,
+          "child": "Vector",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "11": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 14,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "15": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "WispCageDataNotify": {
+      "raw": "LEIFNKNOPIA",
+      "opcode": 23544,
+      "oldOpcode": 0,
+      "fields": {
+        "1": {
+          "to": 11,
+          "child": "WispCageData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "AllWidgetDataNotify": {
+      "raw": "JNMPOGLGNAD",
+      "opcode": 24640,
+      "oldOpcode": 1,
+      "fields": {
+        "15": {
+          "to": 1,
+          "child": "AnchorPointData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "1": {
+          "to": 7,
+          "child": "SkyCrystalDetectorData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "4": {
+          "to": 8,
+          "child": "OneoffGatherPointDetectorData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "6": {
+          "to": 9,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "13": {
+          "to": 10,
+          "child": "WidgetSlotData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "9": {
+          "to": 14,
+          "child": "ClientCollectorData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "11": {
+          "to": 15,
+          "child": "LunchBoxData",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "60002": {
+          "to": 1051,
+          "child": "WispCageData",
+          "map": false,
+          "wire": 2,
           "packed": false
         }
       }

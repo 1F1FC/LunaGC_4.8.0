@@ -38,6 +38,7 @@ public class HandlerSetWidgetSlotReq extends PacketHandler {
         // A detach for a different item must not clear the currently equipped one.
         var changedTags = tags.stream().filter(tag -> attach
                 || req.getMaterialId() == 0 || player.getWidgetSlotMaterial(tag) == req.getMaterialId()).toList();
+        int previousCompanion = player.getAttachedWidgetId();
         player.updateWidgetSlots(changedTags, attach ? req.getMaterialId() : 0);
         for (var tag : changedTags) {
             session.send(new PacketWidgetSlotChangeNotify(
@@ -47,6 +48,8 @@ public class HandlerSetWidgetSlotReq extends PacketHandler {
                                     .setTag(tag).setMaterialId(req.getMaterialId()).setIsActive(attach))
                             .build()));
         }
+        if (changedTags.contains(WidgetSlotTagOuterClass.WidgetSlotTag.WIDGET_SLOT_TAG_ATTACH_AVATAR))
+            emu.grasscutter.game.player.WidgetCompanion48.changed(player, previousCompanion);
         session.send(new PacketSetWidgetSlotRsp(req, RetcodeOuterClass.Retcode.RET_SUCC));
     }
 }

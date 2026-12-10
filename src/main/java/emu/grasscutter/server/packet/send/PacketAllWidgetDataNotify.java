@@ -23,6 +23,17 @@ public class PacketAllWidgetDataNotify extends BasePacket {
 
         proto.addAllSlotList(player.getWidgetSlots());
 
+        var cage = emu.grasscutter.net.proto48.WispCageMessages48.data(player);
+        if (cage.length != 0)
+            proto.mergeUnknownFields(
+                    com.google.protobuf.UnknownFieldSet.newBuilder()
+                            .addField(
+                                    emu.grasscutter.net.proto48.WispCageMessages48.MODEL_ALL_WIDGET_FIELD,
+                                    com.google.protobuf.UnknownFieldSet.Field.newBuilder()
+                                            .addLengthDelimited(com.google.protobuf.ByteString.copyFrom(cage))
+                                            .build())
+                            .build());
+
         AllWidgetDataNotify protoData = proto.build();
 
         this.setData(protoData);
