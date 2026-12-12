@@ -11,6 +11,7 @@ import emu.grasscutter.net.proto.QueryCurrRegionHttpRspOuterClass;
 import emu.grasscutter.net.proto.RegionInfoOuterClass.RegionInfo;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.http.dispatch.RegionHandler;
+import emu.grasscutter.server.http.dispatch.Hotfix48Config;
 import emu.grasscutter.utils.Crypto;
 import java.util.Objects;
 
@@ -48,6 +49,11 @@ public class PacketPlayerLoginRsp extends BasePacket {
             info = Objects.requireNonNull(RegionHandler.getCurrentRegion()).getRegionInfo();
         }
 
-        this.setData(LoginMessages.loginResponse("hk4e_global", info.getResVersionConfig().toByteArray()));
+        var loginInfo = Hotfix48Config.forLogin(session.getClientPlatformType(), info);
+        Grasscutter.getLogger().info(
+                "[LoginVersion] platform={} data={} silence={} resource={}",
+                session.getClientPlatformType(), loginInfo.getClientDataVersion(),
+                loginInfo.getClientSilenceDataVersion(), loginInfo.getResVersionConfig().getVersion());
+        this.setData(LoginMessages.loginResponse(loginInfo));
     }
 }

@@ -414,6 +414,11 @@ tasks.register('generateHandbook') {
 
 processResources {
     dependsOn 'generateProto'
+    // Ship a fallback so the JAR remains usable without the external override file.
+    from('data/hotfix') {
+        include '4.8.0.json'
+        into 'defaults/data/hotfix'
+    }
 }
 
 sourcesJar {

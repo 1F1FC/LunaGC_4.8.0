@@ -152,12 +152,12 @@ public class GameSessionManager {
                 @Override
                 public void handleClose(Ukcp ukcp) {
                     var addr = ukcp.user().getRemoteAddress();
-                    GameSession conversation = sessions.get(ukcp);
+                    GameSession conversation = sessions.remove(ukcp);
                     kcpLog("KCP handleClose: addr=" + addr + " hasSession=" + (conversation != null)
-                        + " remainingSessions=" + (sessions.size() - 1));
+                        + " remainingSessions=" + sessions.size());
                     if (conversation != null) {
-                        conversation.handleClose();
-                        sessions.remove(ukcp);
+                        // Logout changes world state and saves players, just like packet handlers.
+                        logicThread.execute(conversation::handleClose);
                     }
                 }
             };

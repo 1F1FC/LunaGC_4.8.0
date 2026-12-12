@@ -128,7 +128,9 @@ class FriendChatProtocolTest {
     private static BotPlayer player(GameServer server, int uid) throws Exception {
         var result = (BotPlayer) MEMORY.allocateInstance(BotPlayer.class);
         result.uid = uid;
-        result.friends = new FriendsList(result);
+        result.friends = new FriendsList(result) {
+            @Override protected List<Friendship> getStoredFriendships() { return List.of(); }
+        };
         result.server = server;
         result.account = new Account();
         result.account.setId(Integer.toString(uid));

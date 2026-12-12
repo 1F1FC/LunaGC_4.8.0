@@ -53,10 +53,18 @@ tmp/
 
 # Grasscutter
 /cache
-/resources
+/resources/*
+!/resources/Scripts/
+/resources/Scripts/*
+!/resources/Scripts/Gadget/
+/resources/Scripts/Gadget/*
+!/resources/Scripts/Gadget/tree.lua
 /logs
 /plugins
-/data
+/data/*
+!/data/hotfix/
+/data/hotfix/*
+!/data/hotfix/4.8.0.json
 /keys
 /language
 /languages
@@ -102,9 +110,5 @@ patches/*.patch
 # Runtime packet captures may contain account credentials.
 /payload_dump/
 
-# Exclude Markdown and local runtime artifacts from publication.
-*.[mM][dD]
-*.hprof
-*.p12
-*.pfx
-/log.txt
+# Local JVM heap dumps can contain runtime data and credentials.
+java_pid*.hprof

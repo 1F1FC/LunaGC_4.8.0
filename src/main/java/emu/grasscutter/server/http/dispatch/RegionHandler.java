@@ -19,13 +19,14 @@ import io.javalin.http.Context;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
 
 /** Handles requests related to region queries. */
 public final class RegionHandler implements Router {
     private static final Map<String, RegionData> regions = new ConcurrentHashMap<>();
     private static String regionListResponse;
     private static String regionListResponseCN;
+    private static String hotfixListResponse;
+    private static String hotfixListResponseCN;
 
     public RegionHandler() {
         try { // Read and initialize region data.
@@ -116,7 +117,17 @@ public final class RegionHandler implements Router {
         customConfig.add("codeSwitch", codeSwitch);
         customConfig.add("coverSwitch", hiddenIcons);
 
-        // XOR the config with the key.
+        regionListResponse = encodeList(servers, customConfig);
+        customConfig.addProperty("sdkenv", "0");
+        regionListResponseCN = encodeList(servers, customConfig);
+
+        customConfig.addProperty("loadPatch", "true");
+        hotfixListResponseCN = encodeList(servers, customConfig);
+        customConfig.addProperty("sdkenv", "2");
+        hotfixListResponse = encodeList(servers, customConfig);
+    }
+
+    private static String encodeList(List<RegionSimpleInfo> servers, JsonObject customConfig) {
         var encodedConfig = JsonUtils.encode(customConfig).getBytes();
         Crypto.xor(encodedConfig, Crypto.DISPATCH_KEY);
 
@@ -129,27 +140,7 @@ public final class RegionHandler implements Router {
                         .setEnableLoginPc(true)
                         .build();
 
-        // Set the region list response.
-        regionListResponse = Utils.base64Encode(updatedRegionList.toByteString().toByteArray());
-
-        // CN
-        // Modify the existing config option.
-        customConfig.addProperty("sdkenv", "0");
-        // XOR the config with the key.
-        encodedConfig = JsonUtils.encode(customConfig).getBytes();
-        Crypto.xor(encodedConfig, Crypto.DISPATCH_KEY);
-
-        // Create an updated region list.
-        var updatedRegionListCN =
-                QueryRegionListHttpRsp.newBuilder()
-                        .addAllRegionList(servers)
-                        .setClientSecretKey(ByteString.copyFrom(Crypto.DISPATCH_SEED))
-                        .setClientCustomConfigEncrypted(ByteString.copyFrom(encodedConfig))
-                        .setEnableLoginPc(true)
-                        .build();
-
-        // Set the region list response.
-        regionListResponseCN = Utils.base64Encode(updatedRegionListCN.toByteString().toByteArray());
+        return Utils.base64Encode(updatedRegionList.toByteArray());
     }
 
     @Override
@@ -166,55 +157,17 @@ public final class RegionHandler implements Router {
      * @route /query_region_list
      */
     private static void queryRegionList(Context ctx) {
-        // Get logger and query parameters.
-        Logger logger = Grasscutter.getLogger();
-        if (ctx.queryParamMap().containsKey("version") && ctx.queryParamMap().containsKey("platform")) {
-            String versionName = ctx.queryParam("version");
-            String versionCode = versionName.substring(0, 8);
-            String platformName = ctx.queryParam("platform");
-
-            // Determine the region list to use based on the version and platform.
-            if ("CNRELiOS".equals(versionCode)
-                    || "CNRELWin".equals(versionCode)
-                    || "CNRELAnd".equals(versionCode)) {
-                // Use the CN region list.
-                QueryAllRegionsEvent event = new QueryAllRegionsEvent(regionListResponseCN);
-                event.call();
-
-                // Respond with the event result.
-                ctx.result(event.getRegionList());
-            } else if ("OSRELiOS".equals(versionCode)
-                    || "OSRELWin".equals(versionCode)
-                    || "OSRELAnd".equals(versionCode)) {
-                // Use the OS region list.
-                QueryAllRegionsEvent event = new QueryAllRegionsEvent(regionListResponse);
-                event.call();
-
-                // Respond with the event result.
-                ctx.result(event.getRegionList());
-            } else {
-                /*
-                 * String regionListResponse = "CP///////////wE=";
-                 * QueryAllRegionsEvent event = new QueryAllRegionsEvent(regionListResponse);
-                 * event.call();
-                 * ctx.result(event.getRegionList());
-                 * return;
-                 */
-                // Use the default region list.
-                QueryAllRegionsEvent event = new QueryAllRegionsEvent(regionListResponse);
-                event.call();
-
-                // Respond with the event result.
-                ctx.result(event.getRegionList());
-            }
-        } else {
-            // Use the default region list.
-            QueryAllRegionsEvent event = new QueryAllRegionsEvent(regionListResponse);
-            event.call();
-
-            // Respond with the event result.
-            ctx.result(event.getRegionList());
+        String version = ctx.queryParam("version");
+        String list = regionListResponse;
+        if (Hotfix48Config.platformFor(version) != null) {
+            list = version.startsWith("CNREL") ? hotfixListResponseCN : hotfixListResponse;
+        } else if (version != null && ctx.queryParam("platform") != null
+                && (version.startsWith("CNRELiOS") || version.startsWith("CNRELWin") || version.startsWith("CNRELAnd"))) {
+            list = regionListResponseCN;
         }
+        var event = new QueryAllRegionsEvent(list);
+        event.call();
+        ctx.result(event.getRegionList());
         // Log the request to the console.
         Grasscutter.getLogger()
                 .info(String.format("[Dispatch] Client %s request: query_region_list", Utils.address(ctx)));
@@ -234,7 +187,8 @@ public final class RegionHandler implements Router {
         }
 
         String versionName = ctx.queryParam("version");
-        if (versionName != null) {
+        // The legacy parser treats the console suffix in PS4/PS5 as part of the major version.
+        if (versionName != null && Hotfix48Config.platformFor(versionName) == null) {
             var version = Pattern.compile("(?:^|[A-Za-z])(\\d+)\\.(\\d+)\\.(\\d+)")
                     .matcher(versionName);
             if (!version.find()) {
@@ -250,6 +204,7 @@ public final class RegionHandler implements Router {
 
         var event = new QueryCurrentRegionEvent(region.getBase64());
         event.call();
+        event.setRegionInfo(Hotfix48Config.apply(event.getRegionInfo(), versionName));
         try {
             // Dispatch RSA encoding is independent of the game packet XOR setting.
             // Always use the configured region, port and dispatch seed.

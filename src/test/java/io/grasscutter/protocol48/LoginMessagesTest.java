@@ -2,6 +2,7 @@ package io.grasscutter.protocol48;
 
 import com.google.protobuf.*;
 import emu.grasscutter.net.packet.PacketOpcodes;
+import emu.grasscutter.net.proto.RegionInfoOuterClass.RegionInfo;
 import emu.grasscutter.net.proto48.LoginMessages;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -88,7 +89,7 @@ class LoginMessagesTest {
         assertEquals("test-login-token", LoginMessages.readLoginToken(client.build().toByteArray()));
         assertEquals("", LoginMessages.readLoginToken(new byte[0]));
         var reply = DynamicMessage.parseFrom(ORIGINAL.findMessageTypeByName("OHMIGHGDCFA"),
-                LoginMessages.loginResponse("hk4e_global", new byte[0]));
+                LoginMessages.loginResponse(RegionInfo.getDefaultInstance()));
         assertEquals("hk4e_global", field(reply, "KMJBGJGPDBK"));
         assertEquals(0, field(reply, "LGKLKHKAJNF"));
         assertTrue(reply.getUnknownFields().asMap().isEmpty());

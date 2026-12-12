@@ -5,6 +5,7 @@ import emu.grasscutter.data.*;
 import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.data.excels.CombineData;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.ItemType;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.proto.RetcodeOuterClass;
@@ -78,7 +79,8 @@ public class CombineManger extends BaseGameSystem {
         player
                 .getInventory()
                 .addItem(combineData.getResultItemId(), combineData.getResultItemCount() * count);
-        emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_DO_COMBINE",cid,count);
+        emu.grasscutter.game.player.InvestigationProgress50.record(
+                player, "TRIGGER_DO_COMBINE", cid, count);
 
         CombineResult result = new CombineResult();
         result.setMaterial(List.of());
@@ -104,7 +106,9 @@ public class CombineManger extends BaseGameSystem {
         }
 
         // Check if the number of input items matches the output count.
-        if (input.size() != count * 3) {
+        if (count <= 0
+                || input.size() != (long) count * 3
+                || new HashSet<>(input).size() != input.size()) {
             player.sendPacket(
                     new PacketReliquaryDecomposeRsp(Retcode.RET_RELIQUARY_DECOMPOSE_PARAM_ERROR));
             return;
@@ -112,7 +116,12 @@ public class CombineManger extends BaseGameSystem {
 
         // Check if all the input reliquaries actually are in the player's inventory.
         for (long guid : input) {
-            if (player.getInventory().getItemByGuid(guid) == null) {
+            var item = player.getInventory().getItemByGuid(guid);
+            if (item == null
+                    || item.getItemData() == null
+                    || item.getItemType() != ItemType.ITEM_RELIQUARY
+                    || item.getItemData().getRankLevel() != 5
+                    || !item.isDestroyable()) {
                 player.sendPacket(
                         new PacketReliquaryDecomposeRsp(Retcode.RET_RELIQUARY_DECOMPOSE_PARAM_ERROR));
                 return;

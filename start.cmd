@@ -3,6 +3,7 @@
 @rem
 
 @if "%DEBUG%" == "" echo off
+setlocal
 pushd "%~dp0"
 set CUR_PATH=%~dp0
 title Grasscutter
@@ -24,7 +25,8 @@ set SERVER_JAR_NAME=grasscutter.jar
 set PROXY_SCRIPT_NAME=proxy
 
 if exist "%CUR_PATH%%CONFIG%.cmd" (
-	call "%CUR_PATH%%CONFIG%.cmd" >nul 2>nul
+	call "%CUR_PATH%%CONFIG%.cmd"
+	if errorlevel 1 exit /b 1
 )
 
 if not "%JAVA_PATH%" == "DO_NOT_CHECK_PATH" (

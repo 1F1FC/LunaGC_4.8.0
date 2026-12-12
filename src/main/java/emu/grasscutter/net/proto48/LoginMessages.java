@@ -3,6 +3,7 @@ package emu.grasscutter.net.proto48;
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.net.proto.RegionInfoOuterClass.RegionInfo;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
@@ -44,11 +45,15 @@ public final class LoginMessages {
         });
     }
 
-    public static byte[] loginResponse(String gameBiz, byte[] resVersionConfig) {
+    public static byte[] loginResponse(RegionInfo info) {
         return encode(out -> {
             out.writeInt32(2, 0);
-            text(out, 9, gameBiz);
-            if (resVersionConfig.length > 0) out.writeByteArray(365, resVersionConfig);
+            if (info.getClientSilenceDataVersion() != 0) out.writeUInt32(8, info.getClientSilenceDataVersion());
+            text(out, 9, info.getGameBiz().isEmpty() ? "hk4e_global" : info.getGameBiz());
+            if (info.getClientDataVersion() != 0) out.writeUInt32(13, info.getClientDataVersion());
+            if (info.hasResVersionConfig()) out.writeMessage(365, info.getResVersionConfig());
+            text(out, 906, info.getClientSilenceVersionSuffix());
+            text(out, 1033, info.getClientVersionSuffix());
         });
     }
 

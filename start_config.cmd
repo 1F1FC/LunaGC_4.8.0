@@ -12,7 +12,9 @@ set CUR_PATH=%~dp0
 @rem Executable Path
 @rem Note: Fill DO_NOT_CHECK_PATH if you need to run it from PATH
 @rem without detecting whether the executable file exists
-set JAVA_PATH=%JAVA_HOME%\bin\
+call "%~dp0scripts\java17.cmd"
+if errorlevel 1 exit /b 1
+for %%J in ("%GC_JAVA_EXE%") do set "JAVA_PATH=%%~dpJ"
 set MITMDUMP_PATH=%CUR_PATH%
 set MONGODB_PATH=%CUR_PATH%
 
@@ -21,5 +23,5 @@ set SERVER_JAR_PATH=%CUR_PATH%
 set DATABASE_STORAGE_PATH=%CUR_PATH%resources\Database
 
 @rem Utility Name
-set SERVER_JAR_NAME=grasscutter.jar
+set SERVER_JAR_NAME=grasscutter-login48-v85.jar
 set PROXY_SCRIPT_NAME=proxy

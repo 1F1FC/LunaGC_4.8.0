@@ -10,6 +10,7 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.net.proto48.SceneHandshake48;
+import emu.grasscutter.net.proto48.SocialTrace48;
 import emu.grasscutter.server.event.game.SendPacketEvent;
 import emu.grasscutter.utils.*;
 import io.netty.buffer.*;
@@ -25,7 +26,9 @@ import lombok.*;
 
 public class GameSession implements GameSessionManager.KcpChannel {
     private final GameServer server;
-    private GameSessionManager.KcpTunnel tunnel;
+    private volatile GameSessionManager.KcpTunnel tunnel;
+    private boolean closeRequested;
+    private boolean closeHandled;
 
     @Getter @Setter private Account account;
     @Getter private Player player;
@@ -35,6 +38,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
 
     private boolean useSecretKey;
     @Getter @Setter private SessionState state;
+    @Getter @Setter private int clientPlatformType;
 
     @Getter private int clientTime;
     @Getter private long lastPingTime;
@@ -95,8 +99,10 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public InetSocketAddress getAddress() {
+        var currentTunnel = tunnel;
+        if (currentTunnel == null) return null;
         try {
-            return tunnel.getAddress();
+            return currentTunnel.getAddress();
         } catch (Throwable ignore) {
             return null;
         }
@@ -154,10 +160,12 @@ public class GameSession implements GameSessionManager.KcpChannel {
         try {
             packet = Protocol48.outbound(packet);
             if (packet == null) {
+                SocialTrace48.delivery(this, sourceName, 0, null, "unresolved");
                 if (skipped48.add(sourceName)) sessionLog("4.8 skipped unresolved packet: " + sourceName);
                 return;
             }
         } catch (IOException exception) {
+            SocialTrace48.delivery(this, sourceName, 0, null, "translation-failed");
             Grasscutter.getLogger().error("4.8 packet translation failed for {}", sourceName, exception);
             return;
         }
@@ -227,10 +235,14 @@ public class GameSession implements GameSessionManager.KcpChannel {
                     }
                 }
                 tunnel.writeData(bytes);
+                SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "queued");
             } catch (Exception e) {
+                SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "failed");
                 Grasscutter.getLogger().debug("Unable to send packet to client: " + e.getMessage());
                 sessionLog("SEND FAIL: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
+        } else {
+            SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "cancelled");
         }
     }
 
@@ -373,23 +385,28 @@ public class GameSession implements GameSessionManager.KcpChannel {
 
     @Override
     public void handleClose() {
+        synchronized (this) {
+            if (closeHandled) return;
+            closeHandled = true;
+            closeRequested = true;
+        }
         sessionLog("handleClose: state=" + state + " isLoggedIn=" + isLoggedIn());
         setState(SessionState.INACTIVE);
-        // send disconnection pack in case of reconnection
+        var address = getAddress();
         Grasscutter.getLogger()
-                .info(translate("messages.game.disconnect", this.getAddress().toString()));
-        // Save after disconnecting
-        if (this.isLoggedIn()) {
-            Player player = getPlayer();
-            // Call logout event.
-            player.onLogout();
-        }
+                .info(translate("messages.game.disconnect", String.valueOf(address)));
         try {
-            send(new BasePacket(PacketOpcodes.ServerDisconnectClientNotify));
-        } catch (Throwable ignore) {
-            Grasscutter.getLogger().warn("closing {} error", getAddress().getAddress().getHostAddress());
+            // Complete the old player's save before a replacement session loads the same account.
+            if (this.isLoggedIn()) getPlayer().onLogout();
+        } finally {
+            try {
+                if (tunnel != null) send(new BasePacket(PacketOpcodes.ServerDisconnectClientNotify));
+            } catch (Exception exception) {
+                Grasscutter.getLogger().warn("closing {} error", address, exception);
+            } finally {
+                tunnel = null;
+            }
         }
-        tunnel = null;
     }
 
     public void setUseSecretKey(boolean useSecretKey) {
@@ -398,7 +415,17 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public void close() {
-        tunnel.close();
+        GameSessionManager.KcpTunnel currentTunnel;
+        synchronized (this) {
+            if (closeRequested) return;
+            closeRequested = true;
+            currentTunnel = tunnel;
+        }
+        try {
+            handleClose();
+        } finally {
+            if (currentTunnel != null) currentTunnel.close();
+        }
     }
 
     public boolean isActive() {

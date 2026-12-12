@@ -291,8 +291,15 @@ public final class GameServer extends KcpServer implements Iterable<Player> {
     public synchronized void onTick() {
         var tickStart = Instant.now();
 
-        // Tick worlds and home worlds.
-        this.worlds.removeIf(World::onTick);
+        // Scene initialization can compile an entire world's scripts. Do not hold
+        // the registry lock while ticking: login must still be able to add worlds.
+        List<World> worldSnapshot;
+        synchronized (this.worlds) {
+            worldSnapshot = new ArrayList<>(this.worlds);
+        }
+        for (var world : worldSnapshot) {
+            if (world.onTick()) this.worlds.remove(world);
+        }
 
         // Tick players.
         this.players.values().forEach(Player::onTick);

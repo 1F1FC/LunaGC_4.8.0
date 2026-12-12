@@ -1202,6 +1202,7 @@ public class Player implements PlayerHook, FieldFetch {
             .setUid(this.getUid())
             .setNickname(this.getNickname())
             .setPlayerLevel(this.getLevel())
+            .setWorldLevel(this.getWorldLevel())
             .setMpSettingType(this.getMpSetting())
             .setNameCardId(this.getNameCardId())
             .setSignature(this.getSignature())
@@ -1243,17 +1244,19 @@ public class Player implements PlayerHook, FieldFetch {
                 }
             }
         } else {
-            List<Integer> showAvatarList = DatabaseHelper.getPlayerByUid(id).getShowAvatarList();
-            AvatarStorage avatars = DatabaseHelper.getPlayerByUid(id).getAvatars();
+            List<Integer> showAvatarList = this.getShowAvatarList();
+            AvatarStorage avatars = this.getAvatars();
             avatars.loadFromDatabase();
             if (showAvatarList != null) {
                 for (int avatarId : showAvatarList) {
+                    var avatar = avatars.getAvatarById(avatarId);
+                    if (avatar == null) continue;
                     socialShowAvatarInfoList.add(
                         socialShowAvatarInfoList.size(),
                         SocialShowAvatarInfoOuterClass.SocialShowAvatarInfo.newBuilder()
                             .setAvatarId(avatarId)
-                            .setLevel(avatars.getAvatarById(avatarId).getLevel())
-                            .setCostumeId(avatars.getAvatarById(avatarId).getCostume())
+                            .setLevel(avatar.getLevel())
+                            .setCostumeId(avatar.getCostume())
                             .build()
                     );
                 }
@@ -1289,7 +1292,7 @@ public class Player implements PlayerHook, FieldFetch {
             player = this;
             shouldRecalc = false;
         } else {
-            player = DatabaseHelper.getPlayerByUid(id);
+            player = this;
             player.getAvatars().loadFromDatabase();
             player.getInventory().loadFromDatabase();
             shouldRecalc = true;
@@ -1300,6 +1303,7 @@ public class Player implements PlayerHook, FieldFetch {
         if (showAvatarList != null) {
             for (int avatarId : showAvatarList) {
                 Avatar avatar = avatars.getAvatarById(avatarId);
+                if (avatar == null) continue;
                 if (shouldRecalc) {
                     avatar.recalcStats();
                 }

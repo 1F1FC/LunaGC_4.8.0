@@ -35,6 +35,7 @@ public class HandlerGetPlayerTokenReq extends PacketHandler {
             return;
         }
         session.setAccount(account);
+        session.setClientPlatformType(request.platformType());
 
         // Kick existing player with same account
         boolean kicked = false;
@@ -42,7 +43,6 @@ public class HandlerGetPlayerTokenReq extends PacketHandler {
         if (exists != null) {
             var existsSession = exists.getSession();
             if (existsSession != session) {
-                exists.onLogout();
                 existsSession.close();
                 Grasscutter.getLogger().warn("Player {} was kicked due to duplicated login", account.getUsername());
                 kicked = true;
