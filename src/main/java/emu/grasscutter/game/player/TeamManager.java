@@ -110,8 +110,29 @@ public final class TeamManager extends BasePlayerDataManager {
             }
         }
 
+        // Charlotte's camera mode reads a global value on the team. The dynamic
+        // lens ability owns that value and clears it when the ability is removed.
+        int lensAbilityHash = Utils.abilityHash("DynamicAbility_Toys_Charlotte_ZoomLens");
+        if (this.getPlayer().getBackgroundActiveWidgetList().contains(220093)
+                && abilityControlBlock.getAbilityEmbryoListList().stream()
+                        .noneMatch(ability -> ability.getAbilityNameHash() == lensAbilityHash)) {
+            abilityControlBlock.addAbilityEmbryoList(
+                    AbilityEmbryoOuterClass.AbilityEmbryo.newBuilder()
+                            .setAbilityId(++embryoId)
+                            .setAbilityNameHash(lensAbilityHash)
+                            .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
+        }
+
+        WidgetCompanion48.addEmbryo(abilityControlBlock, this.getPlayer().getAttachedWidgetId());
         // return block to add
         return abilityControlBlock.build();
+    }
+
+    public void syncWidgetAbilities() {
+        if (this.entity != null) {
+            this.getPlayer().sendPacket(
+                    new PacketAbilityChangeNotify(this.entity.getId(), this.getAbilityControlBlock()));
+        }
     }
 
     public World getWorld() {
@@ -465,15 +486,30 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public synchronized void setupAvatarTeam(int teamId, List<Long> list) {
         // Sanity checks
-        if (list.isEmpty()
-                || list.size() > this.getMaxTeamSize()
-                || this.getPlayer().isInMultiplayer()) {
+        if (this.getPlayer().isInMultiplayer()) {
+            this.getPlayer()
+                    .sendPacket(
+                            new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_TEAM_CAN_NOT_CHOSE_REPLACE_USE));
+            return;
+        }
+        if (list.isEmpty()) {
+            this.getPlayer()
+                    .sendPacket(
+                            new PacketSetUpAvatarTeamRsp(
+                                    teamId, Retcode.RET_CAN_NOT_REMOVE_CUR_AVATAR_FROM_TEAM));
+            return;
+        }
+        if (list.size() > this.getMaxTeamSize()) {
+            this.getPlayer()
+                    .sendPacket(new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_TEAM_COST_EXCEED_LIMIT));
             return;
         }
 
         // Get team
         TeamInfo teamInfo = this.getTeams().get(teamId);
         if (teamInfo == null) {
+            this.getPlayer()
+                    .sendPacket(new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_CAN_NOT_FIND_TEAM));
             return;
         }
 
@@ -481,8 +517,14 @@ public final class TeamManager extends BasePlayerDataManager {
         LinkedHashSet<Avatar> newTeam = new LinkedHashSet<>();
         for (Long aLong : list) {
             Avatar avatar = this.getPlayer().getAvatars().getAvatarByGuid(aLong);
-            if (avatar == null || newTeam.contains(avatar)) {
-                // Should never happen
+            if (avatar == null) {
+                this.getPlayer()
+                        .sendPacket(new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_CAN_NOT_FIND_AVATAR));
+                return;
+            }
+            if (newTeam.contains(avatar)) {
+                this.getPlayer()
+                        .sendPacket(new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_DUPLICATE_AVATAR));
                 return;
             }
             newTeam.add(avatar);
@@ -982,12 +1024,14 @@ public final class TeamManager extends BasePlayerDataManager {
         var respawnPoint =
                 this.getPlayer().getUnlockedScenePoints(sceneId).stream()
                         .map(pointId -> GameData.getScenePointEntryById(sceneId, pointId))
+                        .filter(Objects::nonNull)
+                        .filter(point -> point.getPointData().getTranPos() != null)
                         .filter(point -> point.getPointData().getType().equals("SceneTransPoint"))
                         .min(
                                 (Comparator.comparingDouble(
                                         pos -> Utils.getDist(pos.getPointData().getTranPos(), deathPos))));
 
-        return respawnPoint.get().getPointData().getTranPos();
+        return respawnPoint.map(point -> point.getPointData().getTranPos()).orElse(deathPos).clone();
     }
 
     public void saveAvatars() {

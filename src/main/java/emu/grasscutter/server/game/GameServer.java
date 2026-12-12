@@ -296,6 +296,7 @@ public final class GameServer extends KcpServer implements Iterable<Player> {
 
         // Tick players.
         this.players.values().forEach(Player::onTick);
+        if (this.multiplayerSystem != null) this.multiplayerSystem.getMatchmaking48().tick();
 
         // Tick scheduler.
         this.getScheduler().runTasks();

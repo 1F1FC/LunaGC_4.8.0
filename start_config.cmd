@@ -3,7 +3,7 @@
 @rem
 
 @echo off
-pushd %~dp0
+pushd "%~dp0"
 set CUR_PATH=%~dp0
 
 @rem This will not work if your java or mitmproxy is in a different location, plugin as necessary
@@ -12,7 +12,7 @@ set CUR_PATH=%~dp0
 @rem Executable Path
 @rem Note: Fill DO_NOT_CHECK_PATH if you need to run it from PATH
 @rem without detecting whether the executable file exists
-set JAVA_PATH=%JAVA_HOME%\bin\
+set "JAVA_PATH=C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot\bin\"
 set MITMDUMP_PATH=%CUR_PATH%
 set MONGODB_PATH=%CUR_PATH%
 
@@ -21,5 +21,5 @@ set SERVER_JAR_PATH=%CUR_PATH%
 set DATABASE_STORAGE_PATH=%CUR_PATH%resources\Database
 
 @rem Utility Name
-set SERVER_JAR_NAME=grasscutter.jar
+set SERVER_JAR_NAME=grasscutter-login48-v78.jar
 set PROXY_SCRIPT_NAME=proxy

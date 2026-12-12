@@ -10,7 +10,7 @@ import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 /*
     Must be sent on login for openStates to work
-    Tells the client to update its openStateMap for the keys sent. value is irrelevant
+    Replaces the client's openStateMap with the states sent (zero is closed, nonzero is open).
  */
 public class PacketOpenStateUpdateNotify extends BasePacket {
 

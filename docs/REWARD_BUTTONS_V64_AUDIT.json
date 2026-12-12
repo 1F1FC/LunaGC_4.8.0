@@ -1,0 +1,202 @@
+{
+  "scope": "All existing server reward handlers, mail attachments, forging and cooking claims; native routing and full automated regression. Not a live click-through of every game UI.",
+  "claims": [
+    {
+      "request": "ActivityTakeScoreRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerActivityTakeScoreRewardReq.java",
+      "opcode": 22874,
+      "response_opcode": 1313,
+      "status": "mapped"
+    },
+    {
+      "request": "ActivityTakeWatcherRewardBatchReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerActivityTakeWatcherRewardBatchReq.java",
+      "opcode": 9829,
+      "response_opcode": 7118,
+      "status": "mapped"
+    },
+    {
+      "request": "ActivityTakeWatcherRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerActivityTakeWatcherRewardReq.java",
+      "opcode": 755,
+      "response_opcode": 6879,
+      "status": "mapped"
+    },
+    {
+      "request": "AvatarExpeditionGetRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerAvatarExpeditionGetRewardReq.java",
+      "opcode": 28264,
+      "response_opcode": 27470,
+      "status": "mapped"
+    },
+    {
+      "request": "AvatarFetterLevelRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerAvatarFetterLevelRewardReq.java",
+      "opcode": 4341,
+      "response_opcode": 8799,
+      "status": "mapped"
+    },
+    {
+      "request": "AvatarPromoteGetRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerAvatarPromoteGetRewardReq.java",
+      "opcode": 22936,
+      "response_opcode": 26776,
+      "status": "mapped"
+    },
+    {
+      "request": "DailyTaskRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerDailyTaskRewardReq.java",
+      "opcode": 5590,
+      "response_opcode": 328,
+      "status": "mapped"
+    },
+    {
+      "request": "ForgeQueueManipulateAllReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerForgeQueueManipulateAllReq.java",
+      "opcode": 22644,
+      "response_opcode": 23197,
+      "status": "mapped"
+    },
+    {
+      "request": "ForgeQueueManipulateReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerForgeQueueManipulateReq.java",
+      "opcode": 819,
+      "response_opcode": 4254,
+      "status": "mapped"
+    },
+    {
+      "request": "GetHomeLevelUpRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerGetHomeLevelUpRewardReq.java",
+      "opcode": 2118,
+      "response_opcode": 9074,
+      "status": "mapped"
+    },
+    {
+      "request": "GetMailItemReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerGetMailItemReq.java",
+      "opcode": 25045,
+      "response_opcode": 28739,
+      "status": "mapped"
+    },
+    {
+      "request": "HomeAvatarRewardEventGetReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerHomeAvatarRewardEventGetReq.java",
+      "opcode": 27226,
+      "response_opcode": 24101,
+      "status": "mapped"
+    },
+    {
+      "request": "ReceivedTrialAvatarActivityRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerReceivedTrialAvatarActivityRewardReq.java",
+      "opcode": 29904,
+      "response_opcode": 28619,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeAchievementGoalRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeAchievementGoalRewardReq.java",
+      "opcode": 23289,
+      "response_opcode": 20203,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeAchievementRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeAchievementRewardReq.java",
+      "opcode": 24434,
+      "response_opcode": 4570,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeBattlePassRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeBattlePassRewardReq.java",
+      "opcode": 23280,
+      "response_opcode": 6389,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeCompoundOutputReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeCompoundOutputReq.java",
+      "opcode": 24510,
+      "response_opcode": 20907,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeInvestigationRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeInvestigationRewardReq.java",
+      "opcode": 3307,
+      "response_opcode": 7610,
+      "status": "mapped"
+    },
+    {
+      "request": "TakeInvestigationTargetRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakeInvestigationTargetRewardReq.java",
+      "opcode": 27072,
+      "response_opcode": 8479,
+      "status": "mapped"
+    },
+    {
+      "request": "TakePlayerLevelRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTakePlayerLevelRewardReq.java",
+      "opcode": 20384,
+      "response_opcode": 22954,
+      "status": "mapped"
+    },
+    {
+      "request": "TowerGetFloorStarRewardReq",
+      "source": "src/main/java/emu/grasscutter/server/packet/recv/HandlerTowerGetFloorStarRewardReq.java",
+      "opcode": 26219,
+      "response_opcode": 24133,
+      "status": "mapped"
+    }
+  ],
+  "unimplemented_legacy_requests": [
+    "ActivityTakeAllScoreRewardReq",
+    "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
+    "ChannellerSlabLoopDungeonTakeScoreRewardReq",
+    "EchoShellTakeRewardReq",
+    "ExpeditionTakeRewardReq",
+    "GCGDSTakeCardProficiencyRewardReq",
+    "GCGGrowthLevelTakeRewardReq",
+    "GachaActivityTakeRewardReq",
+    "GetBonusActivityRewardReq",
+    "GetHuntingOfferRewardReq",
+    "GetPushTipsRewardReq",
+    "GetSignInRewardReq",
+    "LanternRiteTakeSkinRewardReq",
+    "LunaRiteTakeSacrificeRewardReq",
+    "MiracleRingTakeRewardReq",
+    "PlantFlowerTakeSeedRewardReq",
+    "RoguelikeTakeStageFirstPassRewardReq",
+    "SalesmanTakeRewardReq",
+    "SalesmanTakeSpecialRewardReq",
+    "SeaLampTakeContributionRewardReq",
+    "SeaLampTakePhaseRewardReq",
+    "TakeAsterSpecialRewardReq",
+    "TakeCityReputationExploreRewardReq",
+    "TakeCityReputationLevelRewardReq",
+    "TakeCoopRewardReq",
+    "TakeDeliveryDailyRewardReq",
+    "TakeEffigyFirstPassRewardReq",
+    "TakeEffigyRewardReq",
+    "TakeFirstShareRewardReq",
+    "TakeOfferingLevelRewardReq",
+    "TakeRegionSearchRewardReq",
+    "TakeResinCardDailyRewardReq",
+    "TakeReunionFirstGiftRewardReq",
+    "TakeReunionMissionRewardReq",
+    "TakeReunionSignInRewardReq",
+    "TakeReunionWatcherRewardReq",
+    "TeamChainTakeCostumeRewardReq",
+    "WinterCampTakeBattleRewardReq",
+    "WinterCampTakeExploreRewardReq"
+  ],
+  "unavailable_systems": [
+    "City reputation",
+    "Offering trees/pools",
+    "Sign-in and reunion",
+    "TCG reward systems",
+    "Historical event reward systems"
+  ],
+  "unavailable_reason": "No enabled server handler/progression model for these legacy opcode constants. Local resources also contain no Reputation/Offering Excel tables. These cannot be described as working reward buttons.",
+  "client_validation": "pending; user must verify reported bugs and representative reward menus with a fresh v64 login"
+}

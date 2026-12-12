@@ -8,6 +8,8 @@ import emu.grasscutter.Grasscutter.ServerDebugMode;
 import emu.grasscutter.game.Account;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto48.Protocol48;
+import emu.grasscutter.net.proto48.SceneHandshake48;
 import emu.grasscutter.server.event.game.SendPacketEvent;
 import emu.grasscutter.utils.*;
 import io.netty.buffer.*;
@@ -23,7 +25,9 @@ import lombok.*;
 
 public class GameSession implements GameSessionManager.KcpChannel {
     private final GameServer server;
-    private GameSessionManager.KcpTunnel tunnel;
+    private volatile GameSessionManager.KcpTunnel tunnel;
+    private boolean closeRequested;
+    private boolean closeHandled;
 
     @Getter @Setter private Account account;
     @Getter private Player player;
@@ -33,13 +37,17 @@ public class GameSession implements GameSessionManager.KcpChannel {
 
     private boolean useSecretKey;
     @Getter @Setter private SessionState state;
+    @Getter @Setter private int clientPlatformType;
 
     @Getter private int clientTime;
     @Getter private long lastPingTime;
     private int lastClientSeq = 10;
+    private final java.util.Set<String> skipped48 = new java.util.HashSet<>();
+    @Getter private final SceneHandshake48 sceneHandshake48 = new SceneHandshake48();
 
     private static PrintWriter sessionLogWriter;
-    private static final boolean ENABLE_SESSION_LOG = true;
+    private static final boolean ENABLE_SESSION_LOG = Boolean.getBoolean("grasscutter.debug.session");
+    private static final boolean ENABLE_PAYLOAD_DUMP = Boolean.getBoolean("grasscutter.debug.payloadDump");
     static {
         if (ENABLE_SESSION_LOG) {
             try {
@@ -90,8 +98,10 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public InetSocketAddress getAddress() {
+        var currentTunnel = tunnel;
+        if (currentTunnel == null) return null;
         try {
-            return tunnel.getAddress();
+            return currentTunnel.getAddress();
         } catch (Throwable ignore) {
             return null;
         }
@@ -145,6 +155,17 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public void send(BasePacket packet) {
+        String sourceName = packet.getClass().getSimpleName();
+        try {
+            packet = Protocol48.outbound(packet);
+            if (packet == null) {
+                if (skipped48.add(sourceName)) sessionLog("4.8 skipped unresolved packet: " + sourceName);
+                return;
+            }
+        } catch (IOException exception) {
+            Grasscutter.getLogger().error("4.8 packet translation failed for {}", sourceName, exception);
+            return;
+        }
         // Test
         if (packet.getOpcode() <= 0) {
             Grasscutter.getLogger().warn("Tried to send packet with missing cmd id!");
@@ -180,7 +201,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
         }
 
         // Dump outgoing payload for proto debugging
-        try {
+        if (ENABLE_PAYLOAD_DUMP) try {
             java.nio.file.Path dumpDir = java.nio.file.Paths.get("./payload_dump");
             java.nio.file.Files.createDirectories(dumpDir);
             String fname = String.format("send_%d_%s_%d.bin",
@@ -221,23 +242,24 @@ public class GameSession implements GameSessionManager.KcpChannel {
     @Override
     public void onConnected(GameSessionManager.KcpTunnel tunnel) {
         this.tunnel = tunnel;
-        sessionLog("KCP tunnel connected, state=" + state + " useSecretKey=" + useSecretKey
-            + " encryptSeed=" + encryptSeed);
+        sessionLog("KCP tunnel connected, state=" + state + " useSecretKey=" + useSecretKey);
         Grasscutter.getLogger().info(translate("messages.game.connect", this.getAddress().toString()));
     }
 
     @Override
     public void handleReceive(byte[] bytes) {
-        sessionLog("RECV raw: len=" + bytes.length
-            + " firstBytes=" + bytesToHex(bytes, 32)
-            + " useSecretKey=" + useSecretKey());
+        if (ENABLE_SESSION_LOG) {
+            sessionLog("RECV raw: len=" + bytes.length
+                    + " firstBytes=" + bytesToHex(bytes, 32)
+                    + " useSecretKey=" + useSecretKey());
+        }
 
         // Decrypt and turn back into a packet
         if (Grasscutter.getConfig().server.game.useXorEncryption) {
             byte[] keyUsed = useSecretKey() ? this.encryptKey : Crypto.DISPATCH_KEY;
             sessionLog("DECRYPT: using " + (useSecretKey() ? "encryptKey(len=" + encryptKey.length + ")" : "DISPATCH_KEY(len=" + Crypto.DISPATCH_KEY.length + ")"));
             Crypto.xor(bytes, keyUsed);
-            sessionLog("DECRYPT done: firstBytes=" + bytesToHex(bytes, 32));
+            if (ENABLE_SESSION_LOG) sessionLog("DECRYPT done: firstBytes=" + bytesToHex(bytes, 32));
         }
         ByteBuf packet = Unpooled.wrappedBuffer(bytes);
 
@@ -257,7 +279,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
                     // Dump full buffer for debugging
                     byte[] remaining = new byte[Math.min(packet.readableBytes() + 2, 64)];
                     packet.getBytes(packet.readerIndex() - 2, remaining);
-                    sessionLog("PARSE FAIL: Bad magic const1=" + const1 + " (expected 17767) "
+                    if (ENABLE_SESSION_LOG) sessionLog("PARSE FAIL: Bad magic const1=" + const1 + " (expected 17767) "
                         + " at pkt#" + pktCount + " remaining=" + packet.readableBytes()
                         + " dump=" + bytesToHex(remaining, 64));
                     if (allDebug) {
@@ -325,7 +347,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
                 sessionLog("DISPATCH packet opcode=" + opcode + " state=" + state);
 
                 // Dump raw payload for proto debugging
-                try {
+                if (ENABLE_PAYLOAD_DUMP) try {
                     java.nio.file.Path dumpDir = java.nio.file.Paths.get("./payload_dump");
                     java.nio.file.Files.createDirectories(dumpDir);
                     String fname = String.format("recv_%d_%s_%d.bin",
@@ -356,23 +378,28 @@ public class GameSession implements GameSessionManager.KcpChannel {
 
     @Override
     public void handleClose() {
+        synchronized (this) {
+            if (closeHandled) return;
+            closeHandled = true;
+            closeRequested = true;
+        }
         sessionLog("handleClose: state=" + state + " isLoggedIn=" + isLoggedIn());
         setState(SessionState.INACTIVE);
-        // send disconnection pack in case of reconnection
+        var address = getAddress();
         Grasscutter.getLogger()
-                .info(translate("messages.game.disconnect", this.getAddress().toString()));
-        // Save after disconnecting
-        if (this.isLoggedIn()) {
-            Player player = getPlayer();
-            // Call logout event.
-            player.onLogout();
-        }
+                .info(translate("messages.game.disconnect", String.valueOf(address)));
         try {
-            send(new BasePacket(PacketOpcodes.ServerDisconnectClientNotify));
-        } catch (Throwable ignore) {
-            Grasscutter.getLogger().warn("closing {} error", getAddress().getAddress().getHostAddress());
+            // Complete the old player's save before a replacement session loads the same account.
+            if (this.isLoggedIn()) getPlayer().onLogout();
+        } finally {
+            try {
+                if (tunnel != null) send(new BasePacket(PacketOpcodes.ServerDisconnectClientNotify));
+            } catch (Exception exception) {
+                Grasscutter.getLogger().warn("closing {} error", address, exception);
+            } finally {
+                tunnel = null;
+            }
         }
-        tunnel = null;
     }
 
     public void setUseSecretKey(boolean useSecretKey) {
@@ -381,7 +408,17 @@ public class GameSession implements GameSessionManager.KcpChannel {
     }
 
     public void close() {
-        tunnel.close();
+        GameSessionManager.KcpTunnel currentTunnel;
+        synchronized (this) {
+            if (closeRequested) return;
+            closeRequested = true;
+            currentTunnel = tunnel;
+        }
+        try {
+            handleClose();
+        } finally {
+            if (currentTunnel != null) currentTunnel.close();
+        }
     }
 
     public boolean isActive() {

@@ -56,7 +56,10 @@ tmp/
 /resources
 /logs
 /plugins
-/data
+/data/*
+!/data/hotfix/
+/data/hotfix/*
+!/data/hotfix/4.8.0.json
 /keys
 /language
 /languages
@@ -93,3 +96,14 @@ patches/*.patch
 
 # Artifact Signatures
 *.asc
+
+# Reproducible local 4.8 protocol analysis caches and downloaded references.
+/analysis/proto48/
+/analysis/jar-build/
+/scripts/proto48/__pycache__/
+
+# Runtime packet captures may contain account credentials.
+/payload_dump/
+
+# Local JVM heap dumps can contain runtime data and credentials.
+java_pid*.hprof

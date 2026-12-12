@@ -1,0 +1,56 @@
+{"remoteName": "ctable.dat", "md5": "cd5f73407c6c4733f3c86a145e9f94c0", "hash": "3010f24fe6e59b4b", "fileSize": 28160000}
+{"remoteName": "hardware_model_config.json", "md5": "d511fdcfdd7b27b514ac86a354297e51", "hash": "d4678b280a1f5a18", "fileSize": 2624}
+{"remoteName": "blocks/00/00592948.blk", "md5": "340c095cea70a40a1f86ef37cb30fbb9", "hash": "58f227f8151435a8", "fileSize": 26368455}
+{"remoteName": "blocks/00/00607294.blk", "md5": "0b602fe098619ccc5e8a948c13f9ed4a", "hash": "61e8eef4f980c4a6", "fileSize": 43267302}
+{"remoteName": "blocks/00/00859525.blk", "md5": "a381d1813ae0d0ad5f6481fde4349769", "hash": "acba7db9470611b1", "fileSize": 2401036}
+{"remoteName": "blocks/00/01123932.blk", "md5": "57cf67c9729dbabf219aca9eb73172ce", "hash": "79ca598ed38305de", "fileSize": 23831447}
+{"remoteName": "blocks/00/01253753.blk", "md5": "3a0842c7057ebd5fa439e6a68820af14", "hash": "3129d4b05c24a0d9", "fileSize": 49438107}
+{"remoteName": "blocks/00/01961920.blk", "md5": "11943c484983eab3c93696bad3c79c87", "hash": "267bab1e276afe70", "fileSize": 15956917}
+{"remoteName": "blocks/00/02149859.blk", "md5": "c51f0bb7d1eb793858db5cb76e251ef7", "hash": "9a79a174411b29af", "fileSize": 20985813}
+{"remoteName": "blocks/00/03062291.blk", "md5": "61bf71878ff89ec43f06e993f1f3439f", "hash": "107baeaa61d4b9c2", "fileSize": 51717679}
+{"remoteName": "blocks/00/03194311.blk", "md5": "021f9cac3dda6894cda0eb919561e675", "hash": "1a07b394d332dd3c", "fileSize": 10156168}
+{"remoteName": "blocks/00/03308588.blk", "md5": "2fe7aa835a9be51abd32b52edfe50d45", "hash": "72a2fa956ff9c82a", "fileSize": 44510931}
+{"remoteName": "blocks/00/03357504.blk", "md5": "813c893a2a008754c4d00fb4ac90a653", "hash": "e1b8e394f229690c", "fileSize": 5842920}
+{"remoteName": "blocks/00/04758325.blk", "md5": "9060ebebebdf4d8487b9e432ed18ac46", "hash": "9f21ece3de5d32d3", "fileSize": 12795752}
+{"remoteName": "blocks/00/05356721.blk", "md5": "b2c7f895f1d10ee372f1ba4c6bd80e90", "hash": "0767fba5a27a018f", "fileSize": 51370549}
+{"remoteName": "blocks/00/05404278.blk", "md5": "49eca115e1394c65f94d565287f8b401", "hash": "890c1454eb40c72f", "fileSize": 15124506}
+{"remoteName": "blocks/00/05584304.blk", "md5": "b374de6a08e9f8f4df29f2abbb2e2a79", "hash": "bfb251bffb5d8371", "fileSize": 51389681}
+{"remoteName": "blocks/00/05898461.blk", "md5": "dd005a63bc1154d51bf948d2ce824f43", "hash": "224540d8d0982373", "fileSize": 72985534}
+{"remoteName": "blocks/00/06267669.blk", "md5": "3ce1d0da89292bba0c1bbd93f8d4cc4a", "hash": "c36b6f73a6cdc8b3", "fileSize": 52140212}
+{"remoteName": "blocks/00/07103825.blk", "md5": "51656c253e3706cb8f554bf312fda3ed", "hash": "559e5876cb1e6033", "fileSize": 42629652}
+{"remoteName": "blocks/00/07381845.blk", "md5": "66e2090c7a799158c60f6c7141e47198", "hash": "4da1d25e600a7152", "fileSize": 46257494}
+{"remoteName": "blocks/00/07598809.blk", "md5": "aa2ceebf7e0b514a93b68ec0547d7baf", "hash": "ff8dd0e600fda878", "fileSize": 485539}
+{"remoteName": "blocks/00/07724787.blk", "md5": "194dfc1fd814e4c82833ba50fce597c6", "hash": "00acaeab0969700e", "fileSize": 8770410}
+{"remoteName": "blocks/00/08560301.blk", "md5": "fcf6295b1192f0641c3262ae3f9153ac", "hash": "98a9b38432d535a1", "fileSize": 47262494}
+{"remoteName": "blocks/00/08679199.blk", "md5": "89a7f98aee0727d2e6dc0801fe1c06ec", "hash": "7c8c071f2ef017a6", "fileSize": 16906035}
+{"remoteName": "blocks/00/09091678.blk", "md5": "ae558067978b69a615a6e02815d81701", "hash": "c361a0bb2384bdde", "fileSize": 7803546}
+{"remoteName": "blocks/00/09332818.blk", "md5": "52688e991180c7752586b56f69ca4127", "hash": "bbdf6eb2f2d667f4", "fileSize": 527557}
+{"remoteName": "blocks/00/09475909.blk", "md5": "ed5fc0204087f15201fbb8088ac34214", "hash": "be0d2b89693dbdc8", "fileSize": 10510981}
+{"remoteName": "blocks/00/10103641.blk", "md5": "592b9aaf1594f220a99dc21e8ae44567", "hash": "b13fa20a588ddbb0", "fileSize": 2093762}
+{"remoteName": "blocks/00/10887696.blk", "md5": "16313a71c24a7041d51914d5f7a81745", "hash": "b0bd42910318cd4e", "fileSize": 52189366}
+{"remoteName": "blocks/00/11382946.blk", "md5": "a2b0adff2b585eb90bc69fc825d47fce", "hash": "e027b7dec2cdecdb", "fileSize": 52426971}
+{"remoteName": "blocks/00/11922849.blk", "md5": "fd3872ec81b0256d6d68e6a2b23a03f8", "hash": "f43a7f03114d6f3b", "fileSize": 51361168}
+{"remoteName": "blocks/00/11924338.blk", "md5": "5a0104b94878c091f183992095d3a101", "hash": "ad8300c8cb13bfd3", "fileSize": 51945704}
+{"remoteName": "blocks/00/12405251.blk", "md5": "034abd71cc8c6f3e0416b87f4dc306c5", "hash": "f350ec714f3cc5dc", "fileSize": 894377}
+{"remoteName": "blocks/00/12905616.blk", "md5": "90ecc49036835b0f23742a3bc9f7cffb", "hash": "2f2b798cecdfccc7", "fileSize": 162075, "isPatch": true}
+{"remoteName": "blocks/00/12992636.blk", "md5": "73b323a67c085a2b19d010e44ddd396a", "hash": "1705799b99c97be6", "fileSize": 49303016}
+{"remoteName": "blocks/00/13004620.blk", "md5": "4acd7a93d6f8cecee630ca528d6c014d", "hash": "f353665f064f409e", "fileSize": 11449054}
+{"remoteName": "blocks/00/13090819.blk", "md5": "257309135f7b29237e65da93a8c420f6", "hash": "fb5ebb8cf68d77b6", "fileSize": 2587174}
+{"remoteName": "blocks/00/13402430.blk", "md5": "6ccd2b7d074427032c416bfac537a438", "hash": "2e387f6c03baffef", "fileSize": 45614521}
+{"remoteName": "blocks/00/13497830.blk", "md5": "8d54fa51fe47dd206ea145ff99179159", "hash": "1f16fdb0b0e31e04", "fileSize": 2089643}
+{"remoteName": "blocks/00/13727423.blk", "md5": "bf76d10e3932b274a3e311d173c8f5bf", "hash": "65ad817070e8edc2", "fileSize": 41652845}
+{"remoteName": "blocks/00/14133189.blk", "md5": "c8e14657f17f2e65e7dd3ef571dfac3c", "hash": "0cf14d1a34cb0ecc", "fileSize": 42939593}
+{"remoteName": "blocks/00/14369780.blk", "md5": "f443db2004a41539a88c7f8a5fe761a2", "hash": "cf4628b9b98ab5ba", "fileSize": 18197980}
+{"remoteName": "blocks/00/14539151.blk", "md5": "bed244bb9ba18e51d8d7deddc40ee53a", "hash": "e4a114287df6a760", "fileSize": 7003883}
+{"remoteName": "blocks/00/14648042.blk", "md5": "ea82df41a24da6b5f71d5e47c61bae1d", "hash": "e1831d5f23c3a64f", "fileSize": 39336541}
+{"remoteName": "blocks/00/15330851.blk", "md5": "e48f2473ee37bb3df867457a68b581ed", "hash": "4539c6bd06bcd8f6", "fileSize": 45411423}
+{"remoteName": "blocks/00/15346873.blk", "md5": "f8768dea0c95e9671a579330d593718e", "hash": "1a0e9051370e4d89", "fileSize": 51366719}
+{"remoteName": "blocks/00/15424659.blk", "md5": "ca2fc268848bb2490720429c05e1ad7f", "hash": "a0d120e2ff26c9ce", "fileSize": 33571374}
+{"remoteName": "blocks/00/15503374.blk", "md5": "0e90ececd2740cece93f021b6e15431f", "hash": "7f099fec6001a5c5", "fileSize": 5192, "isPatch": true}
+{"remoteName": "blocks/00/16070347.blk", "md5": "c007f5add7ee7cf4eea6d5c009d58be9", "hash": "4e1ab253d3927c32", "fileSize": 50911668}
+{"remoteName": "blocks/00/16074862.blk", "md5": "d6df207d10e188574644e16ab5435fb1", "hash": "03d56617a2ea2ee5", "fileSize": 43888088}
+{"remoteName": "blocks/00/16761024.blk", "md5": "e5419c21f803c09670fec42e8f316496", "hash": "1f9aa2ddbc80526e", "fileSize": 884596}
+{"remoteName": "blocks/01/36249376.blk", "md5": "92f020bf80498de5e3a634e9eafcc94b", "hash": "809dbc2aca7ba44c", "fileSize": 1463848}
+{"remoteName": "blocks/00/31049740.blk", "md5": "fd08f642254014535c387b551df14296", "hash": "5aa8bb2f85b66cb0", "fileSize": 18575587, "localName": "blocks/00/31049740.blk", "isPatch": true}
+{"remoteName": "svc_catalog", "md5": "de99e082b85ad71e4921f7458e839e27", "hash": "3db6c0d9d686a9e5", "fileSize": 83570, "localName": "../svc_catalog", "isPatch": true}
+{"remoteName": "Minimum.pck", "md5": "a9aad610343f12f3fcf28e7870bec63b", "hash": "085fd33402995bb0", "fileSize": 4447571, "isPatch": true}

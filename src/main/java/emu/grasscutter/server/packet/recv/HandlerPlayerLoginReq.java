@@ -6,7 +6,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.PlayerLoginReqOuterClass.PlayerLoginReq;
+import emu.grasscutter.net.proto48.LoginMessages;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.send.PacketPlayerLoginRsp;
 
@@ -22,16 +22,17 @@ public class HandlerPlayerLoginReq extends PacketHandler {
         }
 
         // Parse request
-        PlayerLoginReq req = PlayerLoginReq.parseFrom(payload);
+        String token = LoginMessages.readLoginToken(payload);
 
         // Authenticate session
-        if (!req.getToken().equals(session.getAccount().getToken())) {
+        if (token.isEmpty() || !token.equals(session.getAccount().getToken())) {
             session.close();
             return;
         }
 
         // Load character from db
         Player player = session.getPlayer();
+        player.restoreDiveStaminaForLogin();
 
         // Show opening cutscene if player has no avatars
         if (player.getAvatars().getAvatarCount() == 0) {

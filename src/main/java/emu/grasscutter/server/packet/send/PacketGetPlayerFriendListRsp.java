@@ -41,6 +41,8 @@ public class PacketGetPlayerFriendListRsp extends BasePacket {
                 GetPlayerFriendListRsp.newBuilder().addFriendList(serverFriend);
 
         for (Friendship friendship : player.getFriendsList().getFriends().values()) {
+            // UID 99 is the virtual command account; never duplicate a legacy entry.
+            if (friendship.getFriendId() == GameConstants.SERVER_CONSOLE_UID) continue;
             proto.addFriendList(friendship.toProto());
         }
 

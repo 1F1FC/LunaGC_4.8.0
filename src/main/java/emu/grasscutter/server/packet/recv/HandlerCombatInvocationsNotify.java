@@ -1,11 +1,13 @@
 package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.Grasscutter;
+import com.google.protobuf.ByteString;
 import emu.grasscutter.game.entity.GameEntity;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.FightProperty;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.net.proto.AttackResultOuterClass.AttackResult;
 import emu.grasscutter.net.proto.CombatInvocationsNotifyOuterClass.CombatInvocationsNotify;
 import emu.grasscutter.net.proto.CombatInvokeEntryOuterClass.CombatInvokeEntry;
@@ -33,7 +35,8 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
             // Handle combat invoke
             switch (entry.getArgumentType()) {
                 case COMBAT_TYPE_ARGUMENT_EVT_BEING_HIT -> {
-                    EvtBeingHitInfo hitInfo = EvtBeingHitInfo.parseFrom(entry.getCombatData());
+                    EvtBeingHitInfo hitInfo = EvtBeingHitInfo.parseFrom(Protocol48.inbound(
+                            "EvtBeingHitInfo", entry.getCombatData().toByteArray()));
                     AttackResult attackResult = hitInfo.getAttackResult();
                     Player player = session.getPlayer();
 
@@ -43,12 +46,21 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
                             && player.getAbilityManager().isAbilityInvulnerable()) break;
 
                     // Handle damage
+                    if (emu.grasscutter.game.ability.ArlecchinoReclaim48.caster(player,
+                            player.getScene().getEntityById(attackResult.getAttackerId())) != null) {
+                        try {
+                            player.getAbilityManager().getArlecchinoReclaim().combatHit(attackResult);
+                        } catch (RuntimeException exception) {
+                            Grasscutter.getLogger().debug("Unable to update Arlecchino's mark ledger", exception);
+                        }
+                    }
                     player.getAttackResults().add(attackResult);
                     player.getEnergyManager().handleAttackHit(hitInfo);
                 }
                 case COMBAT_TYPE_ARGUMENT_ENTITY_MOVE -> {
                     // Handle movement
-                    EntityMoveInfo moveInfo = EntityMoveInfo.parseFrom(entry.getCombatData());
+                    EntityMoveInfo moveInfo = EntityMoveInfo.parseFrom(Protocol48.inbound(
+                            "EntityMoveInfo", entry.getCombatData().toByteArray()));
                     GameEntity entity = session.getPlayer().getScene().getEntityById(moveInfo.getEntityId());
                     if (entity != null
                             && session.getPlayer().getSceneLoadState() != Player.SceneLoadState.LOADING) {
@@ -103,10 +115,12 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
                 }
                 case COMBAT_TYPE_ARGUMENT_ANIMATOR_PARAMETER_CHANGED -> {
                     EvtAnimatorParameterInfo paramInfo =
-                            EvtAnimatorParameterInfo.parseFrom(entry.getCombatData());
+                            EvtAnimatorParameterInfo.parseFrom(Protocol48.inbound(
+                                    "EvtAnimatorParameterInfo", entry.getCombatData().toByteArray()));
                     if (paramInfo.getIsServerCache()) {
                         paramInfo = paramInfo.toBuilder().setIsServerCache(false).build();
-                        entry = entry.toBuilder().setCombatData(paramInfo.toByteString()).build();
+                        entry = entry.toBuilder().setCombatData(ByteString.copyFrom(Protocol48.outbound(
+                                "EvtAnimatorParameterInfo", paramInfo.toByteArray()))).build();
                     }
                 }
                 default -> {}

@@ -11,6 +11,12 @@ import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.send.*;
 
 public class MultiplayerSystem extends BaseGameSystem {
+    private MatchmakingSystem48 matchmaking48;
+
+    public synchronized MatchmakingSystem48 getMatchmaking48() {
+        if (matchmaking48 == null) matchmaking48 = new MatchmakingSystem48(getServer());
+        return matchmaking48;
+    }
 
     public MultiplayerSystem(GameServer server) {
         super(server);
