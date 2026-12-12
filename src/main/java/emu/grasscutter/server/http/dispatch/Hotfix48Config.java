@@ -55,7 +55,7 @@ public final class Hotfix48Config {
         }
     }
 
-    /** PlatformType uses the verified 4.8 enum: iOS=1, Android=2, PC=3, PS4=4, PS5=8. */
+    /** Data revisions are shared; only resource manifests depend on the platform. */
     public static RegionInfo forLogin(int platformType, RegionInfo original) {
         String platform = switch (platformType) {
             case 1 -> "iOS";
@@ -65,7 +65,6 @@ public final class Hotfix48Config {
             case 8 -> "PS5";
             default -> null;
         };
-        if (platform == null) return original;
         try {
             return withVersions(config(), platform, original).build();
         } catch (Exception exception) {
@@ -78,12 +77,18 @@ public final class Hotfix48Config {
         JsonObject revisions = root.getAsJsonObject("revisions");
         JsonObject data = revisions.getAsJsonObject("data");
         JsonObject silence = revisions.getAsJsonObject("silence");
-        return original.toBuilder()
+        var info = original.toBuilder()
                 .setClientDataVersion(data.get("version").getAsInt())
                 .setClientVersionSuffix(data.get("suffix").getAsString())
                 .setClientSilenceDataVersion(silence.get("version").getAsInt())
-                .setClientSilenceVersionSuffix(silence.get("suffix").getAsString())
-                .setResVersionConfig(resourceConfig(root, platform, original.getResVersionConfig()));
+                .setClientSilenceVersionSuffix(silence.get("suffix").getAsString());
+        // Cloud/modified clients can report another PlatformType (13 on the affected Windows
+        // client). Sending zero data revisions then triggers the client's relogin dialog.
+        // Keep the common revisions without guessing which platform's resource manifest to send.
+        if (platform != null) {
+            info.setResVersionConfig(resourceConfig(root, platform, original.getResVersionConfig()));
+        }
+        return info;
     }
 
     private static ResVersionConfig resourceConfig(JsonObject root, String platform, ResVersionConfig original) {

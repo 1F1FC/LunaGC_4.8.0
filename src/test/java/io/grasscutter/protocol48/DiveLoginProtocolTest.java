@@ -116,6 +116,17 @@ class DiveLoginProtocolTest {
         assertInstanceOf(PacketPlayerDataNotify.class, session.packets.get(0));
         assertTrue(session.packets.stream().anyMatch(PacketPlayerLoginRsp.class::isInstance));
     }
+    @Test void windowsReportingPlatform13ReceivesMatchingLoginDataVersions() throws Exception {
+        session.setClientPlatformType(13);
+        login("synthetic-dive-login-token");
+        var packet = session.packets.stream().filter(PacketPlayerLoginRsp.class::isInstance)
+                .findFirst().orElseThrow();
+        var wire = UnknownFieldSet.parseFrom(Protocol48.outbound(packet).getData());
+        assertEquals(25722854L, wire.getField(13).getVarintList().get(0));
+        assertEquals(25353456L, wire.getField(8).getVarintList().get(0));
+        assertFalse(wire.hasField(365));
+        assertFalse(session.closed);
+    }
     @Test void missingStaminaIsInitializedBeforeTheFirstPacket() throws Exception {
         player.getProperties().remove(10049); player.getProperties().remove(10050);
         login("synthetic-dive-login-token");

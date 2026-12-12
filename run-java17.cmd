@@ -9,13 +9,13 @@ if not exist "%GC_JAVA_EXE%" (
     pause
     exit /b 1
 )
-if not exist "%~dp0grasscutter-login48-v80.jar" (
-    echo grasscutter-login48-v80.jar was not found next to this script.
+if not exist "%~dp0grasscutter-login48-v81.jar" (
+    echo grasscutter-login48-v81.jar was not found next to this script.
     pause
     exit /b 1
 )
 
-"%GC_JAVA_EXE%" -Xms512m -Xmx4g -Dfile.encoding=UTF-8 -Dgrasscutter.console.plain=true -jar "%~dp0grasscutter-login48-v80.jar" %*
+"%GC_JAVA_EXE%" -Xms512m -Xmx4g -Dfile.encoding=UTF-8 -Dgrasscutter.console.plain=true -jar "%~dp0grasscutter-login48-v81.jar" %*
 set "GC_EXIT_CODE=%ERRORLEVEL%"
 if "%GC_EXIT_CODE%"=="1000" set "GC_EXIT_CODE=0"
 if not "%GC_EXIT_CODE%"=="0" (

@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonParser;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.net.proto.QueryCurrRegionHttpRspOuterClass.QueryCurrRegionHttpRsp;
 import emu.grasscutter.net.proto.RegionInfoOuterClass.RegionInfo;
 import emu.grasscutter.net.proto.ResVersionConfigOuterClass.ResVersionConfig;
 import emu.grasscutter.net.proto48.LoginMessages;
 import emu.grasscutter.utils.Utils;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -17,6 +19,12 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class Hotfix48ConfigTest {
+    @BeforeAll
+    static void initializePaths() {
+        // Initialize configuration before FileUtils; language loading also uses its cache paths.
+        assertNotNull(Grasscutter.getConfig());
+    }
+
     private static final QueryCurrRegionHttpRsp ORIGINAL = QueryCurrRegionHttpRsp.newBuilder()
             .setRegionInfo(RegionInfo.newBuilder().setGateserverIp("127.0.0.1").setGateserverPort(22102)
                     .setUnknownFields(UnknownFieldSet.newBuilder().mergeVarintField(99, 7).build()))
@@ -93,10 +101,28 @@ class Hotfix48ConfigTest {
     }
 
     @Test
-    void errorsAndUnknownPlatformsRemainUntouched() {
+    void errorResponsesRemainUntouched() {
         String error = Utils.base64Encode(ORIGINAL.toBuilder().setRetcode(11).build().toByteArray());
         assertEquals(error, Hotfix48Config.apply(error, "OSRELWin4.8.0"));
         assertEquals("", Hotfix48Config.apply("", "OSRELWin4.8.0"));
-        assertSame(ORIGINAL.getRegionInfo(), Hotfix48Config.forLogin(0, ORIGINAL.getRegionInfo()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 13, 99})
+    void unrecognizedPlatformsStillReceiveSharedDataRevisions(int platform) throws Exception {
+        // The affected Windows client reports platform 13 and data version 25722854.
+        // The client compares data AND silence versions even when res_version_config is absent.
+        var login = Hotfix48Config.forLogin(platform, ORIGINAL.getRegionInfo());
+        var wire = UnknownFieldSet.parseFrom(LoginMessages.loginResponse(login));
+        assertEquals(25722854L, wire.getField(13).getVarintList().get(0));
+        assertEquals(25353456L, wire.getField(8).getVarintList().get(0));
+        assertEquals("8853cb1f62", wire.getField(1033).getLengthDelimitedList().get(0).toStringUtf8());
+        assertEquals("5cf8b1c426", wire.getField(906).getLengthDelimitedList().get(0).toStringUtf8());
+        assertFalse(wire.hasField(365));
+        assertEquals(ORIGINAL.getRegionInfo().getUnknownFields(), login.getUnknownFields());
+
+        var customResource = ResVersionConfig.newBuilder().setVersion(123).setBranch("custom").build();
+        var original = ORIGINAL.getRegionInfo().toBuilder().setResVersionConfig(customResource).build();
+        assertEquals(customResource, Hotfix48Config.forLogin(platform, original).getResVersionConfig());
     }
 }

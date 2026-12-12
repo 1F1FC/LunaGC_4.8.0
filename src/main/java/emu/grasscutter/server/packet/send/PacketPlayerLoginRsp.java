@@ -49,6 +49,11 @@ public class PacketPlayerLoginRsp extends BasePacket {
             info = Objects.requireNonNull(RegionHandler.getCurrentRegion()).getRegionInfo();
         }
 
-        this.setData(LoginMessages.loginResponse(Hotfix48Config.forLogin(session.getClientPlatformType(), info)));
+        var loginInfo = Hotfix48Config.forLogin(session.getClientPlatformType(), info);
+        Grasscutter.getLogger().info(
+                "[LoginVersion] platform={} data={} silence={} resource={}",
+                session.getClientPlatformType(), loginInfo.getClientDataVersion(),
+                loginInfo.getClientSilenceDataVersion(), loginInfo.getResVersionConfig().getVersion());
+        this.setData(LoginMessages.loginResponse(loginInfo));
     }
 }

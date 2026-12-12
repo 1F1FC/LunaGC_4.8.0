@@ -1,4 +1,4 @@
-当前本地候选产物为 `grasscutter-login48-v78.jar`，`run-login48.cmd`、`start_config.cmd` 和兼容入口 `grasscutter.jar` 已同步。全部 3019 个 CMDID 审计、11152 项回归、修复范围和未实现项见 [v78 说明](CMDID_V78_zh-CN.md)。等待用户验证后再上传仓库。
+当前本地候选产物为 `grasscutter-login48-v81.jar`，四个启动/构建脚本已同步。修复 Windows 上报平台 13 时登录回包丢失数据和静默更新版本的问题，根因、回归与复测方法见 [Windows 登录版本说明](WINDOWS_LOGIN_VERSION_48_zh-CN.md)。此前全部 3019 个 CMDID 审计、11152 项回归及未实现项见 [v78 说明](CMDID_V78_zh-CN.md)。
 
 v56 本地修复版已编译，使用 `run-login48.cmd` 启动；生命之契、冒险之证、Boss、背包、`speed` 与 `give all` 的改动和复测范围见 [v56 说明](LOGIN48_V56_zh-CN.md)。
 
