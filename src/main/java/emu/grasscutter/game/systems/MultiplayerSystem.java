@@ -6,7 +6,9 @@ import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.EnterReason;
 import emu.grasscutter.game.world.World;
 import emu.grasscutter.net.proto.EnterTypeOuterClass.EnterType;
+import emu.grasscutter.net.proto.MpSettingTypeOuterClass.MpSettingType;
 import emu.grasscutter.net.proto.PlayerApplyEnterMpResultNotifyOuterClass;
+import emu.grasscutter.net.proto.PlayerQuitFromMpNotifyOuterClass.PlayerQuitFromMpNotify.QuitReason;
 import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.send.*;
 
@@ -34,6 +36,13 @@ public class MultiplayerSystem extends BaseGameSystem {
             return;
         }
 
+        if (target.getMpSetting() == MpSettingType.MP_SETTING_TYPE_NO_ENTER
+                || target.getWorld() == null || target.getWorld().getHost() != target) {
+            player.sendPacket(new PacketPlayerApplyEnterMpResultNotify(target, false,
+                    PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_CANNOT_ENTER_MP));
+            return;
+        }
+
         /*
         if (target.getWorld().isDungeon()) {
             player.sendPacket(new PacketPlayerApplyEnterMpResultNotify(targetUid, "", false, PlayerApplyEnterMpReason.SceneCannotEnter));
@@ -52,6 +61,21 @@ public class MultiplayerSystem extends BaseGameSystem {
         // Put request in
         request = new CoopRequest(player);
         target.getCoopRequests().put(player.getUid(), request);
+
+        if (target.getMpSetting() == MpSettingType.MP_SETTING_TYPE_ENTER_FREELY) {
+            if (target.getWorld().getPlayerCount() >= 4
+                    || target.getWorld().getPlayers().stream().anyMatch(p -> p.getSceneLoadState() != SceneLoadState.LOADED)
+                    || player.getSceneLoadState() != SceneLoadState.LOADED) {
+                target.getCoopRequests().remove(player.getUid());
+                player.sendPacket(new PacketPlayerApplyEnterMpResultNotify(target, false,
+                        target.getWorld().getPlayerCount() >= 4
+                                ? PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_MAX_PLAYER
+                                : PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_SCENE_CANNOT_ENTER));
+                return;
+            }
+            applyEnterMpReply(target, player.getUid(), true);
+            return;
+        }
 
         // Packet
         target.sendPacket(new PacketPlayerApplyEnterMpNotify(player));
@@ -108,12 +132,12 @@ public class MultiplayerSystem extends BaseGameSystem {
 
     public boolean leaveCoop(Player player) {
         // Make sure player is not in home
-        if (player.getCurHomeWorld().isInHome(player)) {
+        if (player.getCurHomeWorld() != null && player.getCurHomeWorld().isInHome(player)) {
             return false;
         }
 
         // Make sure player's world is multiplayer
-        if (!player.getWorld().isMultiplayer()) {
+        if (player.getWorld() == null || !player.getWorld().isMultiplayer()) {
             return false;
         }
 
@@ -124,8 +148,14 @@ public class MultiplayerSystem extends BaseGameSystem {
             }
         }
 
+        if (player.getWorld().getHost() == player) {
+            player.sendPacket(new PacketChangeWorldToSingleModeNotify());
+        } else {
+            player.sendPacket(new PacketPlayerQuitFromMpNotify(QuitReason.BACK_TO_MY_WORLD));
+        }
+
         // Create new world for player
-        World world = new World(player);
+        World world = player.getWorld().createSinglePlayerWorld(player);
         world.addPlayer(player);
 
         // Packet
@@ -136,14 +166,15 @@ public class MultiplayerSystem extends BaseGameSystem {
 
     public boolean kickPlayer(Player player, int targetUid) {
         // Make sure player's world is multiplayer and that player is owner
-        if (!player.getWorld().isMultiplayer() || player.getWorld().getHost() != player) {
+        if (player.getWorld() == null || !player.getWorld().isMultiplayer() || player.getWorld().getHost() != player) {
             return false;
         }
 
         // Get victim and sanity checks
         Player victim = player.getServer().getPlayerByUid(targetUid);
 
-        if (victim == null || victim == player) {
+        if (victim == null || victim == player || victim.getWorld() != player.getWorld()
+                || !player.getWorld().getPlayers().contains(victim)) {
             return false;
         }
 
@@ -153,7 +184,8 @@ public class MultiplayerSystem extends BaseGameSystem {
         }
 
         // Kick
-        World world = new World(victim);
+        victim.sendPacket(new PacketPlayerQuitFromMpNotify(QuitReason.KICK_BY_HOST));
+        World world = player.getWorld().createSinglePlayerWorld(victim);
         world.addPlayer(victim);
 
         victim.sendPacket(new PacketPlayerEnterSceneNotify(victim, EnterType.ENTER_TYPE_SELF, EnterReason.TeamKick, victim.getScene().getId(), victim.getPosition()));

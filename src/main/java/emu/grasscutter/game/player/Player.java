@@ -218,7 +218,13 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter @Setter private int nextResinRefresh;
     @Getter @Setter private int resinBuyCount;
     @Getter @Setter private int lastDailyReset;
-    @Getter private transient MpSettingType mpSetting = MpSettingType.MP_SETTING_TYPE_ENTER_AFTER_APPLY;
+    public MpSettingType getMpSetting() {
+        int defaultValue = MpSettingType.MP_SETTING_TYPE_ENTER_AFTER_APPLY_VALUE;
+        int value = this.properties == null ? defaultValue
+                : this.properties.getOrDefault(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE.getId(), defaultValue);
+        var setting = MpSettingType.forNumber(value);
+        return setting == null ? MpSettingType.MP_SETTING_TYPE_ENTER_AFTER_APPLY : setting;
+    }
     @Getter private long playerGameTime = 540000; // 9 in-game hours. Present at the start of the game.
 
     @Getter private PlayerProgress playerProgress;
@@ -253,6 +259,8 @@ public class Player implements PlayerHook, FieldFetch {
             }
             this.properties.put(prop.getId(), 0);
         }
+        this.properties.put(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE.getId(),
+                MpSettingType.MP_SETTING_TYPE_ENTER_AFTER_APPLY_VALUE);
 
         this.gachaInfo = new PlayerGachaInfo();
         this.nameCardList = new HashSet<>();

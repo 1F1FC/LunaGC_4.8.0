@@ -12,7 +12,6 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.world.World;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.FriendBriefOuterClass.FriendBrief;
-import emu.grasscutter.net.proto.MpSettingTypeOuterClass.MpSettingType;
 import emu.grasscutter.net.proto.ShowAvatarInfoOuterClass.ShowAvatarInfo;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.server.game.*;
@@ -26,7 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SocialProtocolV83Test {
-    private static final String SCHEMA = "social-v83-4.8.pb";
+    private static final String SCHEMA = "ui-v86-4.8.pb";
     private static final Gson SETTINGS =
             new GsonBuilder()
                     .setExclusionStrategies(
@@ -256,7 +255,7 @@ class SocialProtocolV83Test {
         set(p, Player.class, "nickname", "Player " + uid);
         set(p, Player.class, "signature", "Ready for co-op");
         set(p, Player.class, "playerProfile", new PlayerProfile(p));
-        set(p, Player.class, "mpSetting", MpSettingType.MP_SETTING_TYPE_ENTER_AFTER_APPLY);
+        set(p, Player.class, "properties", new HashMap<Integer, Integer>(Map.of(10017, 2)));
         var world = allocate(World.class);
         set(world, World.class, "host", p);
         set(world, World.class, "players", new ArrayList<>(List.of(p)));
@@ -283,14 +282,14 @@ class SocialProtocolV83Test {
     @Test
     void addSendsIncomingNotificationAndPersistsBothDirectionsWithoutDuplicateRecords()
             throws Exception {
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         assertEquals(bob.uid, field(reply(alice, PacketAskAddFriendRsp.class, 8382, "OKILLOGAGIL"), 4));
         var notify = reply(bob, PacketAskAddFriendNotify.class, 7170, "LIACGHONIFP");
         assertEquals(alice.uid, field(notify, 10));
         assertEquals(alice.uid, field((Message) field(notify, 8), 1));
         assertEquals(1, alice.friends.database.size());
         assertEquals(1, bob.friends.database.size());
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         assertEquals(7003, field(reply(alice, PacketAskAddFriendRsp.class, 8382, "OKILLOGAGIL"), 9));
         assertEquals(1, alice.friends.database.size());
         assertEquals(1, bob.friends.database.size());
@@ -299,7 +298,7 @@ class SocialProtocolV83Test {
     @ParameterizedTest
     @ValueSource(ints = {3333, 99})
     void invalidAddAlwaysReplies(int target) throws Exception {
-        request(alice, 28289, "LNBMLFBALGM", 1, target);
+        request(alice, 24612, "GBPHMJKGJPM", 2, target);
         assertEquals(
                 target == 3333 ? 7010 : 7002,
                 field(reply(alice, PacketAskAddFriendRsp.class, 8382, "OKILLOGAGIL"), 9));
@@ -309,7 +308,7 @@ class SocialProtocolV83Test {
     @ParameterizedTest
     @ValueSource(ints = {1, 0})
     void acceptingOrRejectingRemovesTheActualPendingUidOnBothSides(int result) throws Exception {
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         request(bob, 24752, "BEACACCBFEA", 14, alice.uid, 7, result);
         assertTrue(alice.friends.getPendingFriends().isEmpty());
         assertTrue(bob.friends.getPendingFriends().isEmpty());
@@ -351,7 +350,7 @@ class SocialProtocolV83Test {
     void offlineRequestIsDeliveredAfterLoginAndOutgoingRequestDoesNotCreateIncomingNotification()
             throws Exception {
         bob.online = false;
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         assertTrue(bob.packets.isEmpty());
         assertEquals(1, bob.friends.database.size());
         bob.online = true;
@@ -369,7 +368,7 @@ class SocialProtocolV83Test {
 
     @Test
     void requesterCannotAcceptTheirOwnOutgoingApplication() throws Exception {
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         request(alice, 24752, "BEACACCBFEA", 14, bob.uid, 7, 1);
         assertEquals(7006, field(reply(alice, PacketDealAddFriendRsp.class, 23327, "NIDNDCJBNAO"), 15));
         assertEquals(1, alice.friends.getPendingFriends().size());

@@ -2,6 +2,7 @@ package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.PropValueOuterClass.PropValue;
 import emu.grasscutter.net.proto.SetPlayerPropReqOuterClass.SetPlayerPropReq;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.send.PacketSetPlayerPropRsp;
@@ -16,14 +17,15 @@ public class HandlerSetPlayerPropReq extends PacketHandler {
 
         for (var p : req.getPropListList()) {
             var prop = PlayerProperty.getPropById(p.getType());
-            switch (prop) {
-                default -> player.setProperty(prop, (int) p.getVal(), true);
-                case PROP_IS_MP_MODE_AVAILABLE -> {
-                    if (!player.setProperty(prop, (int) p.getVal(), false)) {
-                        session.send(new PacketSetPlayerPropRsp(1));
-                        return;
-                    }
-                }
+            long value = p.getValueCase() == PropValue.ValueCase.IVAL ? p.getIval() : p.getVal();
+            if (prop == null
+                    || p.getValueCase() == PropValue.ValueCase.FVAL
+                    || value < Integer.MIN_VALUE
+                    || value > Integer.MAX_VALUE
+                    || !player.setProperty(
+                            prop, (int) value, prop != PlayerProperty.PROP_IS_MP_MODE_AVAILABLE)) {
+                session.send(new PacketSetPlayerPropRsp(1));
+                return;
             }
         }
 

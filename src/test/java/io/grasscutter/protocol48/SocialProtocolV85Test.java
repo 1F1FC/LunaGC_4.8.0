@@ -25,7 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SocialProtocolV85Test {
-    static final String SCHEMA = "social-v85-4.8.pb";
+    static final String SCHEMA = "ui-v86-4.8.pb";
 
     public static class MemoryPlayer extends SocialProtocolV83Test.TestPlayer {
         Int2ObjectMap<CoopRequest> requests;
@@ -145,12 +145,7 @@ class SocialProtocolV85Test {
         set(p, Player.class, "nickname", "Player " + uid);
         set(p, Player.class, "signature", "coop");
         set(p, Player.class, "headImage", 10000005);
-        set(
-                p,
-                Player.class,
-                "mpSetting",
-                emu.grasscutter.net.proto.MpSettingTypeOuterClass.MpSettingType
-                        .MP_SETTING_TYPE_ENTER_AFTER_APPLY);
+        set(p, Player.class, "properties", new HashMap<Integer, Integer>(Map.of(10017, 2)));
         set(p, Player.class, "position", new Position(1, 2, 3));
         set(p, Player.class, "rotation", new Position());
         set(p, Player.class, "sceneTags", new HashMap<>());
@@ -193,7 +188,7 @@ class SocialProtocolV85Test {
 
     @Test
     void realFriendProfileSerializationReachesTheReceiver() throws Exception {
-        request(alice, 28289, "LNBMLFBALGM", 1, bob.uid);
+        request(alice, 24612, "GBPHMJKGJPM", 2, bob.uid);
         var notify = reply(bob, PacketAskAddFriendNotify.class, 7170, "LIACGHONIFP");
         var brief = (Message) field(notify, 8);
         assertEquals(alice.uid, field(notify, 10));
@@ -218,8 +213,8 @@ class SocialProtocolV85Test {
             var bobFrames = new ArrayList<byte[]>();
             alice.transport = connect(alice, aliceFrames);
             bob.transport = connect(bob, bobFrames);
-            var request = new BasePacket(28289);
-            request.setData(message(SCHEMA, "LNBMLFBALGM", 1, bob.uid).build().toByteArray());
+            var request = new BasePacket(24612);
+            request.setData(message(SCHEMA, "GBPHMJKGJPM", 2, bob.uid).build().toByteArray());
             alice.transport.handleReceive(request.build());
             assertEquals(1, aliceFrames.size());
             assertEquals(1, bobFrames.size());
@@ -278,7 +273,7 @@ class SocialProtocolV85Test {
 
     @Test
     void nativeApplyReachesHostWithCorrectLevelAndPopulationAndDeduplicates() throws Exception {
-        request(alice, 22684, "BLJPMDADEJG", 12, bob.uid);
+        request(alice, 24401, "CIOECIHBJBO", 8, bob.uid);
         var notify = reply(bob, PacketPlayerApplyEnterMpNotify.class, 27067, "FKNLGCNPHGL");
         var info = (Message) field(notify, 15);
         assertEquals(alice.uid, field(info, 1));
@@ -287,7 +282,7 @@ class SocialProtocolV85Test {
         assertEquals(
                 bob.uid, field(reply(alice, PacketPlayerApplyEnterMpRsp.class, 20878, "CIKMAELEGIJ"), 1));
         assertSame(alice, bob.requests.get(alice.uid).getRequester());
-        request(alice, 22684, "BLJPMDADEJG", 12, bob.uid);
+        request(alice, 24401, "CIOECIHBJBO", 8, bob.uid);
         assertEquals(
                 1, bob.packets.stream().filter(PacketPlayerApplyEnterMpNotify.class::isInstance).count());
     }
@@ -295,11 +290,11 @@ class SocialProtocolV85Test {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void hostReplyReturnsNativeResultAndAcknowledgement(boolean agreed) throws Exception {
-        request(alice, 22684, "BLJPMDADEJG", 12, bob.uid);
+        request(alice, 24401, "CIOECIHBJBO", 8, bob.uid);
         // Use an existing MP world so the acceptance test avoids loading resources or networking.
         var w = world(bob, true);
         set(bob, Player.class, "world", w);
-        request(bob, 605, "FBAALANMAAC", 15, alice.uid, 14, agreed ? 1 : 0);
+        request(bob, 20726, "CFBAFOPHEKK", 4, alice.uid, 5, agreed ? 1 : 0);
         assertTrue(bob.requests.isEmpty());
         var result = reply(alice, PacketPlayerApplyEnterMpResultNotify.class, 26832, "BFDFJDFJFCJ");
         assertEquals(bob.uid, field(result, 13));
@@ -314,7 +309,7 @@ class SocialProtocolV85Test {
 
     @Test
     void nonexistentHostReturnsExplicitNativeReason() throws Exception {
-        request(alice, 22684, "BLJPMDADEJG", 12, 123456);
+        request(alice, 24401, "CIOECIHBJBO", 8, 123456);
         var result = reply(alice, PacketPlayerApplyEnterMpResultNotify.class, 26832, "BFDFJDFJFCJ");
         assertEquals(123456, field(result, 13));
         assertEquals(false, field(result, 4));

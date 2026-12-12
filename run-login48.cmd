@@ -8,8 +8,8 @@ if errorlevel 1 (
     if not defined GC_NO_PAUSE pause
     exit /b 1
 )
-if not exist "%~dp0grasscutter-login48-v85.jar" (
-    echo grasscutter-login48-v85.jar was not found next to this script.
+if not exist "%~dp0grasscutter-login48-v87.jar" (
+    echo grasscutter-login48-v87.jar was not found next to this script.
     if not defined GC_NO_PAUSE pause
     exit /b 1
 )
@@ -19,7 +19,7 @@ echo 加载完成后，直接输入指令并按回车；也支持以 / 开头的
 echo 查看全部指令：help    查看用法：help give    在线玩家：list    关闭服务端：stop
 echo 启动前请先关闭旧服务端。
 echo.
-"%GC_JAVA_EXE%" -Xms512m -Xmx4g -Dfile.encoding=UTF-8 -Dgrasscutter.console.plain=true -jar "%~dp0grasscutter-login48-v85.jar" %*
+"%GC_JAVA_EXE%" -Xms512m -Xmx4g -Dfile.encoding=UTF-8 -Dgrasscutter.console.plain=true -jar "%~dp0grasscutter-login48-v87.jar" %*
 set "GC_EXIT_CODE=%ERRORLEVEL%"
 if "%GC_EXIT_CODE%"=="1000" set "GC_EXIT_CODE=0"
 if not "%GC_EXIT_CODE%"=="0" (
