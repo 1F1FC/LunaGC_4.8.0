@@ -15,18 +15,22 @@ public class HandlerSetPlayerPropReq extends PacketHandler {
         var req = SetPlayerPropReq.parseFrom(payload);
         var player = session.getPlayer();
 
-        for (var p : req.getPropListList()) {
-            var prop = PlayerProperty.getPropById(p.getType());
-            long value = p.getValueCase() == PropValue.ValueCase.IVAL ? p.getIval() : p.getVal();
-            if (prop == null
-                    || p.getValueCase() == PropValue.ValueCase.FVAL
-                    || value < Integer.MIN_VALUE
-                    || value > Integer.MAX_VALUE
-                    || !player.setProperty(
-                            prop, (int) value, prop != PlayerProperty.PROP_IS_MP_MODE_AVAILABLE)) {
-                session.send(new PacketSetPlayerPropRsp(1));
-                return;
-            }
+        // This client request is used for the world-join permission toggle. It is not
+        // an authorization to write arbitrary server-owned player properties.
+        if (req.getPropListCount() != 1) {
+            session.send(new PacketSetPlayerPropRsp(1));
+            return;
+        }
+
+        var update = req.getPropList(0);
+        long value = update.getValueCase() == PropValue.ValueCase.IVAL ? update.getIval() : update.getVal();
+        if (update.getType() != PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE.getId()
+                || update.getValueCase() != PropValue.ValueCase.IVAL
+                || value < 0
+                || value > 2
+                || !player.setProperty(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE, (int) value)) {
+            session.send(new PacketSetPlayerPropRsp(1));
+            return;
         }
 
         player.save();

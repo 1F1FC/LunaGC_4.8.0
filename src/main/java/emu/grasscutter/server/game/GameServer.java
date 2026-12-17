@@ -131,20 +131,6 @@ public final class GameServer extends KcpServer implements Iterable<Player> {
             return;
         }
 
-        var channelConfig = new ChannelConfig();
-        channelConfig.nodelay(true, GAME_INFO.kcpInterval, 2, true);
-        channelConfig.setMtu(1400);
-        channelConfig.setSndwnd(256);
-        channelConfig.setRcvwnd(256);
-        channelConfig.setTimeoutMillis(30 * 1000); // 30s
-        channelConfig.setUseConvChannel(true);
-        channelConfig.setAckNoDelay(false);
-
-        Grasscutter.getLogger().info("[KCP] Config: kcpInterval=" + GAME_INFO.kcpInterval
-            + " mtu=1400 sndwnd=256 rcvwnd=256 timeout=30s convChannel=true ackNoDelay=false");
-
-        this.init(GameSessionManager.getListener(), channelConfig, address);
-
         EnergyManager.initialize();
         StaminaManager.initialize();
         CookingManager.initialize();
@@ -333,6 +319,23 @@ public final class GameServer extends KcpServer implements Iterable<Player> {
             this.dispatchClient.connect();
         }
 
+        // Grasscutter calls start only after ResourceLoader.loadAll completes.
+        // Binding in the constructor lets reconnecting clients log in while
+        // combat and scene data are still null, leaving them on a white screen.
+        var channelConfig = new ChannelConfig();
+        channelConfig.nodelay(true, GAME_INFO.kcpInterval, 2, true);
+        channelConfig.setMtu(1400);
+        channelConfig.setSndwnd(256);
+        channelConfig.setRcvwnd(256);
+        channelConfig.setTimeoutMillis(30 * 1000); // 30s
+        channelConfig.setUseConvChannel(true);
+        channelConfig.setAckNoDelay(false);
+
+        Grasscutter.getLogger().info("[KCP] Config: kcpInterval=" + GAME_INFO.kcpInterval
+            + " mtu=1400 sndwnd=256 rcvwnd=256 timeout=30s convChannel=true ackNoDelay=false");
+
+        this.init(GameSessionManager.getListener(), channelConfig, address);
+
         // Schedule game loop.
         Timer gameLoop = new Timer();
         gameLoop.scheduleAtFixedRate(
@@ -358,6 +361,11 @@ public final class GameServer extends KcpServer implements Iterable<Player> {
     public void onServerShutdown() {
         var event = new ServerStopEvent(ServerEvent.Type.GAME, OffsetDateTime.now());
         event.call();
+
+        // Prevent a pending dispatch reconnect from reviving the client during shutdown.
+        synchronized (this) {
+            if (this.dispatchClient != null) this.dispatchClient.shutdown();
+        }
 
         // Save players & the world.
         this.getPlayers().forEach((uid, player) -> player.getSession().close());

@@ -82,24 +82,48 @@ public class MultiplayerSystem extends BaseGameSystem {
     }
 
     public void applyEnterMpReply(Player hostPlayer, int applyUid, boolean isAgreed) {
-        // Checks
-        CoopRequest request = hostPlayer.getCoopRequests().get(applyUid);
-        if (request == null || request.isExpired()) {
+        // Remove the pending request before any early return so an expired or invalid
+        // request cannot be replayed.
+        CoopRequest request = hostPlayer.getCoopRequests().remove(applyUid);
+        if (request == null) {
             return;
         }
 
-        // Remove now that we are handling it
         Player requester = request.getRequester();
-        hostPlayer.getCoopRequests().remove(applyUid);
+        boolean requesterOnline = requester.isOnline();
+        if (request.isExpired()) {
+            if (requesterOnline) {
+                requester.sendPacket(
+                        new PacketPlayerApplyEnterMpResultNotify(
+                                hostPlayer,
+                                false,
+                                PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_SYSTEM_JUDGE));
+            }
+            return;
+        }
+
+        // A pending request can outlive its requester. Logout removes the player from
+        // the world, so check both the session and world before inspecting MP state.
+        World requesterWorld = requesterOnline ? requester.getWorld() : null;
+        if (!requesterOnline || requesterWorld == null) {
+            if (requesterOnline) {
+                requester.sendPacket(
+                        new PacketPlayerApplyEnterMpResultNotify(
+                                hostPlayer,
+                                false,
+                                PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_CANNOT_ENTER_MP));
+            }
+            return;
+        }
 
         // Sanity checks - Dont let the requesting player join if they are already in multiplayer
-        if (requester.getWorld().isMultiplayer()) {
-            request.getRequester().sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, false, PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_CANNOT_ENTER_MP));
+        if (requesterWorld.isMultiplayer()) {
+            requester.sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, false, PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_CANNOT_ENTER_MP));
             return;
         }
 
         // Response packet
-        request.getRequester().sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, isAgreed, PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_JUDGE));
+        requester.sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, isAgreed, PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_JUDGE));
 
         // Declined
         if (!isAgreed) {

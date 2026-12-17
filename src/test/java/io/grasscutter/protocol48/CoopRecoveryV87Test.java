@@ -16,6 +16,7 @@ import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.server.game.GameServer;
 import emu.grasscutter.server.packet.send.*;
 import java.util.*;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -204,6 +205,31 @@ class CoopRecoveryV87Test {
     }
 
     @Test
+    void acceptingARequestAfterTheRequesterDisconnectsDoesNotJoinOrThrow() throws Exception {
+        var world = coop(host);
+        host.setProperty(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE, 2, false);
+        var solo = new ResourceFreeWorld(guest, false);
+        prepareScene(solo);
+        solo.addPlayer(guest);
+
+        request(guest, 24401, "CIOECIHBJBO", 8, host.uid);
+        assertTrue(host.requests.containsKey(guest.uid));
+
+        // Logout removes the requester from their world while the host's pending
+        // approval remains queued until its expiry or a host response.
+        solo.removePlayer(guest);
+        guest.online = false;
+        assertNull(guest.getWorld());
+
+        assertDoesNotThrow(() -> request(host, 20726, "CFBAFOPHEKK", 4, guest.uid, 5, 1));
+        assertFalse(host.requests.containsKey(guest.uid));
+        assertEquals(List.of(host), world.getPlayers());
+        assertNull(guest.getWorld());
+        assertFalse(guest.packets.stream().anyMatch(PacketPlayerApplyEnterMpResultNotify.class::isInstance));
+        assertTrue(host.packets.stream().anyMatch(PacketPlayerApplyEnterMpResultRsp.class::isInstance));
+    }
+
+    @Test
     void hostDisbandsAllGuestsIntoSeparateSoloWorlds() throws Exception {
         var second = env.player(10003);
         initialize(second);
@@ -279,6 +305,71 @@ class CoopRecoveryV87Test {
         reply(p, PacketPlayerEnterSceneNotify.class, 4684, "FMPEKNIDLOP");
     }
 
+    static final class NoopFriendship extends emu.grasscutter.game.friends.Friendship {
+        NoopFriendship(Player owner, Player friend, Player asker) {
+            super(owner, friend, asker);
+        }
+
+        @Override
+        public void save() {}
+
+        @Override
+        public void delete() {}
+    }
+
+    static final class ConcurrencyFriends extends SocialProtocolV85Test.MemoryFriends {
+        ConcurrencyFriends(Player player) {
+            super(player);
+        }
+
+        @Override
+        protected emu.grasscutter.game.friends.Friendship createFriendship(
+                Player owner, Player friend, Player asker) {
+            return new NoopFriendship(owner, friend, asker);
+        }
+    }
+
+    @Test
+    void simultaneousReciprocalFriendRequestsDoNotDeadlock() throws Exception {
+        host.realFriends = new ConcurrencyFriends(host);
+        guest.realFriends = new ConcurrencyFriends(guest);
+        host.packets = Collections.synchronizedList(new ArrayList<>());
+        guest.packets = Collections.synchronizedList(new ArrayList<>());
+
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> hostRequest =
+                    workers.submit(
+                            () -> {
+                                ready.countDown();
+                                start.await();
+                                host.getFriendsList().sendFriendRequest(guest.uid);
+                                return null;
+                            });
+            Future<?> guestRequest =
+                    workers.submit(
+                            () -> {
+                                ready.countDown();
+                                start.await();
+                                guest.getFriendsList().sendFriendRequest(host.uid);
+                                return null;
+                            });
+
+            assertTrue(ready.await(2, TimeUnit.SECONDS));
+            start.countDown();
+            hostRequest.get(2, TimeUnit.SECONDS);
+            guestRequest.get(2, TimeUnit.SECONDS);
+
+            assertTrue(host.getFriendsList().getPendingFriends().containsKey(guest.uid));
+            assertTrue(guest.getFriendsList().getPendingFriends().containsKey(host.uid));
+        } finally {
+            start.countDown();
+            workers.shutdownNow();
+        }
+    }
+
     @Test
     void kickCannotMoveSomeoneFromAnotherWorldOrRunAsGuest() throws Exception {
         var world = coop(host, guest);
@@ -312,7 +403,11 @@ class CoopRecoveryV87Test {
     }
 
     Message nativeProperty(long value) throws Exception {
-        var prop = message(SCHEMA, "HFMDGGBPKIM", 1, 10017);
+        return nativeProperty(10017, value);
+    }
+
+    Message nativeProperty(int type, long value) throws Exception {
+        var prop = message(SCHEMA, "HFMDGGBPKIM", 1, type);
         prop.setField(prop.getDescriptorForType().findFieldByNumber(2), value);
         return prop.build();
     }
@@ -363,6 +458,44 @@ class CoopRecoveryV87Test {
         req.addRepeatedField(req.getDescriptorForType().findFieldByNumber(1), nativeProperty(value));
         env.router.handle(host.session, 29601, new byte[0], req.build().toByteArray());
         assertEquals(1, host.getMpSetting().getNumber());
+        assertTrue(host.saves.isEmpty());
+        var ack =
+                host.packets.stream()
+                        .filter(PacketSetPlayerPropRsp.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+        assertNotEquals(0, SetPlayerPropRsp.parseFrom(ack.getData()).getRetcode());
+    }
+
+    @Test
+    void propertyRequestCannotWriteServerOwnedCurrency() throws Exception {
+        host.setProperty(PlayerProperty.PROP_PLAYER_HCOIN, 1000, false);
+        var req = message(SCHEMA, "FGDKCPFAKIL");
+        req.addRepeatedField(
+                req.getDescriptorForType().findFieldByNumber(1), nativeProperty(10015, 5000));
+        env.router.handle(host.session, 29601, new byte[0], req.build().toByteArray());
+
+        assertEquals(1000, host.getProperty(PlayerProperty.PROP_PLAYER_HCOIN));
+        assertTrue(host.saves.isEmpty());
+        var ack =
+                host.packets.stream()
+                        .filter(PacketSetPlayerPropRsp.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+        assertNotEquals(0, SetPlayerPropRsp.parseFrom(ack.getData()).getRetcode());
+    }
+
+    @Test
+    void propertyRequestRejectsMultiFieldUpdatesWithoutPartialChanges() throws Exception {
+        host.setProperty(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE, 2, false);
+        var req = message(SCHEMA, "FGDKCPFAKIL");
+        var props = req.getDescriptorForType().findFieldByNumber(1);
+        req.addRepeatedField(props, nativeProperty(10017, 1));
+        req.addRepeatedField(props, nativeProperty(10015, 5000));
+        env.router.handle(host.session, 29601, new byte[0], req.build().toByteArray());
+
+        assertEquals(2, host.getProperty(PlayerProperty.PROP_PLAYER_MP_SETTING_TYPE));
+        assertEquals(0, host.getProperty(PlayerProperty.PROP_PLAYER_HCOIN));
         assertTrue(host.saves.isEmpty());
         var ack =
                 host.packets.stream()
