@@ -1,7 +1,6 @@
 package emu.grasscutter.command.commands;
 
 import static emu.grasscutter.utils.lang.Language.translate;
-import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 import emu.grasscutter.command.*;
 import emu.grasscutter.data.GameData;
@@ -32,9 +31,6 @@ public final class UnlockAllCommand implements CommandHandler {
 
             // Resend existing states too: an earlier notification may not have reached the client.
             int value = targetPlayer.getProgressManager().getOpenState(state.getId());
-            if (state.getId() == 45 && !GAME_OPTIONS.resinOptions.resinUsage) {
-                value = 0; // Match the login snapshot when resin is disabled by configuration.
-            }
             unlocked.put(state.getId(), value);
         }
 

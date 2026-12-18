@@ -355,6 +355,9 @@
       "2": "ability_name_hash",
       "3": "ability_override_name_hash"
     },
+    "SceneEntityAiInfo": {
+      "8": "NMECJFPHFGH"
+    },
     "SceneTransToPointReq": {
       "7": "scene_id",
       "15": "point_id"

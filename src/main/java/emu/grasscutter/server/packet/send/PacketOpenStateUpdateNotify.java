@@ -1,12 +1,9 @@
 package emu.grasscutter.server.packet.send;
 
 import emu.grasscutter.data.GameData;
-import emu.grasscutter.data.excels.OpenStateData;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.OpenStateUpdateNotifyOuterClass.OpenStateUpdateNotify;
-
-import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 /*
     Must be sent on login for openStates to work
@@ -19,12 +16,9 @@ public class PacketOpenStateUpdateNotify extends BasePacket {
 
         OpenStateUpdateNotify.Builder proto = OpenStateUpdateNotify.newBuilder();
 
-        GameData.getOpenStateList().stream().map(OpenStateData::getId).forEach(id -> {
-            if ((id == 45) && !GAME_OPTIONS.resinOptions.resinUsage) {
-                proto.putOpenStateMap(45, 0);  // Remove resin from map
-                return;
-            }
-            // If the player has an open state stored in their map, then it would always override any default value
+        for (var state : GameData.getOpenStateList()) {
+            int id = state.getId();
+            // Stored unlocks override the defaults, regardless of resin consumption settings.
             if (player.getOpenStates().containsKey(id)) {
                 proto.putOpenStateMap(id, player.getProgressManager().getOpenState(id));
             }
@@ -32,7 +26,7 @@ public class PacketOpenStateUpdateNotify extends BasePacket {
             else if (PlayerProgressManager.DEFAULT_OPEN_STATES.contains(id)) {
                 proto.putOpenStateMap(id, 1);
             }
-        });
+        }
 
         this.setData(proto);
     }

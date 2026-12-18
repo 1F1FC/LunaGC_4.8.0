@@ -7,7 +7,9 @@ import emu.grasscutter.game.props.FightProperty;
 import emu.grasscutter.net.proto.AttackResultOuterClass.AttackResult;
 import emu.grasscutter.net.proto.ChangeHpDebtsOuterClass.ChangeHpDebts;
 import emu.grasscutter.net.proto.PropChangeReasonOuterClass.PropChangeReason;
+import emu.grasscutter.net.proto48.CombatMessages48;
 import emu.grasscutter.server.packet.send.*;
+import emu.grasscutter.utils.Utils;
 import java.util.Set;
 import java.util.function.LongSupplier;
 
@@ -30,6 +32,10 @@ public final class ArlecchinoBondOfLife48 {
                     "Arlecchino_Attack04_Plus",
                     "Arlecchino_Attack05_Plus",
                     "Arlecchino_Attack06_Plus");
+    private static final Set<Integer> NORMAL_HASHES =
+            NORMAL_HITS.stream()
+                    .map(Utils::abilityHash)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
     private final Player player;
     private final LongSupplier clock;
     private EntityAvatar normalCaster;
@@ -102,7 +108,10 @@ public final class ArlecchinoBondOfLife48 {
                 return;
             }
             // Gadgets, charged attacks, plunges, E and Q never spend the normal-hit quota.
-            if (source != caster || burstCaster == caster || !NORMAL_HITS.contains(animation)) return;
+            boolean normal =
+                    NORMAL_HITS.contains(animation)
+                            || NORMAL_HASHES.contains(CombatMessages48.animationHash(hit));
+            if (source != caster || burstCaster == caster || hit.getElementType() != 1 || !normal) return;
             float maxHp = caster.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP);
             float debt = caster.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP_DEBTS);
             if (!Float.isFinite(debt) || maxHp <= 0 || debt < maxHp * 0.3f) return;

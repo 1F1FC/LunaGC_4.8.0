@@ -288,7 +288,10 @@ public class EntityAvatar extends GameEntity {
                         .setAbilityInfo(AbilitySyncStateInfo.newBuilder())
                         .setRendererChangedInfo(EntityRendererChangedInfo.newBuilder())
                         .setAiInfo(
-                                SceneEntityAiInfo.newBuilder().setIsAiOpen(true).setBornPos(Vector.newBuilder()))
+                                SceneEntityAiInfo.newBuilder()
+                                        .setIsAiOpen(true)
+                                        .setNMECJFPHFGH(true)
+                                        .setBornPos(Vector.newBuilder()))
                         .setBornPos(Vector.newBuilder())
                         .build();
 
