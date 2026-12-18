@@ -10,6 +10,7 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.net.proto48.SceneHandshake48;
+import emu.grasscutter.net.proto48.SocialTrace48;
 import emu.grasscutter.server.event.game.SendPacketEvent;
 import emu.grasscutter.utils.*;
 import io.netty.buffer.*;
@@ -159,10 +160,12 @@ public class GameSession implements GameSessionManager.KcpChannel {
         try {
             packet = Protocol48.outbound(packet);
             if (packet == null) {
+                SocialTrace48.delivery(this, sourceName, 0, null, "unresolved");
                 if (skipped48.add(sourceName)) sessionLog("4.8 skipped unresolved packet: " + sourceName);
                 return;
             }
         } catch (IOException exception) {
+            SocialTrace48.delivery(this, sourceName, 0, null, "translation-failed");
             Grasscutter.getLogger().error("4.8 packet translation failed for {}", sourceName, exception);
             return;
         }
@@ -232,10 +235,14 @@ public class GameSession implements GameSessionManager.KcpChannel {
                     }
                 }
                 tunnel.writeData(bytes);
+                SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "queued");
             } catch (Exception e) {
+                SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "failed");
                 Grasscutter.getLogger().debug("Unable to send packet to client: " + e.getMessage());
                 sessionLog("SEND FAIL: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
+        } else {
+            SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "cancelled");
         }
     }
 

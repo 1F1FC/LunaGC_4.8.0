@@ -19,6 +19,7 @@ import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.proto.ChatInfoOuterClass.ChatInfo.SystemHint;
 import emu.grasscutter.net.proto.ChatInfoOuterClass.ChatInfo.SystemHintType;
 import emu.grasscutter.net.proto.EnterTypeOuterClass.EnterType;
+import emu.grasscutter.net.proto.PlayerQuitFromMpNotifyOuterClass.PlayerQuitFromMpNotify.QuitReason;
 import emu.grasscutter.scripts.data.SceneConfig;
 import emu.grasscutter.server.event.player.PlayerTeleportEvent;
 import emu.grasscutter.server.event.player.PlayerTeleportEvent.TeleportType;
@@ -73,6 +74,11 @@ public class World implements Iterable<Player> {
 
     public World(Player player) {
         this(player, false);
+    }
+
+    /** Creates the destination world for a player leaving this world. */
+    public World createSinglePlayerWorld(Player player) {
+        return new World(player);
     }
 
     public World(Player player, boolean isMultiplayer) {
@@ -304,7 +310,8 @@ public class World implements Iterable<Player> {
         if (this.getHost() == player) {
             List<Player> kicked = new ArrayList<>(this.getPlayers());
             for (Player victim : kicked) {
-                World world = new World(victim);
+                victim.sendPacket(new PacketPlayerQuitFromMpNotify(QuitReason.KICK_BY_HOST_LOGOUT));
+                World world = this.createSinglePlayerWorld(victim);
                 world.addPlayer(victim);
 
                 victim.sendPacket(

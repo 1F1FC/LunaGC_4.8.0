@@ -130,8 +130,9 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public void syncWidgetAbilities() {
         if (this.entity != null) {
-            this.getPlayer().sendPacket(
-                    new PacketAbilityChangeNotify(this.entity.getId(), this.getAbilityControlBlock()));
+            this.getPlayer()
+                    .sendPacket(
+                            new PacketAbilityChangeNotify(this.entity.getId(), this.getAbilityControlBlock()));
         }
     }
 
@@ -865,7 +866,7 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public void onAvatarDie(long dieGuid) {
         EntityAvatar deadAvatar = this.getCurrentAvatarEntity();
-        if (deadAvatar == null || deadAvatar.getId() != dieGuid) return;
+        if (deadAvatar == null || deadAvatar.getAvatar().getGuid() != dieGuid) return;
 
         PlayerDieType dieType = deadAvatar.getKilledType();
         int killedBy = deadAvatar.getKilledBy();
@@ -895,7 +896,7 @@ public final class TeamManager extends BasePlayerDataManager {
         }
 
         // Response packet
-        this.getPlayer().sendPacket(new PacketAvatarDieAnimationEndRsp(deadAvatar.getId(), 0));
+        this.getPlayer().sendPacket(new PacketAvatarDieAnimationEndRsp(dieGuid, 0));
     }
 
     public int getDeadAvatarReplacement() {
@@ -919,7 +920,7 @@ public final class TeamManager extends BasePlayerDataManager {
                     return false;
                 }
 
-                entity.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 1f);
+                entity.revive(1f);
                 // Satiation is reset when reviving an avatar
                 player.getSatiationManager().removeSatiationDirectly(entity.getAvatar(), 15000);
                 this.getPlayer()
@@ -976,9 +977,7 @@ public final class TeamManager extends BasePlayerDataManager {
 
         // Revive all team members
         for (EntityAvatar entity : this.getActiveTeam()) {
-            entity.setFightProperty(
-                    FightProperty.FIGHT_PROP_CUR_HP,
-                    entity.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP) * .4f);
+            entity.revive(Math.max(1f, entity.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP) * .4f));
             this.getPlayer().getSatiationManager().removeSatiationDirectly(entity.getAvatar(), 15000);
             this.getPlayer()
                     .sendPacket(
@@ -1011,9 +1010,6 @@ public final class TeamManager extends BasePlayerDataManager {
                     .getPosition()
                     .set(GameConstants.START_POSITION); // If something goes wrong, the resurrection is here
         }
-
-        // Packets
-        this.getPlayer().sendPacket(new BasePacket(PacketOpcodes.WorldPlayerReviveRsp));
     }
 
     public Position getRespawnPosition() {

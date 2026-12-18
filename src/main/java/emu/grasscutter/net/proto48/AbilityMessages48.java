@@ -17,34 +17,37 @@ public final class AbilityMessages48 {
 
     public static AbilityInvokeEntry forServer(AbilityInvokeEntry entry) throws IOException {
         ByteString data = entry.getAbilityData();
-        data = switch (entry.getArgumentType()) {
-            case ABILITY_INVOKE_ARGUMENT_META_OVERRIDE_PARAM,
-                    ABILITY_INVOKE_ARGUMENT_META_GLOBAL_FLOAT_VALUE -> scalar(data).toByteString();
-            case ABILITY_INVOKE_ARGUMENT_META_REINIT_OVERRIDEMAP -> {
-                var map = AbilityMetaReInitOverrideMap.parseFrom(
-                        Protocol48.inbound("AbilityMetaReInitOverrideMap", data.toByteArray()));
-                var result = map.toBuilder().clearOverrideMap();
-                for (var value : map.getOverrideMapList()) result.addOverrideMap(floatValue(value));
-                yield result.build().toByteString();
-            }
-            case ABILITY_INVOKE_ARGUMENT_META_MODIFIER_CHANGE -> ByteString.copyFrom(
-                    Protocol48.inbound("AbilityMetaModifierChange", data.toByteArray()));
-            case ABILITY_INVOKE_ARGUMENT_META_ADD_NEW_ABILITY -> ByteString.copyFrom(
-                    Protocol48.inbound("AbilityMetaAddAbility", data.toByteArray()));
-            case ABILITY_INVOKE_ARGUMENT_META_SET_KILLED_SETATE -> {
-                // Captured 4.8 argument 11 uses bool field 1; the reference Java schema uses 6.
-                var values = UnknownFieldSet.parseFrom(data).getField(1).getVarintList();
-                boolean killed = !values.isEmpty() && values.get(values.size() - 1) != 0;
-                yield AbilityMetaSetKilledState.newBuilder().setKilled(killed).build().toByteString();
-            }
-            default -> data;
-        };
+        data =
+                switch (entry.getArgumentType()) {
+                    case ABILITY_INVOKE_ARGUMENT_META_OVERRIDE_PARAM,
+                            ABILITY_INVOKE_ARGUMENT_META_GLOBAL_FLOAT_VALUE -> scalar(data).toByteString();
+                    case ABILITY_INVOKE_ARGUMENT_META_REINIT_OVERRIDEMAP -> {
+                        var map =
+                                AbilityMetaReInitOverrideMap.parseFrom(
+                                        Protocol48.inbound("AbilityMetaReInitOverrideMap", data.toByteArray()));
+                        var result = map.toBuilder().clearOverrideMap();
+                        for (var value : map.getOverrideMapList()) result.addOverrideMap(floatValue(value));
+                        yield result.build().toByteString();
+                    }
+                    case ABILITY_INVOKE_ARGUMENT_META_MODIFIER_CHANGE -> ByteString.copyFrom(
+                            Protocol48.inbound("AbilityMetaModifierChange", data.toByteArray()));
+                    case ABILITY_INVOKE_ARGUMENT_META_ADD_NEW_ABILITY -> ByteString.copyFrom(
+                            Protocol48.inbound("AbilityMetaAddAbility", data.toByteArray()));
+                    case ABILITY_INVOKE_ARGUMENT_META_SET_KILLED_SETATE -> {
+                        // Captured 4.8 argument 11 uses bool field 1; the reference Java schema uses 6.
+                        var values = UnknownFieldSet.parseFrom(data).getField(1).getVarintList();
+                        boolean killed = !values.isEmpty() && values.get(values.size() - 1) != 0;
+                        yield AbilityMetaSetKilledState.newBuilder().setKilled(killed).build().toByteString();
+                    }
+                    default -> data;
+                };
         return entry.toBuilder().setAbilityData(data).build();
     }
 
     private static AbilityScalarValueEntry scalar(ByteString data) throws IOException {
-        return floatValue(AbilityScalarValueEntry.parseFrom(
-                Protocol48.inbound("AbilityScalarValueEntry", data.toByteArray())));
+        return floatValue(
+                AbilityScalarValueEntry.parseFrom(
+                        Protocol48.inbound("AbilityScalarValueEntry", data.toByteArray())));
     }
 
     private static AbilityScalarValueEntry floatValue(AbilityScalarValueEntry value) {
@@ -61,9 +64,12 @@ public final class AbilityMessages48 {
             player.getAbilityManager().onAbilityInvoke(forServer(entry));
         } catch (Exception exception) {
             // A server action failure must not drop the remaining valid events or the raw relay.
-            Grasscutter.getLogger().debug(
-                    "Unable to process 4.8 ability {} for entity {}",
-                    entry.getArgumentTypeValue(), entry.getEntityId(), exception);
+            Grasscutter.getLogger()
+                    .debug(
+                            "Unable to process 4.8 ability {} for entity {}",
+                            entry.getArgumentTypeValue(),
+                            entry.getEntityId(),
+                            exception);
         }
     }
 }

@@ -53,7 +53,12 @@ tmp/
 
 # Grasscutter
 /cache
-/resources
+/resources/*
+!/resources/Scripts/
+/resources/Scripts/*
+!/resources/Scripts/Gadget/
+/resources/Scripts/Gadget/*
+!/resources/Scripts/Gadget/tree.lua
 /logs
 /plugins
 /data/*

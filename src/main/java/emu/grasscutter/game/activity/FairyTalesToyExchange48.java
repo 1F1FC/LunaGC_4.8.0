@@ -92,7 +92,7 @@ public final class FairyTalesToyExchange48 {
         response.addField(13, integerField(own == null ? -1 : 0));
         if (own != null) {
             var entries = UnknownFieldSet.Field.newBuilder();
-            for (var friendship : player.getFriendsList().getFriends().values()) {
+            for (var friendship : player.getFriendsList().getFriendsSnapshot()) {
                 var friend = player.getServer().getPlayerByUid(friendship.getFriendId());
                 var friendData = data(friend, schedule);
                 if (friendData == null) continue;
