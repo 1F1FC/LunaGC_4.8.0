@@ -1,0 +1,200 @@
+{
+  "build": "4.8.0_24603909_24822834",
+  "source": "Existing local Android ARM64 native library, dump and raw descriptor; no process attached and no generated Java protocol sources modified.",
+  "descriptor_sha256": "9bde4bcab4ec8039ce374d0402756756b00d0de4b2aa93fc182d9e075181956a",
+  "commands": {
+    "AddBlacklistReq": {
+      "raw": "GOGGFCBGGJF",
+      "cmdid": 20201,
+      "cmdid_verified": true,
+      "arm64_rva": "0x82b1e64",
+      "arm64_bytes": "20dd8952c0035fd6",
+      "native_fields": [
+        {
+          "tag": 11,
+          "raw": "BDAEFIKHMEJ",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "RemoveBlacklistReq": {
+      "raw": "LNBMLFBALGM",
+      "cmdid": 28289,
+      "cmdid_verified": true,
+      "arm64_rva": "0x499bb4c",
+      "arm64_bytes": "20d08d52c0035fd6",
+      "native_fields": [
+        {
+          "tag": 1,
+          "raw": "BDAEFIKHMEJ",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "RemoveBlacklistRsp": {
+      "raw": "LNIDAMIIEDG",
+      "cmdid": 4566,
+      "cmdid_verified": true,
+      "arm64_rva": "0x892ef44",
+      "arm64_bytes": "c03a8252c0035fd6",
+      "native_fields": [
+        {
+          "tag": 3,
+          "raw": "BDAEFIKHMEJ",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 9,
+          "raw": "LGKLKHKAJNF",
+          "types": [
+            "int32"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "GetPlayerBlacklistReq": {
+      "raw": "FOCFMPAAFJH",
+      "cmdid": 22479,
+      "cmdid_verified": true,
+      "arm64_rva": "0x4e6bcb4",
+      "arm64_bytes": "e0f98a52c0035fd6",
+      "native_fields": []
+    },
+    "GetPlayerBlacklistRsp": {
+      "raw": "NABCMLKKCEA",
+      "cmdid": 29003,
+      "cmdid_verified": true,
+      "arm64_rva": "0x97afee4",
+      "arm64_bytes": "60298e52c0035fd6",
+      "native_fields": [
+        {
+          "tag": 10,
+          "raw": "LGKLKHKAJNF",
+          "types": [
+            "int32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 14,
+          "raw": "JIPMFKBGNJN",
+          "types": [
+            "PIGCPHDODCO"
+          ],
+          "kind": "repeated"
+        }
+      ]
+    },
+    "SetFriendRemarkNameReq": {
+      "raw": "POMHDFOBLNI",
+      "cmdid": 8725,
+      "cmdid_verified": true,
+      "arm64_rva": "0xbeaab18",
+      "arm64_bytes": "a0428452c0035fd6",
+      "native_fields": [
+        {
+          "tag": 11,
+          "raw": "OIBBBIDLFKI",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 15,
+          "raw": "EOBKHAJHONA",
+          "types": [
+            "string"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "SetFriendRemarkNameRsp": {
+      "raw": "GMEIBPHEOLF",
+      "cmdid": 8145,
+      "cmdid_verified": true,
+      "arm64_rva": "0x5c087f4",
+      "arm64_bytes": "20fa8352c0035fd6",
+      "native_fields": [
+        {
+          "tag": 8,
+          "raw": "LGKLKHKAJNF",
+          "types": [
+            "int32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 9,
+          "raw": "KLBNLHLCKPK",
+          "types": [
+            "bool"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 10,
+          "raw": "OIBBBIDLFKI",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 14,
+          "raw": "EOBKHAJHONA",
+          "types": [
+            "string"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "AddBlacklistRsp": {
+      "raw": "GPODPNAIAKL",
+      "cmdid": 25748,
+      "cmdid_verified": true,
+      "arm64_rva": "0x8411384",
+      "arm64_bytes": "80928c52c0035fd6",
+      "native_fields": [
+        {
+          "tag": 2,
+          "raw": "LGKLKHKAJNF",
+          "types": [
+            "int32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 10,
+          "raw": "AJNHGNOHKCJ",
+          "types": [
+            "PIGCPHDODCO"
+          ],
+          "kind": "single"
+        }
+      ]
+    }
+  },
+  "evidence": [
+    "MonoFriendEditDialog._addBlackListBtnContainer native offset0x90; GIKKOBNPKAP.BindViewCallbacks@0x4816040 binds slot0xe6d64b8 (FGDCMOOBJOA), then 0x4814fc4 -> slot0xe6d6478 (JOEAMFCGIJI) -> BCOILAOIIAM@0x3ba78e4 -> GOGGFCBGGJF generic0xe6f4770/778. UID stored+0x1c@0x3ba7978; raw descriptor tag11.",
+    "GIKKOBNPKAP.FGDCMOOBJOA checks is_in_blacklist+0x220; true -> KPECOOFJPGG@0x48156c4 -> AFGNFIIBIBL@0x50c8648 -> LNBMLFBALGM generic0xe6f4350/358; UID+0x1c; raw tag1. Blacklist dialog AMPHJMELHNE row callback@0x4e25744 calls same sender. This supersedes the unresolved v85 speculation that LNBMLFBALGM was AskAddFriendReq.",
+    "LNIDAMIIEDG receiver NKJKKCNPADI@0x3b86d78 emits EKOMADHBEAL.RemoveFromBlacklist=692 (0x2b4) at0x3b86fb4. Raw fields target BDAEFIKHMEJ tag3, retcode LGKLKHKAJNF tag9.",
+    "Friend main dialog CIGNGPJADMN.SetupView invokes verified friends request KBACKIFKIIG@0x3d247e8, verified pending request GAFHHOAAIIH@0x3d2481c, and KGPKCOJKNHF@0x3d24850. KGPKCOJKNHF@0x50c8ac4 sends empty FOCFMPAAFJH via0xe6f4368/370.",
+    "NABCMLKKCEA receiver NAIJAJPCGOO@0x50c11fc copies list to CDPJDGMJBEH.KAFIPJHIPHH@0x6012730, which clears and replaces blacklist UID list+0x18 and detail map+0x48. AddBlacklistRsp receiver@0x50c2c94 inserts into exactly these containers. AMPHJMELHNE.HONFFLOCJHL@0x5fb1288 reads list+0x18 for the displayed blacklist. Raw list tag14, retcode tag10.",
+    "Set remark sender FABEJGAHKEP.MPMPHBPJEOA@0x506bafc: UID store+0x28@0x506bb48; UI text store+0x20@0x506bb8c; POMHDFOBLNI tags11 and15. Response GMEIBPHEOLF receiver@0x3ba7ed0 reads retcode+0x30, clear flag+0x28, UID+0x2c and text+0x20; archive native schema tags8/9/10/14.",
+    "FriendBrief raw PIGCPHDODCO field EOBKHAJHONA remark tag17; last active time BMBFKOGMNHF tag12 and param POADDJEHGHG tag8 use existing native descriptor. No equality-based remapping added."
+  ],
+  "validation_boundary": "Native-request production routing, native-response decoding and saved-state reload are covered by SocialRecoveryV93Test. Actual Windows client UI verification is pending."
+}

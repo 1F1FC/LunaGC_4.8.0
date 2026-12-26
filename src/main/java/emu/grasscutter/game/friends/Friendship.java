@@ -19,6 +19,8 @@ public class Friendship {
     @Indexed private int friendId;
     private boolean isFriend;
     private int askerId;
+    private String remarkName = "";
+    private boolean blacklisted;
 
     private PlayerProfile profile;
 
@@ -31,6 +33,30 @@ public class Friendship {
         this.friendId = friend.getUid();
         this.profile = friend.getProfile();
         this.askerId = asker.getUid();
+    }
+
+    public Friendship(Player owner, int friendId) {
+        this.setOwner(owner);
+        this.ownerId = owner.getUid();
+        this.friendId = friendId;
+        this.askerId = owner.getUid();
+        this.profile = new PlayerProfile(friendId);
+    }
+
+    public String getRemarkName() {
+        return remarkName == null ? "" : remarkName;
+    }
+
+    public void setRemarkName(String remarkName) {
+        this.remarkName = remarkName;
+    }
+
+    public boolean isBlacklisted() {
+        return blacklisted;
+    }
+
+    public void setBlacklisted(boolean blacklisted) {
+        this.blacklisted = blacklisted;
     }
 
     public Player getOwner() {
@@ -92,9 +118,11 @@ public class Friendship {
         return FriendBrief.newBuilder()
                 .setUid(getFriendProfile().getUid())
                 .setNickname(getFriendProfile().getName())
+                .setRemarkName(getRemarkName())
                 .setLevel(getFriendProfile().getPlayerLevel())
                 .setProfilePicture(
-                        ProfilePicture.newBuilder().setAvatarId(getFriendProfile().getAvatarId())
+                        ProfilePicture.newBuilder()
+                                .setAvatarId(getFriendProfile().getAvatarId())
                                 .setHeadImageId(getFriendProfile().getHeadImageId())
                                 .setCostumeId(getFriendProfile().getCostumeId()))
                 .setWorldLevel(getFriendProfile().getWorldLevel())

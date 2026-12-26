@@ -25,6 +25,22 @@ public class TowerManager extends BasePlayerManager {
         return this.getPlayer().getTowerData();
     }
 
+    public synchronized void sendAllData(boolean interact) {
+        var system = player.getServer().getTowerSystem();
+        int scheduleId = system.getCurrentTowerScheduleData().getScheduleId();
+        var data = getTowerData();
+        boolean firstInteract = interact && data.lastInteractedScheduleId != scheduleId;
+        // Build first: a failed response must not consume the first interaction.
+        Grasscutter.getLogger()
+                .info("[Tower48] schedule={} interact={} first={}", scheduleId, interact, firstInteract);
+        var response = new PacketTowerAllDataRsp(system, this, firstInteract);
+        if (firstInteract) {
+            data.lastInteractedScheduleId = scheduleId;
+            player.save();
+        }
+        player.sendPacket(response);
+    }
+
     public int getCurrentFloorId() {
         return this.getTowerData().currentFloorId;
     }

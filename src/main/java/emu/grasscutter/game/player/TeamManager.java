@@ -124,8 +124,35 @@ public final class TeamManager extends BasePlayerDataManager {
         }
 
         WidgetCompanion48.addEmbryo(abilityControlBlock, this.getPlayer().getAttachedWidgetId());
+        if (diving) {
+            abilityControlBlock.addAbilityEmbryoList(AbilityEmbryoOuterClass.AbilityEmbryo.newBuilder()
+                    .setAbilityId(abilityControlBlock.getAbilityEmbryoListCount() + 1)
+                    .setAbilityNameHash(Utils.abilityHash("Ability_Avatar_Dive_Team"))
+                    .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
+        }
         // return block to add
         return abilityControlBlock.build();
+    }
+
+    @Transient @Getter private volatile boolean diving;
+
+    public void resetDiveState() {
+        diving = false;
+    }
+
+    public synchronized void updateDiveState(GameEntity actor, int motion) {
+        boolean next = switch (motion) {
+            case 58, 59, 60, 61, 64, 65, 66 -> true;
+            case 2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 16, 17 -> false;
+            default -> diving;
+        };
+        if (next == diving || !(actor instanceof EntityAvatar) || actor != getCurrentAvatarEntity()) return;
+        diving = next;
+        syncWidgetAbilities();
+        for (var avatar : getActiveTeam()) {
+            if (avatar.getAvatar() == null || avatar.getAvatar().getAvatarData() == null) continue;
+            getPlayer().sendPacket(new PacketAbilityChangeNotify(avatar));
+        }
     }
 
     public void syncWidgetAbilities() {

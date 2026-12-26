@@ -35,20 +35,22 @@ public final class GameConstants {
         "Avatar_HDMesh_Controller",
         "Avatar_FallAnthem_Achievement_Listener",
         "GrapplingHookSkill_Ability",
+        "Avatar_Trampoline_Jump_Controller",
+        "Avatar_ArkheGrade_CD_Controller"
+    };
+    public static final String[] DIVE_AVATAR_ABILITIES = {
         "Avatar_PlayerBoy_DiveStamina_Reduction",
         "Ability_Avatar_Dive_SealEcho",
         "Absorb_SealEcho_Bullet_01",
         "Absorb_SealEcho_Bullet_02",
         "Ability_Avatar_Dive_CrabShield",
         "ActivityAbility_Absorb_Shoot",
-        "SceneAbility_DiveVolume",
         "Avatar_PlayerGirl_DiveStamina_Reduction",
-        "Ability_Avatar_Dive_Team",
         "Avatar_Absorb_TrackingMissile",
         "Avatar_Absorb_SwordFishSlash"
     };
     public static final String[] DEFAULT_TEAM_ABILITY_STRINGS = {
-            "Ability_Avatar_Dive_Team"
+            "TeamAbility_Reset_Crystal_Mark"
     };
     public static final SparseSet ILLEGAL_WEAPONS = new SparseSet("""
         10000-10008, 11411, 11506-11508, 12505, 12506, 12508, 12509,

@@ -22,6 +22,7 @@ public class PacketGetPlayerFriendListRsp extends BasePacket {
                 FriendBrief.newBuilder()
                         .setUid(GameConstants.SERVER_CONSOLE_UID)
                         .setNickname(serverAccount.nickName)
+                        .setRemarkName(player.getFriendsList().getRemarkName(GameConstants.SERVER_CONSOLE_UID))
                         .setLevel(serverAccount.adventureRank)
                         .setProfilePicture(ProfilePicture.newBuilder().setAvatarId(serverAccount.avatarId))
                         .setWorldLevel(serverAccount.worldLevel)

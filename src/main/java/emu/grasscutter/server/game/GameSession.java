@@ -235,6 +235,9 @@ public class GameSession implements GameSessionManager.KcpChannel {
                     }
                 }
                 tunnel.writeData(bytes);
+                if (sourceName.startsWith("PacketTower")) {
+                    Grasscutter.getLogger().info("[Tower48] queued {} cmd={}", sourceName, packet.getOpcode());
+                }
                 SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "queued");
             } catch (Exception e) {
                 SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "failed");

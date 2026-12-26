@@ -31,6 +31,13 @@ public class MultiplayerSystem extends BaseGameSystem {
             return;
         }
 
+        if (player.getFriendsList().isBlocking(targetUid)
+                || target.getFriendsList().isBlocking(player.getUid())) {
+            player.sendPacket(new PacketPlayerApplyEnterMpResultNotify(target, false,
+                    PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_IN_BLACKLIST));
+            return;
+        }
+
         // Sanity checks - Dont let player join if already in multiplayer
         if (player.getWorld().isMultiplayer()) {
             return;
@@ -119,6 +126,13 @@ public class MultiplayerSystem extends BaseGameSystem {
         // Sanity checks - Dont let the requesting player join if they are already in multiplayer
         if (requesterWorld.isMultiplayer()) {
             requester.sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, false, PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_CANNOT_ENTER_MP));
+            return;
+        }
+
+        if (hostPlayer.getFriendsList().isBlocking(applyUid)
+                || requester.getFriendsList().isBlocking(hostPlayer.getUid())) {
+            requester.sendPacket(new PacketPlayerApplyEnterMpResultNotify(hostPlayer, false,
+                    PlayerApplyEnterMpResultNotifyOuterClass.PlayerApplyEnterMpResultNotify.Reason.REASON_PLAYER_IN_BLACKLIST));
             return;
         }
 

@@ -147,6 +147,15 @@ public class ChatSystem implements ChatSystemHandler {
         message = event.getMessage();
         if (message == null || message.length() == 0) return;
 
+        target =
+                targetUid == GameConstants.SERVER_CONSOLE_UID
+                        ? null
+                        : getServer().getPlayerByUid(targetUid);
+        if (targetUid != GameConstants.SERVER_CONSOLE_UID
+                && (target == null
+                        || player.getFriendsList().isBlocking(targetUid)
+                        || target.getFriendsList().isBlocking(player.getUid()))) return;
+
         // Create chat packet.
         var packet = new PacketPrivateChatNotify(player.getUid(), targetUid, message);
 
@@ -183,6 +192,15 @@ public class ChatSystem implements ChatSystemHandler {
         // Fetch the new emote.
         emote = event.getMessageAsInt();
         if (emote == -1) return;
+
+        target =
+                targetUid == GameConstants.SERVER_CONSOLE_UID
+                        ? null
+                        : getServer().getPlayerByUid(targetUid);
+        if (targetUid != GameConstants.SERVER_CONSOLE_UID
+                && (target == null
+                        || player.getFriendsList().isBlocking(targetUid)
+                        || target.getFriendsList().isBlocking(player.getUid()))) return;
 
         // Create chat packet.
         var packet = new PacketPrivateChatNotify(player.getUid(), targetUid, emote);

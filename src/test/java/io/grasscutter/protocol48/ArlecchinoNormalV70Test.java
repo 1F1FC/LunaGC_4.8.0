@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.*;
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.data.excels.avatar.AvatarData;
 import emu.grasscutter.game.ability.*;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.entity.*;
@@ -20,6 +21,7 @@ import emu.grasscutter.server.event.entity.EntityDamageEvent;
 import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.recv.*;
 import emu.grasscutter.server.packet.send.*;
+import emu.grasscutter.utils.Utils;
 import it.unimi.dsi.fastutil.ints.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -202,7 +204,19 @@ class ArlecchinoNormalV70Test {
     }
 
     void hit(String event, int defender, float damage) throws Exception {
-        var attack = raw("PJFLGCFCBDD", 11, avatar.getId(), 15, defender, 6, damage, 2, 1, 10, event);
+        hit(event, 0, defender, damage, 1);
+    }
+
+    void hit(String event, int animationHash, int defender, float damage, int elementType)
+            throws Exception {
+        var attackFields =
+                new ArrayList<Object>(
+                        List.of(11, avatar.getId(), 15, defender, 6, damage, 2, elementType, 10, event));
+        if (animationHash != 0) {
+            attackFields.add(1070); // Captured 4.8 AttackResult animation hash (JGAJENMJFMK).
+            attackFields.add(animationHash);
+        }
+        var attack = raw("PJFLGCFCBDD", attackFields.toArray());
         var body = raw("EKOOAPLOMHG", 9, attack);
         var entry = raw("MAMHOMEDGIP", 9, body.toByteString(), 12, 1, 14, 1);
         var combat = raw("KHOEFIPFACB", 1, List.of(entry));
@@ -242,6 +256,61 @@ class ArlecchinoNormalV70Test {
         hit(event, target.getId(), 100);
         assertEquals(900, target.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP));
         assertEquals(6012.5f, debt(), 0.01);
+    }
+
+    @Test
+    void capturedNativeAnimationHashesConsumeBondWithoutAnimationNames() throws Exception {
+        String[] animations = {
+            "ATK01_Plus",
+            "ATK02_Plus",
+            "ATK03_Plus",
+            "ATK04_1_Plus",
+            "ATK04_2_Plus",
+            "ATK05_Plus",
+            "ATK06_Plus"
+        };
+        int[] capturedHashes = {
+            (int) 2452892800L,
+            (int) 2377676787L,
+            (int) 2302460774L,
+            (int) 3548257091L,
+            (int) 3473041078L,
+            (int) 2152028748L,
+            (int) 2076812735L
+        };
+        float debt = 6500;
+        for (int i = 0; i < animations.length; i++) {
+            if (i > 0) now += 30;
+            int targetId = 0x02000010 + i;
+            var hitTarget = target(targetId, 1000);
+            hit("", capturedHashes[i], targetId, 100, 1);
+            debt *= 0.925f;
+            assertEquals(900, hitTarget.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP));
+            assertEquals(debt, debt(), 0.02, animations[i]);
+        }
+    }
+
+    @Test
+    void chargedAttackHashDoesNotConsumeBond() throws Exception {
+        hit("", (int) 3077610517L, target.getId(), 100, 1);
+        assertEquals(6500, debt());
+    }
+
+    @Test
+    void normalAnimationHashWithNonFireDamageDoesNotConsumeBond() throws Exception {
+        hit("", (int) 2452892800L, target.getId(), 100, 2);
+        assertEquals(6500, debt());
+    }
+
+    @Test
+    void avatarAbilityBlockIncludesConfiguredHighDetailMeshController() throws Exception {
+        set(avatar.getAvatar(), Avatar.class, "avatarData", new AvatarData());
+        set(avatar.getAvatar(), Avatar.class, "extraAbilityEmbryos", new HashSet<String>());
+        assertTrue(
+                avatar.getAbilityControlBlock().getAbilityEmbryoListList().stream()
+                        .anyMatch(
+                                embryo ->
+                                        embryo.getAbilityNameHash() == Utils.abilityHash("Avatar_HDMesh_Controller")));
     }
 
     @Test

@@ -20,6 +20,8 @@ public class HandlerReadMailNotify extends PacketHandler {
         for (int mailId : req.getMailIdListList()) {
             Mail message = session.getPlayer().getMail(mailId);
 
+            if (message == null) continue;
+
             message.isRead = true;
 
             session.getPlayer().replaceMailByIndex(mailId, message);

@@ -1626,6 +1626,11 @@ public class Player implements PlayerHook, FieldFetch {
         // Activity
         this.activityManager = new ActivityManager(this);
 
+        try {
+            session.send(new PacketTowerBriefDataNotify(getServer().getTowerSystem(), getTowerManager()));
+        } catch (RuntimeException error) {
+            Grasscutter.getLogger().error("[Tower48] Failed to prepare login schedule", error);
+        }
         session.send(new PacketPlayerEnterSceneNotify(this)); // Enter game world
         session.send(new PacketPlayerLevelRewardUpdateNotify(rewardedLevels));
 
@@ -1668,7 +1673,8 @@ public class Player implements PlayerHook, FieldFetch {
                 this.getWorld().removePlayer(this);
             }
 
-            // Status stuff
+            // Record logout even when the session has already become inactive.
+            this.getProfile().updateLastActiveTime();
             this.getProfile().syncWithCharacter(this);
 
             this.getCoopRequests().clear();

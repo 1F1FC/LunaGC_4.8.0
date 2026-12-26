@@ -1,11 +1,13 @@
 package emu.grasscutter.server.packet.send;
 
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.GetAllMailResultNotifyOuterClass.GetAllMailResultNotify;
+import emu.grasscutter.net.proto.MailDataOuterClass.MailData;
 import emu.grasscutter.utils.Utils;
 import java.time.Instant;
-import java.util.List;
+import java.util.*;
 
 public final class PacketGetAllMailResultNotify extends BasePacket {
     /**
@@ -22,20 +24,21 @@ public final class PacketGetAllMailResultNotify extends BasePacket {
                         .setPacketBeSentNum(1)
                         .setPacketNum(1);
 
-        var inbox = player.getAllMail();
-        if (!gifts && inbox.size() > 0) {
-            packet.addAllMailList(
-                    inbox.stream()
-                            .filter(mail -> mail.stateValue == 1)
-                            .filter(mail -> mail.expireTime > Instant.now().getEpochSecond())
-                            .map(mail -> mail.toProto(player))
-                            .toList());
-        } else {
-            // Empty mailbox.
-            // TODO: Implement the gift mailbox.
-            packet.addAllMailList(List.of());
-        }
+        var mails = mailList(player, gifts);
+        packet.addAllMailList(mails);
+        Grasscutter.getLogger()
+                .info("[Mail48] list uid={} collected={} count={}", player.getUid(), gifts, mails.size());
 
         this.setData(packet.build());
+    }
+
+    static List<MailData> mailList(Player player, boolean gifts) {
+        long now = Instant.now().getEpochSecond();
+        return player.getAllMail().stream()
+                .filter(Objects::nonNull)
+                .filter(mail -> mail.stateValue == (gifts ? 3 : 1))
+                .filter(mail -> mail.expireTime > now)
+                .map(mail -> mail.toProto(player))
+                .toList();
     }
 }
