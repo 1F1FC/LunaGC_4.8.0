@@ -1,0 +1,205 @@
+{
+  "build": "4.8.0_24603909_24822834",
+  "source": "Existing local Android ARM64 dump/library and independently verified raw descriptor. No client process attached; generated Java protobuf files unchanged.",
+  "raw_descriptor_sha256": "9bde4bcab4ec8039ce374d0402756756b00d0de4b2aa93fc182d9e075181956a",
+  "fixture_sha256": "a90522b798f19568c36ec9ce443a16eeea2a8f8d34052f9b25976495525e1427",
+  "commands": {
+    "TowerAllDataReq": {
+      "raw": "FOBBHIKIOAD",
+      "cmdid": 4583,
+      "arm64_rva": "0x3851fe8",
+      "arm64_bytes": "e03c8252c0035fd6",
+      "fields": [
+        {
+          "tag": 7,
+          "raw": "LPIPLPNNBEN",
+          "types": [
+            "bool"
+          ],
+          "kind": "single"
+        }
+      ]
+    },
+    "TowerRecordHandbookReq": {
+      "raw": "KONGCLJGEHA",
+      "cmdid": 3538,
+      "arm64_rva": "0x408fe94",
+      "arm64_bytes": "40ba8152c0035fd6",
+      "fields": []
+    },
+    "TowerAllDataRsp": {
+      "raw": "JJCGFAIFFAJ",
+      "cmdid": 29293,
+      "arm64_rva": "0x3669d30",
+      "arm64_bytes": "a04d8e52c0035fd6",
+      "fields": [
+        {
+          "tag": 1,
+          "raw": "OHJMDKDIEHE",
+          "types": [
+            "NPOLCAMNEJM"
+          ],
+          "kind": "repeated"
+        },
+        {
+          "tag": 2,
+          "raw": "GAJDGCFPCND",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 3,
+          "raw": "IJFJHKALMDB",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 4,
+          "raw": "OLAPJFHMILB",
+          "types": [
+            "NPLCAJOHDLK"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 5,
+          "raw": "JGHEBBLGECC",
+          "types": [
+            "bool"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 6,
+          "raw": "ALHOCCNFNDO",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 7,
+          "raw": "DHLHMCOFIDB",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 8,
+          "raw": "LJIPJKJGDOK",
+          "types": [
+            "bool"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 9,
+          "raw": "LGKLKHKAJNF",
+          "types": [
+            "int32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 10,
+          "raw": "ENDLMBBJOIE",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 11,
+          "raw": "MOILNIIHBIE",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 12,
+          "raw": "HAFDNENNKNB",
+          "types": [
+            "uint32",
+            "uint32"
+          ],
+          "kind": "map"
+        },
+        {
+          "tag": 13,
+          "raw": "KHJBBGCFLFP",
+          "types": [
+            "KIHAOHDMKAB"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 14,
+          "raw": "JLFCPFBHNKP",
+          "types": [
+            "uint32",
+            "uint32"
+          ],
+          "kind": "map"
+        },
+        {
+          "tag": 15,
+          "raw": "ICNCCCACFKD",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 339,
+          "raw": "ADJDDNCIFKE",
+          "types": [
+            "uint32"
+          ],
+          "kind": "single"
+        },
+        {
+          "tag": 1683,
+          "raw": "HMADMKPIMIK",
+          "types": [
+            "NPLCAJOHDLK"
+          ],
+          "kind": "single"
+        }
+      ]
+    }
+  },
+  "correction": "Supersedes the v78 empty-request attribution of KONGCLJGEHA to TowerAllDataReq. Actual all-data request is FOBBHIKIOAD with bool LPIPLPNNBEN at tag 7; KONGCLJGEHA is the book-button request.",
+  "native_consumers": {
+    "request": "OMIKKIKDCFH.KNFMHHJGAGK@0x508e794 creates FOBBHIKIOAD via generic metadata 0xe6f3730, writes false at object+0x1c@0x508e81c. HLCHPKGFJIA@0x5091264 constructs the same type and writes true@0x5091384/88 when interacting; this follows the tower entrance/re-entry UI flow.",
+    "handbook": "MLLFONFACFO.BindViewCallbacks@0x7f88330 binds MonoTowerPage.get_bookButton@0x7f8879c through callback metadata 0xe70c988. BMDNPBDGEAI@0x7f87b1c calls OMIKKIKDCFH.AKEDKAIMEHP@0x508e994, which constructs KONGCLJGEHA (generic send metadata 0xe6f3748). DBCLENNAKNL@0x508d4fc receives AHOHOGMBKHB and updates the historical detail list at model+0x18.",
+    "schedule": "JJCGFAIFFAJ receiver PJLLALCPHFM@0x508c8c0 copies ENDLMBBJOIE+0x68/tag10 to model+0xfc@0x508c918/1c. IOHBFGJKDJB@0x508f300 uses model+0xfc as the tower schedule table key and returns null if absent. This explains why the incomplete response with schedule zero leaves the page empty.",
+    "times": "The same receiver copies ADJDDNCIFKE+0x5c/tag339 to model uint64+0xb0 and MOILNIIHBIE+0x60/tag11 to model uint64+0xd0@0x508c920..2c. These are schedule start and next change respectively, retaining their existing semantic relationship; absolute numeric tags come from the 4.8 descriptor.",
+    "maps": "HAFDNENNKNB+0x28/tag12 is copied to model+0xa0@0x508caec..b48, the floor-open-time lookup. JLFCPFBHNKP+0x40/tag14 is copied to model+0x40@0x508cbf0..cc4c, the skipped-floor granted item count map. Scalar key/value types and native tags verified in raw descriptor.",
+    "first_interaction": "JGHEBBLGECC+0x54/tag5 is copied to model+0xf8@0x508cb54/58. MLLFONFACFO.OCIFLCDDOIA@0x7f776f0 reads model+0xf8@0x7f77748; only true enters first-interaction/season-review logic. Its semantic name retains the reference field; account state is consumed only by an interactive request.",
+    "current_record": "JJKNEMHLHAF@0x508de7c reads PDKJCABEKKO+0x35/tag8 as is_empty and stores its inverse into model+0xf9@0x508df10..28. GOJNMLELPBF+0x38/tag11 goes to current floor model+0xf4, EEACKOONFGI+0x30/tag6 to current level model+0xd8. The all-data receiver also copies these to model+0x100/+0xe8; PKHDMGKOOJD receiver@0x508cfac..c4 uses confirmed floor_id NBKAOMJEOKI+0x2c/tag8 and level index MFIFBJIECID+0x28/tag6 for the identical destinations."
+  },
+  "limitations": "Android ARM64 addresses are evidence only and are not Windows addresses. Static protocol and saved-state tests do not constitute Windows client UI or live MongoDB restart validation. The legacy save does not retain per-schedule combat history; the handbook returns an empty valid list rather than all-data or invented history.",
+  "inputs": {
+    "dump_sha256": "792a3c3a3a748917eee520a51fc4be3fa6f2e0f3e7058b20dfd3f6fbde4b78aa",
+    "arm64_library_sha256": "67c8c4900d3ab4215dcc21a494942152d3be2865cfe3bfeaed156e2d50052573"
+  },
+  "runtime_changes": {
+    "changed": [
+      "TowerAllDataReq",
+      "TowerAllDataRsp",
+      "TowerCurLevelRecord",
+      "TowerEnterLevelRsp"
+    ],
+    "added": [
+      "TowerRecordHandbookReq"
+    ],
+    "other_rules_unchanged": 1740,
+    "commands_have_no_collisions": true
+  }
+}

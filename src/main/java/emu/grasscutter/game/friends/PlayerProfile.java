@@ -34,15 +34,28 @@ public class PlayerProfile {
     @Deprecated // Morphia only
     public PlayerProfile() {}
 
+    public PlayerProfile(int uid) {
+        this.uid = uid;
+    }
+
     public PlayerProfile(Player player) {
         this.uid = player.getUid();
         this.syncWithCharacter(player);
     }
 
     @Nullable public Player getPlayer() {
-        var player = Grasscutter.getGameServer().getPlayerByUid(this.getUid(), true);
+        var server = Grasscutter.getGameServer();
+        if (server == null) return null;
+        var player = server.getPlayerByUid(this.getUid(), true);
         this.syncWithCharacter(player);
-        return player;
+        if (player != null && !player.isOnline()) {
+            var stored = player.getProfile();
+            if (stored != this && stored.getLastActiveTime() > 0) {
+                this.lastActiveTime = stored.getLastActiveTime();
+            }
+        }
+        // Loading an offline database record does not make it an online player.
+        return player != null && player.isOnline() ? player : null;
     }
 
     public void updateLastActiveTime() {
@@ -50,7 +63,7 @@ public class PlayerProfile {
     }
 
     public int getDaysSinceLogin() {
-        return (int) Math.floor((Utils.getCurrentSeconds() - getLastActiveTime()) / 86400.0);
+        return (int) (Math.max(0L, (long) Utils.getCurrentSeconds() - getLastActiveTime()) / 86400);
     }
 
     public void syncWithCharacter(Player player) {
@@ -68,13 +81,16 @@ public class PlayerProfile {
         this.nameCard = player.getNameCardId();
         this.playerLevel = player.getLevel();
         this.worldLevel = player.getWorldLevel();
-        this.enterHomeOption =
-                player
-                        .tryGetHome()
-                        .map(GameHome::getEnterHomeOption)
-                        .orElse(
-                                FriendEnterHomeOptionOuterClass.FriendEnterHomeOption
-                                        .FRIEND_ENTER_HOME_OPTION_REFUSE_VALUE);
-        this.updateLastActiveTime();
+        if (player.isOnline()) {
+            this.enterHomeOption =
+                    player
+                            .tryGetHome()
+                            .map(GameHome::getEnterHomeOption)
+                            .orElse(
+                                    FriendEnterHomeOptionOuterClass.FriendEnterHomeOption
+                                            .FRIEND_ENTER_HOME_OPTION_REFUSE_VALUE);
+            this.updateLastActiveTime();
+        }
+        // Reading or deserializing an offline profile must preserve its saved timestamp.
     }
 }

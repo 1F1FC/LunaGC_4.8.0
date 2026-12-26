@@ -13,6 +13,11 @@ import java.util.stream.*;
 public class PacketTowerAllDataRsp extends BasePacket {
 
     public PacketTowerAllDataRsp(TowerSystem towerScheduleManager, TowerManager towerManager) {
+        this(towerScheduleManager, towerManager, false);
+    }
+
+    public PacketTowerAllDataRsp(
+            TowerSystem towerScheduleManager, TowerManager towerManager, boolean firstInteract) {
         super(PacketOpcodes.TowerAllDataRsp);
 
         var recordList =
@@ -50,6 +55,7 @@ public class PacketTowerAllDataRsp extends BasePacket {
                                         towerScheduleManager.getTowerScheduleConfig().getNextScheduleChangeTime()))
                         .putAllFloorOpenTimeMap(openTimeMap)
                         .setIsFinishedEntranceFloor(towerManager.canEnterScheduleFloor())
+                        .setIsFirstInteract(firstInteract)
                         .build();
 
         this.setData(proto);

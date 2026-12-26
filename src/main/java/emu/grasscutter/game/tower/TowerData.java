@@ -11,6 +11,9 @@ public class TowerData {
     int currentLevel;
     @Transient int currentLevelId;
 
+    /** The schedule whose first-interaction response has already been sent. */
+    int lastInteractedScheduleId;
+
     /** floorId - Record */
     Map<Integer, TowerLevelRecord> recordMap;
 

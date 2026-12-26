@@ -4,6 +4,11 @@ import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.*;
 
 public class PacketBuyGoodsRsp extends BasePacket {
+    public PacketBuyGoodsRsp(int retcode) {
+        super(PacketOpcodes.BuyGoodsRsp);
+        setData(BuyGoodsRspOuterClass.BuyGoodsRsp.newBuilder().setRetcode(retcode).build());
+    }
+
     public PacketBuyGoodsRsp(int shopType, int boughtNum, ShopGoodsOuterClass.ShopGoods sg) {
         super(PacketOpcodes.BuyGoodsRsp);
 

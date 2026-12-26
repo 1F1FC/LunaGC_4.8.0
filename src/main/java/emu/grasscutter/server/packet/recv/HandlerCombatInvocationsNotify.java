@@ -88,6 +88,7 @@ public class HandlerCombatInvocationsNotify extends PacketHandler {
                                 .getPlayer()
                                 .getStaminaManager()
                                 .handleCombatInvocationsNotify(session, moveInfo, entity);
+                        session.getPlayer().getTeamManager().updateDiveState(entity, motionInfo.getStateValue());
 
                         // TODO: handle MOTION_FIGHT landing which has a different damage factor
                         // 		Also, for plunge attacks, LAND_SPEED is always -30 and is not useful.

@@ -28,6 +28,7 @@ public class HandlerSceneInitFinishReq extends PacketHandler {
 
         session.send(new PacketSceneTimeNotify(player));
         session.send(new PacketPlayerGameTimeNotify(player));
+        player.getTeamManager().resetDiveState();
         session.send(new PacketPlayerEnterSceneInfoNotify(player));
         session.send(new PacketSceneAreaWeatherNotify(player));
         session.send(new PacketScenePlayerInfoNotify(world));

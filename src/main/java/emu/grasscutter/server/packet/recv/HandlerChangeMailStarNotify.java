@@ -20,6 +20,8 @@ public class HandlerChangeMailStarNotify extends PacketHandler {
         for (int mailId : req.getMailIdListList()) {
             Mail message = session.getPlayer().getMail(mailId);
 
+            if (message == null) continue;
+
             message.importance = req.getIsStar() ? 1 : 0;
 
             session.getPlayer().replaceMailByIndex(mailId, message);

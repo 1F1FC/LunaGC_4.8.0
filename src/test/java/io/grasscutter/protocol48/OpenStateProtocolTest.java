@@ -98,7 +98,9 @@ class OpenStateProtocolTest {
         }
 
         @Override
-        public Map<Integer, Set<Integer>> getSceneTags() { return Map.of(); }
+        public Map<Integer, Set<Integer>> getSceneTags() {
+            return Map.of();
+        }
 
         @Override
         public String getNickname() {
@@ -182,13 +184,21 @@ class OpenStateProtocolTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void commandAndReloginRespectTheConfiguredResinVisibility(boolean resin) throws Exception {
+    void resinBarRemainsVisibleWithOrWithoutResinConsumption(boolean resin) throws Exception {
         GAME_OPTIONS.resinOptions.resinUsage = resin;
         var player = player(Map.of());
         new UnlockAllCommand().execute(null, player, List.of());
         var live = change(player.packets.get(0));
-        assertEquals(resin ? 1 : 0, live.get(45));
+        assertEquals(1, live.get(45));
         assertEquals(live, snapshot(player(player.saved)));
+    }
+
+    @Test
+    void freeResinKeepsDefaultVisibilityAndPreservesAnExplicitFeatureClosure() throws Exception {
+        GAME_OPTIONS.resinOptions.resinUsage = false;
+        PlayerProgressManager.DEFAULT_OPEN_STATES.add(45);
+        assertEquals(1, snapshot(player(Map.of())).get(45));
+        assertEquals(0, snapshot(player(Map.of(45, 0))).get(45));
     }
 
     @Test

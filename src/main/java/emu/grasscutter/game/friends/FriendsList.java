@@ -1,5 +1,6 @@
 package emu.grasscutter.game.friends;
 
+import emu.grasscutter.GameConstants;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.player.*;
@@ -16,6 +17,7 @@ public class FriendsList extends BasePlayerManager {
 
     private final Int2ObjectMap<Friendship> friends;
     private final Int2ObjectMap<Friendship> pendingFriends;
+    private final Int2ObjectMap<Friendship> blacklist;
 
     private volatile boolean loaded = false;
 
@@ -23,6 +25,7 @@ public class FriendsList extends BasePlayerManager {
         super(player);
         this.friends = new Int2ObjectOpenHashMap<Friendship>();
         this.pendingFriends = new Int2ObjectOpenHashMap<Friendship>();
+        this.blacklist = new Int2ObjectOpenHashMap<>();
     }
 
     public boolean hasLoaded() {
@@ -53,6 +56,7 @@ public class FriendsList extends BasePlayerManager {
             if (friendship == null) {
                 friendship = this.getPendingFriendById(id);
             }
+            if (friendship == null) friendship = blacklist.get(id);
             return friendship;
         }
     }
@@ -67,6 +71,130 @@ public class FriendsList extends BasePlayerManager {
         synchronized (FRIENDS_OPERATION_LOCK) {
             return this.getPendingFriends().get(id);
         }
+    }
+
+    public String getRemarkName(int uid) {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            var friendship = getFriendById(uid);
+            return friendship == null ? "" : friendship.getRemarkName();
+        }
+    }
+
+    public void setFriendRemarkName(int uid, String remark) {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            loadFromDatabase();
+            var friendship = getFriendById(uid);
+            int retcode = 0;
+            if (uid != GameConstants.SERVER_CONSOLE_UID && friendship == null) {
+                retcode = Retcode.RET_NOT_FRIEND_VALUE;
+            } else if (remark.codePointCount(0, remark.length()) > 10) {
+                retcode = Retcode.RET_REMARK_TOO_LONG_VALUE;
+            } else {
+                if (friendship == null) {
+                    friendship = createServerFriendship();
+                    friendship.setIsFriend(true);
+                    addFriend(friendship);
+                }
+                friendship.setRemarkName(remark);
+                friendship.save();
+            }
+            getPlayer()
+                    .sendPacket(
+                            new PacketSetFriendRemarkNameRsp(
+                                    uid, retcode == 0 ? remark : getRemarkName(uid), retcode));
+        }
+    }
+
+    protected Friendship createServerFriendship() {
+        return new Friendship(getPlayer(), GameConstants.SERVER_CONSOLE_UID);
+    }
+
+    public boolean isBlocking(int uid) {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            if (!getPlayer().isOnline() && !hasLoaded()) {
+                // A read-only offline check must not cache an empty list before a new request is saved.
+                return getStoredFriendships().stream()
+                        .anyMatch(row -> row.getFriendId() == uid && row.isBlacklisted());
+            }
+            loadFromDatabase();
+            return blacklist.containsKey(uid);
+        }
+    }
+
+    public List<Friendship> getBlacklistSnapshot() {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            return List.copyOf(blacklist.values());
+        }
+    }
+
+    public void addToBlacklist(int targetUid) {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            loadFromDatabase();
+            if (targetUid == getPlayer().getUid()) {
+                getPlayer()
+                        .sendPacket(new PacketAddBlacklistRsp(null, Retcode.RET_CANNOT_ADD_SELF_FRIEND_VALUE));
+                return;
+            }
+            var existing = blacklist.get(targetUid);
+            if (existing != null) {
+                getPlayer()
+                        .sendPacket(
+                                new PacketAddBlacklistRsp(existing, Retcode.RET_ALREADY_IN_BLACKLIST_VALUE));
+                return;
+            }
+            Player target = getPlayer().getServer().getPlayerByUid(targetUid, true);
+            if (target == null) {
+                getPlayer().sendPacket(new PacketAddBlacklistRsp(null, Retcode.RET_PLAYER_NOT_EXIST_VALUE));
+                return;
+            }
+            var friendship = getFriendshipById(targetUid);
+            if (friendship == null) friendship = createFriendship(getPlayer(), target, getPlayer());
+            removeRelationship(friendship, target);
+            friendship.setIsFriend(false);
+            friendship.setBlacklisted(true);
+            friendship.setRemarkName("");
+            blacklist.put(targetUid, friendship);
+            friendship.save();
+            getPlayer().sendPacket(new PacketAddBlacklistRsp(friendship, 0));
+            getPlayer().sendPacket(new PacketGetPlayerFriendListRsp(getPlayer()));
+            getPlayer().sendPacket(new PacketGetPlayerAskFriendListRsp(getPlayer()));
+        }
+    }
+
+    public void removeFromBlacklist(int targetUid) {
+        synchronized (FRIENDS_OPERATION_LOCK) {
+            loadFromDatabase();
+            var friendship = blacklist.remove(targetUid);
+            if (friendship != null) friendship.delete();
+            getPlayer()
+                    .sendPacket(
+                            new PacketRemoveBlacklistRsp(
+                                    targetUid, friendship == null ? Retcode.RET_PLAYER_NOT_IN_BLACKLIST_VALUE : 0));
+        }
+    }
+
+    // Remove friendship/request rows on both sides, retaining any independent reverse block.
+    private void removeRelationship(Friendship friendship, Player target) {
+        int targetUid = friendship.getFriendId();
+        var friend = friends.remove(targetUid);
+        pendingFriends.remove(targetUid);
+        if (friend != null) getPlayer().sendPacket(new PacketDeleteFriendNotify(targetUid));
+        Friendship reverse;
+        if (target != null && target.isOnline()) {
+            var theirs = target.getFriendsList();
+            theirs.loadFromDatabase();
+            reverse = theirs.getFriendshipById(getPlayer().getUid());
+            if (reverse != null && !reverse.isBlacklisted()) {
+                theirs.friends.remove(getPlayer().getUid());
+                theirs.pendingFriends.remove(getPlayer().getUid());
+                if (reverse.isFriend())
+                    target.sendPacket(new PacketDeleteFriendNotify(getPlayer().getUid()));
+                else target.sendPacket(new PacketGetPlayerAskFriendListRsp(target));
+            }
+        } else {
+            reverse = getReverseFriendship(friendship);
+        }
+        if (reverse != null && !reverse.isBlacklisted()) reverse.delete();
     }
 
     public void addFriend(Friendship friendship) {
@@ -110,10 +238,22 @@ public class FriendsList extends BasePlayerManager {
                 return; // Should never happen
             }
 
+            if (target.isOnline()) target.getFriendsList().loadFromDatabase();
+            if (isBlocking(targetUid) || target.getFriendsList().isBlocking(getPlayer().getUid())) {
+                getPlayer()
+                        .sendPacket(
+                                new PacketDealAddFriendRsp(
+                                        targetUid,
+                                        result,
+                                        isBlocking(targetUid)
+                                                ? Retcode.RET_BLACKLIST_PLAYER_CANNOT_ADD_FRIEND_VALUE
+                                                : Retcode.RET_IN_TARGET_BLACKLIST_VALUE));
+                return;
+            }
+
             // Get target's friendship
             Friendship theirFriendship = null;
             if (target.isOnline()) {
-                target.getFriendsList().loadFromDatabase();
                 theirFriendship = target.getFriendsList().getPendingFriendById(this.getPlayer().getUid());
             } else {
                 theirFriendship = getReverseFriendship(myFriendship);
@@ -131,7 +271,8 @@ public class FriendsList extends BasePlayerManager {
             }
 
             // Handle
-            if (result == DealAddFriendResultType.DEAL_ADD_FRIEND_RESULT_TYPE_ACCEPT) { // Request accepted
+            if (result
+                    == DealAddFriendResultType.DEAL_ADD_FRIEND_RESULT_TYPE_ACCEPT) { // Request accepted
                 myFriendship.setIsFriend(true);
                 theirFriendship.setIsFriend(true);
 
@@ -168,44 +309,30 @@ public class FriendsList extends BasePlayerManager {
 
     public void deleteFriend(int targetUid) {
         synchronized (FRIENDS_OPERATION_LOCK) {
-            Friendship myFriendship = this.getFriendById(targetUid);
-            if (myFriendship == null) {
+            loadFromDatabase();
+            Friendship friendship = getFriendById(targetUid);
+            if (friendship == null) {
+                getPlayer().sendPacket(new PacketDeleteFriendRsp(targetUid, Retcode.RET_NOT_FRIEND_VALUE));
                 return;
             }
-
-            this.getFriends().remove(targetUid);
-            myFriendship.delete();
-
-            Friendship theirFriendship = null;
-            Player friend = myFriendship.getFriendProfile().getPlayer();
-            if (friend != null) {
-                // Friend online
-                theirFriendship = friend.getFriendsList().getFriendById(this.getPlayer().getUid());
-                if (theirFriendship != null) {
-                    friend.getFriendsList().getFriends().remove(theirFriendship.getFriendId());
-                    theirFriendship.delete();
-                    friend.sendPacket(new PacketDeleteFriendNotify(theirFriendship.getFriendId()));
-                }
-            } else {
-                // Friend offline
-                theirFriendship = DatabaseHelper.getReverseFriendship(myFriendship);
-                if (theirFriendship != null) {
-                    theirFriendship.delete();
-                }
-            }
-
-            // Packet
-            this.getPlayer().sendPacket(new PacketDeleteFriendRsp(targetUid));
+            removeRelationship(friendship, getPlayer().getServer().getPlayerByUid(targetUid));
+            friendship.delete();
+            getPlayer().sendPacket(new PacketDeleteFriendRsp(targetUid));
         }
     }
 
     public void sendFriendRequest(int targetUid) {
         synchronized (FRIENDS_OPERATION_LOCK) {
             Player target = getPlayer().getServer().getPlayerByUid(targetUid, true);
-            Grasscutter.getLogger().info(
-                    "[Social48] FRIEND uid={} target={} exists={} online={} pending={} friends={}",
-                    getPlayer().getUid(), targetUid, target != null, target != null && target.isOnline(),
-                    getPendingFriends().containsKey(targetUid), isFriendsWith(targetUid));
+            Grasscutter.getLogger()
+                    .info(
+                            "[Social48] FRIEND uid={} target={} exists={} online={} pending={} friends={}",
+                            getPlayer().getUid(),
+                            targetUid,
+                            target != null,
+                            target != null && target.isOnline(),
+                            getPendingFriends().containsKey(targetUid),
+                            isFriendsWith(targetUid));
 
             if (target == null || target == this.getPlayer()) {
                 getPlayer()
@@ -215,6 +342,19 @@ public class FriendsList extends BasePlayerManager {
                                         target == null
                                                 ? Retcode.RET_PLAYER_NOT_EXIST_VALUE
                                                 : Retcode.RET_CANNOT_ADD_SELF_FRIEND_VALUE));
+                return;
+            }
+
+            loadFromDatabase();
+            if (target.isOnline()) target.getFriendsList().loadFromDatabase();
+            if (isBlocking(targetUid) || target.getFriendsList().isBlocking(getPlayer().getUid())) {
+                getPlayer()
+                        .sendPacket(
+                                new PacketAskAddFriendRsp(
+                                        targetUid,
+                                        isBlocking(targetUid)
+                                                ? Retcode.RET_BLACKLIST_PLAYER_CANNOT_ADD_FRIEND_VALUE
+                                                : Retcode.RET_IN_TARGET_BLACKLIST_VALUE));
                 return;
             }
 
@@ -230,8 +370,6 @@ public class FriendsList extends BasePlayerManager {
                                                 : Retcode.RET_ALREADY_SENT_ADD_REQUEST_VALUE));
                 return;
             }
-
-            if (target.isOnline()) target.getFriendsList().loadFromDatabase();
 
             // Create friendships
             Friendship myFriendship = createFriendship(getPlayer(), target, getPlayer());
@@ -304,18 +442,28 @@ public class FriendsList extends BasePlayerManager {
         // Set friendship owner
         friendship.setOwner(getPlayer());
 
-        // Check if friend is online
-        Player friend =
-                getPlayer().getSession().getServer().getPlayerByUid(friendship.getFriendProfile().getUid());
+        // Blacklists are directional and survive the absence of a reverse friendship.
+        if (friendship.isBlacklisted()) {
+            blacklist.put(friendship.getFriendId(), friendship);
+            return;
+        }
+        // The console is a virtual friend and has no reverse database row.
+        if (friendship.getFriendId() == GameConstants.SERVER_CONSOLE_UID) {
+            friends.put(friendship.getFriendId(), friendship);
+            return;
+        }
+        // This also supports reading an offline player's persisted blacklist.
+        var server = getPlayer().isOnline() ? getPlayer().getServer() : Grasscutter.getGameServer();
+        Player friend = server == null ? null : server.getPlayerByUid(friendship.getFriendId());
         if (friend != null) {
             // Set friend to online mode
             friendship.setFriendProfile(friend);
 
             // Update our status on friend's client if theyre online
-            if (friend.getFriendsList().hasLoaded()) {
+            if (getPlayer().isOnline() && friend.getFriendsList().hasLoaded()) {
                 Friendship theirFriendship =
                         friend.getFriendsList().getFriendshipById(getPlayer().getUid());
-                if (theirFriendship != null) {
+                if (theirFriendship != null && !theirFriendship.isBlacklisted()) {
                     // Update friend profile
                     theirFriendship.setFriendProfile(getPlayer());
                 } else {
@@ -332,7 +480,7 @@ public class FriendsList extends BasePlayerManager {
         } else {
             getPendingFriends().put(friendship.getFriendId(), friendship);
             // TODO - Hacky fix to force client to see a notification for a friendship
-            if (friendship.getAskerId() != getPlayer().getUid()) {
+            if (getPlayer().isOnline() && friendship.getAskerId() != getPlayer().getUid()) {
                 getPlayer().getSession().send(new PacketAskAddFriendNotify(friendship));
             }
         }

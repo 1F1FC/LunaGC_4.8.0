@@ -390,6 +390,14 @@ public class EntityAvatar extends GameEntity {
         }
 
         //
+        if (getPlayer().getTeamManager().isDiving()) {
+            for (String name : GameConstants.DIVE_AVATAR_ABILITIES) {
+                abilityControlBlock.addAbilityEmbryoList(AbilityEmbryo.newBuilder()
+                        .setAbilityId(abilityControlBlock.getAbilityEmbryoListCount() + 1)
+                        .setAbilityNameHash(Utils.abilityHash(name))
+                        .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
+            }
+        }
         return abilityControlBlock.build();
     }
 

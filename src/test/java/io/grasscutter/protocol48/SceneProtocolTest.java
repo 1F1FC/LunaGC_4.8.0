@@ -11,12 +11,14 @@ import emu.grasscutter.net.proto.AvatarEnterSceneInfoOuterClass.AvatarEnterScene
 import emu.grasscutter.net.proto.AvatarInfoOuterClass.AvatarInfo;
 import emu.grasscutter.net.proto.AvatarTeamOuterClass.AvatarTeam;
 import emu.grasscutter.net.proto.EnterTypeOuterClass.EnterType;
+import emu.grasscutter.net.proto.EntityAuthorityInfoOuterClass.EntityAuthorityInfo;
 import emu.grasscutter.net.proto.PingReqOuterClass.PingReq;
 import emu.grasscutter.net.proto.PlayerDataNotifyOuterClass.PlayerDataNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneInfoNotifyOuterClass.PlayerEnterSceneInfoNotify;
 import emu.grasscutter.net.proto.PlayerEnterSceneNotifyOuterClass.PlayerEnterSceneNotify;
 import emu.grasscutter.net.proto.PropValueOuterClass.PropValue;
 import emu.grasscutter.net.proto.SceneAvatarInfoOuterClass.SceneAvatarInfo;
+import emu.grasscutter.net.proto.SceneEntityAiInfoOuterClass.SceneEntityAiInfo;
 import emu.grasscutter.net.proto.SceneEntityAppearNotifyOuterClass.SceneEntityAppearNotify;
 import emu.grasscutter.net.proto.SceneEntityInfoOuterClass.SceneEntityInfo;
 import emu.grasscutter.net.proto.SceneTeamAvatarOuterClass.SceneTeamAvatar;
@@ -223,12 +225,24 @@ class SceneProtocolTest {
         var old =
                 SceneTeamUpdateNotify.newBuilder()
                         .addSceneTeamAvatarList(
-                                SceneTeamAvatar.newBuilder().setEntityId(0x01000003).setAbilityControlBlock(block))
+                                SceneTeamAvatar.newBuilder()
+                                        .setEntityId(0x01000003)
+                                        .setSceneEntityInfo(
+                                                SceneEntityInfo.newBuilder()
+                                                        .setEntityId(0x01000003)
+                                                        .setEntityAuthorityInfo(
+                                                                EntityAuthorityInfo.newBuilder()
+                                                                        .setAiInfo(
+                                                                                SceneEntityAiInfo.newBuilder().setNMECJFPHFGH(true))))
+                                        .setAbilityControlBlock(block))
                         .build();
         var message =
                 nativeMessage(
                         "LDJGKFHNINH", Protocol48.outbound("SceneTeamUpdateNotify", old.toByteArray()));
         var avatar = (Message) ((List<?>) field(message, 8)).get(0);
+        var entity = (Message) field(avatar, 2);
+        var authority = (Message) field(entity, 21);
+        assertEquals(true, field((Message) field(authority, 3), 8));
         var abilities = (List<?>) field((Message) field(avatar, 15), 1);
         assertEquals(2, abilities.size());
         assertEquals(abilityHash, field((Message) abilities.get(0), 2));
@@ -239,6 +253,14 @@ class SceneProtocolTest {
                 old,
                 SceneTeamUpdateNotify.parseFrom(
                         Protocol48.inbound("SceneTeamUpdateNotify", message.toByteArray())));
+    }
+
+    @Test
+    void sceneEntityAiInfoKeepsThe48EnteredCombatFlag() throws Exception {
+        var old = SceneEntityAiInfo.newBuilder().setNMECJFPHFGH(true).build();
+        var message =
+                nativeMessage("DCPJHNNOACD", Protocol48.outbound("SceneEntityAiInfo", old.toByteArray()));
+        assertEquals(true, field(message, 8));
     }
 
     @ParameterizedTest

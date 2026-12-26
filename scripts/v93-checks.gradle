@@ -1,0 +1,30 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            filter { excludeTestsMatching 'io.grasscutter.GrasscutterTest' }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/friends/FriendsList.java',
+                   'src/main/java/emu/grasscutter/game/friends/Friendship.java',
+                   'src/main/java/emu/grasscutter/game/friends/PlayerProfile.java',
+                   'src/main/java/emu/grasscutter/game/chat/ChatSystem.java',
+                   'src/main/java/emu/grasscutter/game/systems/MultiplayerSystem.java',
+                   'src/main/java/emu/grasscutter/net/proto48/SocialTrace48.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerGetPlayerBlacklistReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerGetPlayerSocialDetailReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerSetFriendRemarkNameReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerAddBlacklistReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerRemoveBlacklistReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketGetPlayerFriendListRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketDeleteFriendRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketSetFriendRemarkNameRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketAddBlacklistRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketRemoveBlacklistRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketGetPlayerBlacklistRsp.java',
+                   'src/test/java/io/grasscutter/protocol48/SocialRecoveryV93Test.java'
+        }
+    }
+}

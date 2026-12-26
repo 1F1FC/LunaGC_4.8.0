@@ -19,6 +19,14 @@ public final class SocialTrace48 {
                     "GetPlayerAskFriendListRsp",
                     "GetPlayerFriendListReq",
                     "GetPlayerFriendListRsp",
+                    "SetFriendRemarkNameReq",
+                    "SetFriendRemarkNameRsp",
+                    "AddBlacklistReq",
+                    "AddBlacklistRsp",
+                    "RemoveBlacklistReq",
+                    "RemoveBlacklistRsp",
+                    "GetPlayerBlacklistReq",
+                    "GetPlayerBlacklistRsp",
                     "PlayerApplyEnterMpReq",
                     "PlayerApplyEnterMpRsp",
                     "PlayerApplyEnterMpNotify",
@@ -92,6 +100,8 @@ public final class SocialTrace48 {
                         case "GetPlayerAskFriendListRsp" -> 7;
                         case "GetPlayerFriendListRsp" -> 11;
                         case "PlayerApplyEnterMpNotify" -> 15;
+                        case "GetPlayerBlacklistRsp" -> 14;
+                        case "AddBlacklistRsp" -> 10;
                         default -> 0;
                     };
             if (briefTag != 0) {

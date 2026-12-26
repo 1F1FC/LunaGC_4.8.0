@@ -61,6 +61,10 @@ public final class GameServerPacketHandler {
             return;
         }
         PacketHandler handler = this.handlers.get(opcode);
+        if (opcode == 4583 || opcode == 3538) {
+            Grasscutter.getLogger().info("[Tower48] recv cmd={} bytes={} state={} mapped={}",
+                    opcode, payload.length, session.getState(), handler != null);
+        }
         SocialTrace48.received(session, opcode, payload,
                 handler == null ? "missing" : handler.getClass().getSimpleName());
 

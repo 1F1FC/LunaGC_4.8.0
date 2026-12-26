@@ -1,0 +1,39 @@
+{
+  "build": "4.8.0_24603909_24822834",
+  "source": "Existing local Android ARM64 dump/library and independently verified raw descriptor; no client process attached.",
+  "descriptor_sha256": "9bde4bcab4ec8039ce374d0402756756b00d0de4b2aa93fc182d9e075181956a",
+  "commands": {
+    "GetAllMailReq": {
+      "raw": "AOCGPNJLPNP",
+      "cmdid": 9859,
+      "evidence": "AFDCBDMBFIB.HLGAKAMLOGA(bool)@0x370bcd0 creates generic AOCGPNJLPNP (0xe6c8450/458), stores bool at +0x1c (0x370bd64/68); native tag4 CKIILFDAGGN. GetAllMailNotify uses different generic MEFAIFIGMKL at 0x3708a44."
+    },
+    "ReadMailNotify": {
+      "raw": "LKPFDGNPOOM",
+      "cmdid": 23609,
+      "evidence": "AFDCBDMBFIB.AKBIGABGMMA(List<uint>)@0x370c998 uses generic LKPFDGNPOOM at 0xe6c84a0/a8; native repeated uint ANIMNHFBDHJ at tag2; same field identity as known mail_id_list in claim/delete messages."
+    },
+    "ChangeMailStarNotify": {
+      "raw": "ILMLIEPGKAN",
+      "cmdid": 5938,
+      "evidence": "AFDCBDMBFIB.IFDMIEOJFEB(List<uint>,bool)@0x370c7c4 uses generic ILMLIEPGKAN at 0xe6c8490/498, list+0x20 and bool+0x28 (0x370c8c0/c4); native tags7 list and5 bool."
+    }
+  },
+  "nested_fields": {
+    "EquipParam.item_level": {
+      "raw": "HHGAAKJBCNL.OOPBKMAKPGE",
+      "tag": 3,
+      "evidence": "OKDOCDLHLPG.DMBDFMDCBKF@0x513cb20 consumes mail attachments: itemId object+0x28, itemNum+0x24, itemLevel+0x1c, promote+0x20. Existing bridge omitted level; count tag2 was already correct."
+    },
+    "MailTextContent": {
+      "raw": "ACCGFMOIBKC",
+      "fields": {
+        "1": "title",
+        "2": "content",
+        "3": "sender"
+      },
+      "evidence": "OKDOCDLHLPG.DMBDFMDCBKF@0x513cd00 copies source+0x30 to model+0x28, +0x28 to model+0x10, +0x20 to model+0x30. Title/sender semantic labels retain reference MailTextContent layout; semantic inference, native fields/tags independently verified."
+    }
+  },
+  "regression": "MailRecoveryV92Test routes native requests through actual handler registry and decodes replies using the archived raw descriptor subset; includes empty inbox, gifts, completion counts, attachments, duplicate claims, read and star."
+}

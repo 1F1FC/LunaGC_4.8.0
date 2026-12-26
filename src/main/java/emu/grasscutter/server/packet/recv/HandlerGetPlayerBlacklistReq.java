@@ -8,6 +8,8 @@ public class HandlerGetPlayerBlacklistReq extends PacketHandler {
 
     @Override
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
-        session.send(new BasePacket(PacketOpcodes.GetPlayerBlacklistRsp).buildHeader(3));
+        session.getPlayer().getFriendsList().loadFromDatabase();
+        session.send(
+                new emu.grasscutter.server.packet.send.PacketGetPlayerBlacklistRsp(session.getPlayer()));
     }
 }

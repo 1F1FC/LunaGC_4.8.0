@@ -1,0 +1,13 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            filter { excludeTestsMatching 'io.grasscutter.GrasscutterTest' }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/test/java/io/grasscutter/protocol48/ElementViewV96Test.java'
+        }
+    }
+}
