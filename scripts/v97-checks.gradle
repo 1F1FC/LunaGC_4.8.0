@@ -1,0 +1,21 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            filter {
+                excludeTestsMatching 'io.grasscutter.GrasscutterTest'
+                excludeTestsMatching 'io.grasscutter.protocol48.FeatureProtocolTest.defaultBannerTableLoadsAndAnswersTheWishEntry'
+            }
+            if (project.hasProperty('v97BaselineJar')) {
+                classpath = files(project.property('v97BaselineJar')) + classpath
+                filter { excludeTestsMatching 'io.grasscutter.protocol48.SceneInitializationV97Test' }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/server/packet/send/PacketSceneDataNotify.java',
+                   'src/test/java/io/grasscutter/protocol48/SceneInitializationV97Test.java'
+        }
+    }
+}

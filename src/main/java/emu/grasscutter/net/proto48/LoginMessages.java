@@ -48,6 +48,8 @@ public final class LoginMessages {
     public static byte[] loginResponse(RegionInfo info) {
         return encode(out -> {
             out.writeInt32(2, 0);
+            // Native 4.8 tag 5 enables the AbilityString.hash branch used by ability sync.
+            out.writeBool(5, true);
             if (info.getClientSilenceDataVersion() != 0) out.writeUInt32(8, info.getClientSilenceDataVersion());
             text(out, 9, info.getGameBiz().isEmpty() ? "hk4e_global" : info.getGameBiz());
             if (info.getClientDataVersion() != 0) out.writeUInt32(13, info.getClientDataVersion());

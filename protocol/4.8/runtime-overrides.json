@@ -16,6 +16,7 @@
     "EnterSceneReadyReq": "KACKJOBEMPL",
     "SceneInitFinishRsp": "NMFNJAELMMO",
     "SceneInitFinishReq": "FCDDGLAEEMN",
+    "SceneDataNotify": "JNFHIEINGOG",
     "EnterSceneDoneRsp": "MPJLAPPMPHG",
     "EnterSceneDoneReq": "HMKEKBOALOD",
     "PostEnterSceneReq": "IHKJHBHEBJC",
@@ -307,13 +308,22 @@
     "AvatarEnterSceneInfo": {
       "2": "avatar_entity_id",
       "8": "weapon_entity_id",
-      "9": "weapon_guid"
+      "9": "weapon_guid",
+      "10": "avatar_ability_info",
+      "15": "weapon_ability_info"
     },
     "SceneTeamAvatar": {
       "4": "weapon_entity_id",
       "8": "weapon_guid",
+      "10": "weapon_ability_info",
+      "13": "avatar_ability_info",
       "512": "is_player_cur_avatar",
       "5": "is_on_scene"
+    },
+    "SceneDataNotify": {
+      "4": "map_layer_info",
+      "5": "level_config_name_list",
+      "7": "scene_tag_id_list"
     },
     "EnterSceneReadyRsp": {
       "15": "enter_scene_token"

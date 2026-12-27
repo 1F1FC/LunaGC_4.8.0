@@ -1,0 +1,69 @@
+{
+  "version": "4.8.0_24603909_24822834",
+  "scope": "Repair two verified ability initialization protocol gaps; causal link to entity highlighting remains unverified",
+  "fingerprints": {
+    "arm64_dump": "792a3c3a3a748917eee520a51fc4be3fa6f2e0f3e7058b20dfd3f6fbde4b78aa",
+    "arm64_library": "67c8c4900d3ab4215dcc21a494942152d3be2865cfe3bfeaed156e2d50052573",
+    "raw_descriptor": "9bde4bcab4ec8039ce374d0402756756b00d0de4b2aa93fc182d9e075181956a",
+    "fixture": "69cc97336bcb78751fe81a362930c6287493357b55c6b05f962ff84584b84bb8"
+  },
+  "architecture_boundary": "All native addresses and object offsets below belong to the existing Android ARM64 dump; none were applied to Windows processes",
+  "messages": {
+    "PlayerLoginRsp": {
+      "raw": "OHMIGHGDCFA",
+      "field": "EAEHGKPBMIN",
+      "tag": 5,
+      "type": "bool",
+      "semantic": "is_use_ability_hash",
+      "arm64_offset": "0xCA",
+      "evidence": [
+        "PCBGKACPOHP.NPNJJIBCBDE@0x3BA293C reads response+0xCA at 0x3BA30B4 and stores the byte to 0xE5B7798 at 0x3BA30C0",
+        "EAADCKMPNPP.CGJDJDHCKBC(BIEOOGLOMGB)@0x76A6A58 reads 0xE5B7798 at 0x76A6A78; false accepts only AbilityString case 1; true also accepts case 2 at 0x76A6A8C and returns its uint32 value through 0x76A6B58..0x76A6B84",
+        "EAADCKMPNPP.MNKHIKGDJAK(BIEOOGLOMGB)@0x476DE34 also selects string/hash consumption using the same byte"
+      ],
+      "repair": "Write native bool field 5 as true in the existing 4.8 login encoder",
+      "limits": [
+        "This gate consumes AbilityString.hash; it does not govern all fixed uint32 hash fields such as AbilityEmbryo.ability_name_hash",
+        "Native int32 tag 12 has not been assigned the ability_hash_code semantic and is left unchanged",
+        "No evidence yet establishes this missing login flag as the cause of all entity highlighting failures"
+      ]
+    },
+    "AvatarEnterSceneInfo": {
+      "raw": "IALCAEJELHA",
+      "fields": [
+        {"raw": "KMLGNOEBCLC", "tag": 10, "type": "HFOCLFJBELD", "semantic": "avatar_ability_info", "legacy_tag": 10, "arm64_offset": "0x38"},
+        {"raw": "ENODLEOACKL", "tag": 15, "type": "HFOCLFJBELD", "semantic": "weapon_ability_info", "legacy_tag": 14, "arm64_offset": "0x30"}
+      ],
+      "evidence": [
+        "The same raw field identifiers/types were independently identified in v97 SceneTeamAvatar consumers",
+        "PCBGKACPOHP.EBOIAPPNCLM@0x3BA07F0 reads avatar+0x38 at 0x3BA0958 and passes it to ONINMEEIAOO.EKKHGIJIHHG@0x7CDEB40 at 0x3BA0960",
+        "The consumer reads weapon+0x30 at 0x3BA09D0; non-null state is copied to IBJCKLCNHMJ+0x88; the null branch clears that cache at 0x3BA085C"
+      ],
+      "repair": "Preserve the existing Java avatar/weapon ability submessages through the bridge, including present-empty messages and nested hash oneofs",
+      "native_present_empty_vector": "52007a00",
+      "limits": "v97 later sends the two states in SceneTeamAvatar too; the earlier loss alone does not prove highlighting causation"
+    }
+  },
+  "fixture": {
+    "path": "src/test/resources/protocol48/ability-initialization-v98-4.8.pb",
+    "source": "analysis/proto48/raw.pb",
+    "format": "FileDescriptorProto",
+    "roots": ["OHMIGHGDCFA", "ADALOEEGIPH"],
+    "messages": 38,
+    "enums": 0,
+    "bytes": 10450
+  },
+  "reference": {
+    "repository": "https://github.com/MeChen618/AstaPS",
+    "commit": "7f650621d61892491e3ac00867ca64728f3050a1",
+    "version": "7.3.0",
+    "limitation": "The two login hash setters are commented out in that version; target 4.8 behavior is established from its own native consumer, not copied from 7.3"
+  },
+  "visual_validation": {
+    "status": "failed",
+    "candidate": "v98",
+    "last_tested": "v98",
+    "last_user_result": "已启动 v98 并重新登录，仍只有草地高亮",
+    "running_server_pid": 20844
+  }
+}

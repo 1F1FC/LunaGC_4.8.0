@@ -1,0 +1,73 @@
+{
+  "version": "4.8.0_24603909_24822834",
+  "scope": "Scene initialization serialization repair; user retested a fresh v97 login and reported only grass highlights; entity highlighting remains broken",
+  "visual_validation": {"status": "failed", "version": "v97", "user_result": "背景会变灰，但角色/NPC/矿物不高亮；仍只有草地高亮", "date": "2026-12-27", "same_version_working_reference": "unavailable; only AstaPS 7.3 is available"},
+  "fingerprints": {
+    "arm64_dump": "792a3c3a3a748917eee520a51fc4be3fa6f2e0f3e7058b20dfd3f6fbde4b78aa",
+    "arm64_library": "67c8c4900d3ab4215dcc21a494942152d3be2865cfe3bfeaed156e2d50052573",
+    "raw_descriptor": "9bde4bcab4ec8039ce374d0402756756b00d0de4b2aa93fc182d9e075181956a",
+    "fixture": "27eaf1f77b0f6cbe36dc843fa3ec9010c8575c344f5c72cb4d337fcd6b080a5a"
+  },
+  "architecture_boundary": "Native addresses and object offsets below are Android ARM64 evidence only; they were not applied to Windows processes.",
+  "messages": {
+    "SceneDataNotify": {
+      "raw": "JNFHIEINGOG",
+      "cmdid": 8946,
+      "fields": [
+        {"raw": "APGPFHDOHBE", "tag": 4, "semantic": "map_layer_info", "legacy_tag": 8, "raw_type": "DLBFMIIAPGG"},
+        {"raw": "ELAPOHNEEOJ", "tag": 5, "semantic": "level_config_name_list", "legacy_tag": 2, "type": "repeated string"},
+        {"raw": "LEKFBIBKLJA", "tag": 7, "semantic": "scene_tag_id_list", "legacy_tag": 14, "type": "repeated uint32"}
+      ],
+      "unresolved": [
+        {"raw": "HPAGMCHJFNO", "tag": 10, "raw_type": "JOBMLMILFKF", "action": "not mapped or populated"}
+      ],
+      "native_scene_id_field": false,
+      "sent_payload": "Host's existing tags for the entering player's scene; fallback to player outside a world; no saved tag mutation",
+      "native_tag_vector": "3a089401880189018a01",
+      "tag_vector_values": [148, 136, 137, 138],
+      "serialization_evidence": "Independent raw 4.8 descriptor and archived tag vector; no 7.3 field numbers copied"
+    },
+    "SceneTeamAvatar": {
+      "raw": "AEHHBCPKHKD",
+      "fields": [
+        {
+          "raw": "ENODLEOACKL",
+          "tag": 10,
+          "semantic": "weapon_ability_info",
+          "legacy_tag": 5,
+          "arm64_object_offset": "0x40",
+          "evidence": "PCBGKACPOHP.KGJFKPJBDAE@0x3B90FA4 reads +0x40 at 0x3B91114; non-null state is copied to weapon model IBJCKLCNHMJ+0x88; null branch clears that cache at 0x3B91148"
+        },
+        {
+          "raw": "KMLGNOEBCLC",
+          "tag": 13,
+          "semantic": "avatar_ability_info",
+          "legacy_tag": 15,
+          "arm64_object_offset": "0x50",
+          "evidence": "Same consumer reads +0x50 at 0x3B9109C and passes it to avatar model ONINMEEIAOO.EKKHGIJIHHG@0x7CDEB40"
+        }
+      ],
+      "confidence": "Native business consumer distinguishes avatar and weapon; not assigned by tag/type shape alone",
+      "repair": "Preserve the two existing Java ability-state submessages, including present-empty messages, through the protocol bridge"
+    }
+  },
+  "fixture": {
+    "path": "src/test/resources/protocol48/element-view-v97-4.8.pb",
+    "source": "analysis/proto48/raw.pb",
+    "format": "FileDescriptorProto",
+    "roots": ["JNFHIEINGOG", "AEHHBCPKHKD", "LDJGKFHNINH"],
+    "messages": 110,
+    "enums": 7,
+    "bytes": 30881
+  },
+  "reference_only": {
+    "repository": "https://github.com/MeChen618/AstaPS",
+    "commit": "7f650621d61892491e3ac00867ca64728f3050a1",
+    "version": "7.3.0",
+    "use": "Compare initialization order and intended Java state; target tags come from 4.8 evidence"
+  },
+  "limits": [
+    "Successful serialization tests and compilation do not establish that all entity highlighting has recovered",
+    "SceneForceUnlockNotify remains unresolved for 4.8 and was not assigned a speculative opcode"
+  ]
+}
