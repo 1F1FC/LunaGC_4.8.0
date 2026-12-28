@@ -34,9 +34,14 @@ public class HandlerUnionCmdNotify extends PacketHandler {
         session.getPlayer().getCombatInvokeHandler().update(session.getPlayer());
         session.getPlayer().getAbilityInvokeHandler().update(session.getPlayer());
 
-        // Handle attack results last
-        while (!session.getPlayer().getAttackResults().isEmpty()) {
-            session.getPlayer().getScene().handleAttack(session.getPlayer().getAttackResults().poll());
+        // Resolve after all ability entries, while even a lethal hit still has a live target.
+        var player = session.getPlayer();
+        while (!player.getAttackResults().isEmpty()) {
+            var hit = player.getAttackResults().poll();
+            if (player.getTeamManager().isDiving()) {
+                player.getTeamManager().getDiveAttackCooldown().onHit(player, hit);
+            }
+            player.getScene().handleAttack(hit);
         }
     }
 }

@@ -11,6 +11,7 @@ import emu.grasscutter.game.avatar.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.props.ItemUseAction.UseItemParams;
+import emu.grasscutter.game.quest.Aranyaka48;
 import emu.grasscutter.game.quest.enums.QuestContent;
 import emu.grasscutter.net.proto.ItemParamOuterClass.ItemParam;
 import emu.grasscutter.server.event.player.PlayerObtainItemEvent;
@@ -142,6 +143,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (result != null) {
             this.triggerAddItemEvents(result);
             getPlayer().sendPacket(new PacketStoreItemChangeNotify(result));
+            if (result.getItemId() == Aranyaka48.ITEM_ID) Aranyaka48.onObtained(getPlayer());
 
             // Call PlayerObtainItemEvent.
             new PlayerObtainItemEvent(this.getPlayer(), item).call();
@@ -211,6 +213,9 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
             return;
         }
         getPlayer().sendPacket(new PacketStoreItemChangeNotify(changedItems));
+        if (changedItems.stream().anyMatch(item -> item.getItemId() == Aranyaka48.ITEM_ID)) {
+            Aranyaka48.onObtained(getPlayer());
+        }
         if (reason != null) {
             getPlayer().sendPacket(new PacketItemAddHintNotify(items, reason));
         }

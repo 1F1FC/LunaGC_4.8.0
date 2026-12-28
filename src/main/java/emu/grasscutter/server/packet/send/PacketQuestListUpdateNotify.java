@@ -3,10 +3,16 @@ package emu.grasscutter.server.packet.send;
 import emu.grasscutter.game.quest.GameQuest;
 import emu.grasscutter.game.quest.StatueInteraction48;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.QuestOuterClass.Quest;
 import emu.grasscutter.net.proto.QuestListUpdateNotifyOuterClass.QuestListUpdateNotify;
 import java.util.List;
 
 public class PacketQuestListUpdateNotify extends BasePacket {
+
+    public PacketQuestListUpdateNotify(Iterable<Quest> snapshots) {
+        super(PacketOpcodes.QuestListUpdateNotify);
+        setData(QuestListUpdateNotify.newBuilder().addAllQuestList(snapshots));
+    }
 
     public PacketQuestListUpdateNotify(emu.grasscutter.game.player.Player player) {
         super(PacketOpcodes.QuestListUpdateNotify);

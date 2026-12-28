@@ -1,0 +1,26 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            if (project.hasProperty('checkJar')) {
+                def artifact = rootProject.file(project.property('checkJar'))
+                inputs.file(artifact)
+                doFirst {
+                    if (!artifact.isFile()) throw new GradleException("JAR missing: $artifact")
+                    classpath = files(artifact) + classpath
+                    println "Testing JAR: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/quest/Aranyaka48.java',
+                   'src/main/java/emu/grasscutter/game/quest/exec/ExecModifyAranaraCollectionState.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketAranaraCollectionDataNotify.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketPushTipsAllDataNotify.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketPushTipsChangeNotify.java',
+                   'src/test/java/io/grasscutter/protocol48/AranyakaV105Test.java'
+        }
+    }
+}

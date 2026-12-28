@@ -219,6 +219,7 @@ public class GameQuest {
         this.finishTime = Utils.getCurrentSeconds();
 
         this.getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
+        Aranyaka48.onQuestFinished(this);
 
         if (this.getQuestData().isFinishParent()) {
             // This quest finishes the questline - the main quest will also save the quest to db, so we

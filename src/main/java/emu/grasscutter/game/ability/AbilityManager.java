@@ -285,6 +285,12 @@ public final class AbilityManager extends BasePlayerManager {
             return;
         }
 
+        if (entity instanceof EntityAvatar avatar && player.getTeamManager() != null
+                && player.getTeamManager().isDiving()
+                && avatar == player.getTeamManager().getCurrentAvatarEntity()) {
+            player.getTeamManager().getDiveAttackCooldown().onRelease(avatar, invoke);
+        }
+
         var target = this.player.getScene().getEntityById(head.getTargetId());
         if (target == null) target = entity;
 
@@ -354,6 +360,9 @@ public final class AbilityManager extends BasePlayerManager {
         var currentAvatar = player.getTeamManager().getCurrentAvatarEntity();
         if (currentAvatar == null || currentAvatar.getId() != casterId) {
             return;
+        }
+        if (player.getTeamManager().isDiving()) {
+            player.getTeamManager().getDiveAttackCooldown().onSkillStart(casterId, skillId);
         }
         if (currentAvatar.getAvatar().getAvatarId() == 10000096) {
             getArlecchinoReclaim().skillStarted(currentAvatar, skillId);
@@ -491,6 +500,11 @@ public final class AbilityManager extends BasePlayerManager {
         }
 
         if (modChange.getAction() == ModifierAction.MODIFIER_ACTION_ADDED) {
+            if (entity instanceof EntityAvatar && player.getTeamManager() != null
+                    && player.getTeamManager().isDiving()) {
+                player.getTeamManager().getDiveAttackCooldown().onModifier(
+                        invoke.getEntityId(), head.getInstancedAbilityId(), modChange.getModifierLocalId());
+            }
             AbilityData instancedAbilityData = null;
             Ability instancedAbility = null;
 
