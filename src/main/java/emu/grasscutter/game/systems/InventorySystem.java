@@ -7,12 +7,15 @@ import emu.grasscutter.data.excels.ItemData;
 import emu.grasscutter.data.excels.avatar.*;
 import emu.grasscutter.data.excels.weapon.WeaponPromoteData;
 import emu.grasscutter.game.avatar.Avatar;
+import emu.grasscutter.game.entity.EntityXiaoLantern;
 import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.props.ItemUseAction.*;
+import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.proto.ItemParamOuterClass.ItemParam;
 import emu.grasscutter.net.proto.MaterialInfoOuterClass.MaterialInfo;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.server.event.player.*;
 import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.send.*;
@@ -925,6 +928,32 @@ public class InventorySystem extends BaseGameSystem {
 
         // Packets
         player.sendPacket(new PacketDestroyMaterialRsp(returnMaterialMap));
+    }
+
+    // Serialize both 4.8 bag entry points with useItem, including the last item in a stack.
+    public synchronized Retcode releaseXiaoLantern(
+            Player player, int itemId, int count, Position pos, int param) {
+        if (itemId != EntityXiaoLantern.ITEM_ID) return Retcode.RET_ITEM_NOT_EXIST;
+        if (count != 1) return Retcode.RET_ITEM_INVALID_USE_COUNT;
+        var inventory = player.getInventory();
+        var item = inventory.getItemById(itemId);
+        if (item == null || item.getItemData() == null
+                || item.getItemData().getMaterialType() != MaterialType.MATERIAL_SEA_LAMP)
+            return Retcode.RET_ITEM_NOT_EXIST;
+        if (item.getCount() < 1) return Retcode.RET_ITEM_COUNT_NOT_ENOUGH;
+        var lantern = EntityXiaoLantern.spawn(player, pos);
+        if (lantern == null) return Retcode.RET_GADGET_CREATE_FAIL;
+        boolean paid;
+        synchronized (inventory) {
+            paid = inventory.getItemByGuid(item.getGuid()) == item
+                    && item.getCount() > 0 && inventory.removeItem(item, 1);
+        }
+        if (!paid) {
+            lantern.discard();
+            return Retcode.RET_ITEM_COUNT_NOT_ENOUGH;
+        }
+        lantern.notifyRelease(param);
+        return Retcode.RET_SUCC;
     }
 
     // Uses an item from the player's inventory.

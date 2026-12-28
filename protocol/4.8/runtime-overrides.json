@@ -235,7 +235,9 @@
     "AranaraCollectionState": "FIKHGKNKNJI",
     "PushTipsAllDataNotify": "LCDNBJJHBPK",
     "PushTipsChangeNotify": "KBAHKAIBJMM",
-    "PushTipsData": "AGEINJHKIKN"
+    "PushTipsData": "AGEINJHKIKN",
+    "SeaLampFlyLampReq": "DMDJBIECEPI",
+    "SeaLampFlyLampNotify": "IGOPKNLIPFE"
   },
   "fields": {
     "AvatarDataNotify": {
@@ -1269,6 +1271,18 @@
     },
     "SeaLampActivityInfo": {
       "8": "first_day_start_time"
+    },
+    "SeaLampFlyLampReq": {
+      "2": "param",
+      "7": "item_num",
+      "9": "pos",
+      "14": "item_id"
+    },
+    "SeaLampFlyLampNotify": {
+      "3": "param",
+      "7": "item_num",
+      "9": "pos",
+      "14": "item_id"
     },
     "SeaLampFlyLampRsp": {
       "13": "item_num"
