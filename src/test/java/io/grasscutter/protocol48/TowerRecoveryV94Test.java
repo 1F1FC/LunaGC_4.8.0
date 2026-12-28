@@ -170,7 +170,7 @@ class TowerRecoveryV94Test {
                 Integer.toUnsignedLong((Integer) field(response, 11)) > System.currentTimeMillis() / 1000);
         var times = (List<DynamicMessage>) field(response, 12);
         assertEquals(
-                new HashSet<>(system.getScheduleFloors()),
+                new HashSet<>(system.getAllFloors()),
                 new HashSet<>(times.stream().map(entry -> (Integer) field(entry, 1)).toList()));
         for (var entry : times) assertEquals(field(response, 339), field(entry, 2));
         var current = (DynamicMessage) field(response, 13);

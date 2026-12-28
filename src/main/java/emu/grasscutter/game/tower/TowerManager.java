@@ -10,9 +10,6 @@ import java.util.*;
 import lombok.*;
 
 public class TowerManager extends BasePlayerManager {
-    private static final List<DungeonSettleListener> towerDungeonSettleListener =
-            List.of(new TowerDungeonSettleListener());
-
     private int currentPossibleStars = 0;
     @Getter private boolean inProgress;
     @Getter private int currentTimeLimit;
@@ -23,6 +20,68 @@ public class TowerManager extends BasePlayerManager {
 
     public TowerData getTowerData() {
         return this.getPlayer().getTowerData();
+    }
+
+    /** Populate the floor list even when the page is opened without an entrance interaction. */
+    public void onPlayerLogin() {
+        var system = player.getServer().getTowerSystem();
+        repairLegacyProgress();
+        player.sendPacket(new PacketTowerBriefDataNotify(system, this));
+        sendAllData(false);
+    }
+
+    /** Recover clears that older builds stored as chamber 4/5/6 on the preceding floor. */
+    public void repairLegacyProgress() {
+        var floors = player.getServer().getTowerSystem().getAllFloors();
+        var records = getRecordMap();
+        boolean changed = false;
+        for (var record : new ArrayList<>(records.values())) {
+            var floor = GameData.getTowerFloorDataMap().get(record.getFloorId());
+            if (floor == null || record.getPassedLevelMap() == null) continue;
+            for (var clear : new HashMap<>(record.getPassedLevelMap()).entrySet()) {
+                var level = GameData.getTowerLevelDataMap().get((int) clear.getKey());
+                if (level == null || level.getLevelGroupId() == floor.getLevelGroupId()) continue;
+                var destinations =
+                        floors.stream()
+                                .map(id -> GameData.getTowerFloorDataMap().get((int) id))
+                                .filter(Objects::nonNull)
+                                .filter(candidate -> candidate.getLevelGroupId() == level.getLevelGroupId())
+                                .toList();
+                if (destinations.size() != 1) continue;
+                var target =
+                        records.computeIfAbsent(destinations.get(0).getFloorId(), TowerLevelRecord::new);
+                if (target.getPassedLevelMap() == null) continue;
+                target.getPassedLevelMap().merge(clear.getKey(), clear.getValue(), Math::max);
+                record.getPassedLevelMap().remove(clear.getKey());
+                changed = true;
+            }
+        }
+        for (int i = 0; i + 1 < floors.size(); i++) {
+            int id = floors.get(i);
+            var record = records.get(id);
+            var floor = GameData.getTowerFloorDataMap().get(id);
+            if (record == null
+                    || floor == null
+                    || record.getPassedLevelMap() == null
+                    || record.getStarCount() < 6) continue;
+            var levels =
+                    GameData.getTowerLevelDataMap().values().stream()
+                            .filter(level -> level.getLevelGroupId() == floor.getLevelGroupId())
+                            .toList();
+            if (levels.isEmpty()
+                    || levels.stream()
+                            .anyMatch(level -> !record.getPassedLevelMap().containsKey(level.getId()))) continue;
+            int next = floors.get(i + 1);
+            if (!records.containsKey(next)) {
+                records.put(next, new TowerLevelRecord(next));
+                changed = true;
+            }
+        }
+        if (changed) {
+            player.save();
+            Grasscutter.getLogger()
+                    .info("[Tower48] repaired legacy floor records uid={}", player.getUid());
+        }
     }
 
     public synchronized void sendAllData(boolean interact) {
@@ -51,7 +110,8 @@ public class TowerManager extends BasePlayerManager {
     }
 
     public int getCurrentLevelId() {
-        return this.getTowerData().currentLevelId + this.getTowerData().currentLevel;
+        var level = getCurrentTowerLevelDataMap();
+        return level == null ? 0 : level.getId();
     }
 
     /** form 1-3 */
@@ -87,11 +147,12 @@ public class TowerManager extends BasePlayerManager {
 
     public Map<Integer, TowerLevelRecord> getRecordMap() {
         Map<Integer, TowerLevelRecord> recordMap = getTowerData().recordMap;
-        if (recordMap == null || recordMap.size() == 0) {
+        if (recordMap == null) {
             recordMap = new HashMap<>();
-            recordMap.put(1001, new TowerLevelRecord(1001));
             getTowerData().recordMap = recordMap;
         }
+        // Old saves can retain later floors but lose the entrance record. It is always open.
+        recordMap.computeIfAbsent(1001, TowerLevelRecord::new);
         return recordMap;
     }
 
@@ -149,7 +210,15 @@ public class TowerManager extends BasePlayerManager {
     }
 
     public TowerLevelData getCurrentTowerLevelDataMap() {
-        return GameData.getTowerLevelDataMap().get(getCurrentLevelId());
+        var floor = GameData.getTowerFloorDataMap().get(getCurrentFloorId());
+        if (floor == null) return null;
+        return GameData.getTowerLevelDataMap().values().stream()
+                .filter(
+                        level ->
+                                level.getLevelGroupId() == floor.getLevelGroupId()
+                                        && level.getLevelIndex() == getCurrentLevel())
+                .findFirst()
+                .orElse(null);
     }
 
     public int getCurrentMonsterLevel() {
@@ -159,6 +228,18 @@ public class TowerManager extends BasePlayerManager {
 
     public void enterLevel(int enterPointId) {
         var levelData = getCurrentTowerLevelDataMap();
+        if (levelData == null) {
+            Grasscutter.getLogger()
+                    .warn(
+                            "[Tower48] rejected entry uid={} floor={} level={}",
+                            player.getUid(),
+                            getCurrentFloorId(),
+                            getCurrentLevel());
+            player.sendPacket(
+                    new PacketTowerEnterLevelRsp(
+                            emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL));
+            return;
+        }
 
         var dungeonId = levelData.getDungeonId();
 
@@ -168,7 +249,7 @@ public class TowerManager extends BasePlayerManager {
         player
                 .getServer()
                 .getDungeonSystem()
-                .handoffDungeon(player, dungeonId, towerDungeonSettleListener);
+                .handoffDungeon(player, dungeonId, List.of(new TowerDungeonSettleListener()));
 
         // make sure user can exit dungeon correctly
         player.getScene().setPrevScene(getTowerData().entryScene);
@@ -235,42 +316,30 @@ public class TowerManager extends BasePlayerManager {
     }
 
     public void notifyCurLevelRecordChangeWhenDone(int stars) {
+        var level = getCurrentTowerLevelDataMap();
+        if (level == null) return;
         Map<Integer, TowerLevelRecord> recordMap = this.getRecordMap();
         int currentFloorId = getTowerData().currentFloorId;
-        if (!recordMap.containsKey(currentFloorId)) {
-            recordMap.put(
-                    currentFloorId,
-                    new TowerLevelRecord(currentFloorId).setLevelStars(getCurrentLevelId(), stars));
-        } else {
-            // Only update record if better than previous
-            var prevRecord = recordMap.get(currentFloorId);
-            var passedLevelMap = prevRecord.getPassedLevelMap();
-            int prevStars = 0;
-            if (passedLevelMap.containsKey(getCurrentLevelId())) {
-                prevStars = prevRecord.getLevelStars(getCurrentLevelId());
-            }
-            if (stars > prevStars) {
-                recordMap.put(currentFloorId, prevRecord.setLevelStars(getCurrentLevelId(), stars));
-            }
-        }
+        var record = recordMap.computeIfAbsent(currentFloorId, TowerLevelRecord::new);
+        // A zero-star clear still counts as a completed chamber. Keep better old scores.
+        record.getPassedLevelMap().merge(level.getId(), stars, Math::max);
 
         this.getTowerData().currentLevel++;
 
-        if (!this.hasNextLevel()) {
-            // set up the next floor
+        if (this.hasNextLevel()) {
+            notifyCurLevelRecordChange();
+        } else if (hasNextFloor()) {
+            // Unlock the next floor in the client too. Its team selection starts a new run;
+            // an enter-level request alone must never become a fourth chamber here.
             var nextFloorId = this.getNextFloorId();
-            recordMap.computeIfAbsent(nextFloorId, TowerLevelRecord::new);
-            player.getSession().send(new PacketTowerCurLevelRecordChangeNotify(nextFloorId, 1));
-        } else {
-            player
-                    .getSession()
-                    .send(new PacketTowerCurLevelRecordChangeNotify(currentFloorId, getCurrentLevel()));
+            var nextRecord = recordMap.computeIfAbsent(nextFloorId, TowerLevelRecord::new);
+            player.sendPacket(new PacketTowerFloorRecordChangeNotify(nextRecord));
         }
         player.save();
     }
 
     public boolean hasNextLevel() {
-        return getTowerData().currentLevel < 3;
+        return getCurrentTowerLevelDataMap() != null;
     }
 
     public int getNextFloorId() {
@@ -281,11 +350,8 @@ public class TowerManager extends BasePlayerManager {
     }
 
     public boolean hasNextFloor() {
-        return this.player
-                        .getServer()
-                        .getTowerSystem()
-                        .getNextFloorId(this.getTowerData().currentFloorId)
-                > 0;
+        var record = getRecordMap().get(getCurrentFloorId());
+        return getNextFloorId() > 0 && record != null && record.getStarCount() >= 6;
     }
 
     public void clearEntry() {

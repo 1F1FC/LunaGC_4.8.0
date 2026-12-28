@@ -1627,7 +1627,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.activityManager = new ActivityManager(this);
 
         try {
-            session.send(new PacketTowerBriefDataNotify(getServer().getTowerSystem(), getTowerManager()));
+            getTowerManager().onPlayerLogin();
         } catch (RuntimeException error) {
             Grasscutter.getLogger().error("[Tower48] Failed to prepare login schedule", error);
         }

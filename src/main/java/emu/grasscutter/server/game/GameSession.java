@@ -12,6 +12,7 @@ import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.net.proto48.SceneHandshake48;
 import emu.grasscutter.net.proto48.SocialTrace48;
 import emu.grasscutter.server.event.game.SendPacketEvent;
+import emu.grasscutter.server.packet.send.PacketGameSpeed;
 import emu.grasscutter.utils.*;
 import io.netty.buffer.*;
 import java.io.File;
@@ -43,6 +44,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
     @Getter private int clientTime;
     @Getter private long lastPingTime;
     private int lastClientSeq = 10;
+    private double gameSpeed = 1d;
     private final java.util.Set<String> skipped48 = new java.util.HashSet<>();
     @Getter private final SceneHandshake48 sceneHandshake48 = new SceneHandshake48();
 
@@ -155,24 +157,39 @@ public class GameSession implements GameSessionManager.KcpChannel {
         if (GAME_INFO.isShowPacketPayload) System.out.println(Utils.bytesToHex(payload));
     }
 
+    public synchronized boolean setGameSpeed(double multiplier) {
+        if (!trySend(new PacketGameSpeed(multiplier))) return false;
+        gameSpeed = multiplier;
+        return true;
+    }
+
+    public synchronized void resendGameSpeed() {
+        if (gameSpeed > 0 && gameSpeed != 1d) send(new PacketGameSpeed(gameSpeed));
+    }
+
     public void send(BasePacket packet) {
+        trySend(packet);
+    }
+
+    /** True only after handing the packet to the transport. This is not a client acknowledgement. */
+    private boolean trySend(BasePacket packet) {
         String sourceName = packet.getClass().getSimpleName();
         try {
             packet = Protocol48.outbound(packet);
             if (packet == null) {
                 SocialTrace48.delivery(this, sourceName, 0, null, "unresolved");
                 if (skipped48.add(sourceName)) sessionLog("4.8 skipped unresolved packet: " + sourceName);
-                return;
+                return false;
             }
         } catch (IOException exception) {
             SocialTrace48.delivery(this, sourceName, 0, null, "translation-failed");
             Grasscutter.getLogger().error("4.8 packet translation failed for {}", sourceName, exception);
-            return;
+            return false;
         }
         // Test
         if (packet.getOpcode() <= 0) {
             Grasscutter.getLogger().warn("Tried to send packet with missing cmd id!");
-            return;
+            return false;
         }
 
         var opcodeName = PacketOpcodesUtils.getOpcodeName(packet.getOpcode());
@@ -239,6 +256,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
                     Grasscutter.getLogger().info("[Tower48] queued {} cmd={}", sourceName, packet.getOpcode());
                 }
                 SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "queued");
+                return true;
             } catch (Exception e) {
                 SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "failed");
                 Grasscutter.getLogger().debug("Unable to send packet to client: " + e.getMessage());
@@ -247,6 +265,7 @@ public class GameSession implements GameSessionManager.KcpChannel {
         } else {
             SocialTrace48.delivery(this, sourceName, packet.getOpcode(), packet.getData(), "cancelled");
         }
+        return false;
     }
 
     @Override

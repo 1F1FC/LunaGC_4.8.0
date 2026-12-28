@@ -1,15 +1,19 @@
 package emu.grasscutter.game.dungeons;
 
-import emu.grasscutter.game.dungeons.dungeon_results.BaseDungeonResult;
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.dungeons.dungeon_results.BaseDungeonResult.DungeonEndReason;
 import emu.grasscutter.game.dungeons.dungeon_results.TowerResult;
 import emu.grasscutter.server.packet.send.*;
 
 public class TowerDungeonSettleListener implements DungeonSettleListener {
+    private boolean settled;
 
     @Override
-    public void onDungeonSettle(DungeonManager dungeonManager, DungeonEndReason endReason) {
+    public synchronized void onDungeonSettle(
+            DungeonManager dungeonManager, DungeonEndReason endReason) {
+        if (settled) return;
         var scene = dungeonManager.getScene();
+        if (scene.getPlayers().isEmpty()) return;
 
         var dungeonData = dungeonManager.getDungeonData();
         if (scene.getLoadedGroups().stream()
@@ -22,9 +26,12 @@ public class TowerDungeonSettleListener implements DungeonSettleListener {
                         })) {
             return;
         }
+        settled = true;
 
         var towerManager = scene.getPlayers().get(0).getTowerManager();
-        var stars = towerManager.getCurLevelStars();
+        var stars = endReason == DungeonEndReason.COMPLETED ? towerManager.getCurLevelStars() : 0;
+        int completedFloor = towerManager.getCurrentFloorId();
+        int completedLevel = towerManager.getCurrentLevel();
 
         if (endReason == DungeonEndReason.COMPLETED) {
             // Update star record only when challenge completes successfully.
@@ -38,11 +45,19 @@ public class TowerDungeonSettleListener implements DungeonSettleListener {
         var finishedTime = challenge == null ? 0 : challenge.getFinishedTime();
         var dungeonStats =
                 new DungeonEndStats(scene.getKilledMonsterCount(), finishedTime, 0, endReason);
-        var result =
-                endReason == DungeonEndReason.COMPLETED
-                        ? new TowerResult(dungeonData, dungeonStats, towerManager, challenge, stars)
-                        : new BaseDungeonResult(dungeonData, dungeonStats);
+        var result = new TowerResult(dungeonData, dungeonStats, towerManager, challenge, stars);
 
+        // The client dungeon model receives the envelope and forwards its tower
+        // oneof to the tower UI. Sending only the nested result bypasses that path.
         scene.broadcastPacket(new PacketDungeonSettleNotify(result));
+        Grasscutter.getLogger()
+                .info(
+                        "[Tower48] settle floor={} level={} reason={} stars={} continue={} nextFloor={}",
+                        completedFloor,
+                        completedLevel,
+                        endReason,
+                        stars,
+                        result.getTowerLevelEndNotify().getContinueState(),
+                        result.getTowerLevelEndNotify().getNextFloorId());
     }
 }

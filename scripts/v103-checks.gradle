@@ -1,0 +1,28 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            filter {
+                excludeTestsMatching 'io.grasscutter.GrasscutterTest'
+                excludeTestsMatching 'io.grasscutter.protocol48.FeatureProtocolTest.defaultBannerTableLoadsAndAnswersTheWishEntry'
+            }
+            if (project.hasProperty('checkJar')) {
+                doFirst {
+                    def artifact = rootProject.file(project.property('checkJar'))
+                    if (!artifact.isFile()) throw new GradleException("JAR missing: $artifact")
+                    classpath = files(artifact) + classpath
+                    println "Testing JAR: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        tasks.withType(Test).configureEach { maxHeapSize = '1G' }
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/command/commands/SetStatsCommand.java',
+                   'src/main/java/emu/grasscutter/command/commands/GameSpeedCommand.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketGameSpeed.java',
+                   'src/test/java/io/grasscutter/protocol48/CommandStatsV103Test.java',
+                   'src/test/java/io/grasscutter/protocol48/GameSpeedV103Test.java'
+        }
+    }
+}

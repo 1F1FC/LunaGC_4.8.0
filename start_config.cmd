@@ -22,7 +22,7 @@ set "SERVER_JAR_PATH=%CUR_PATH%"
 set "DATABASE_STORAGE_PATH=%CUR_PATH%resources\Database"
 
 @rem Utility Name
-if not defined GC_SERVER_JAR set "GC_SERVER_JAR=grasscutter-login48-v96.jar"
+if not defined GC_SERVER_JAR set "GC_SERVER_JAR=grasscutter-login48-v103.jar"
 set "SERVER_JAR_NAME=%GC_SERVER_JAR%"
 if not defined GC_JAVA_XMS set "GC_JAVA_XMS=512m"
 if not defined GC_JAVA_XMX set "GC_JAVA_XMX=4g"

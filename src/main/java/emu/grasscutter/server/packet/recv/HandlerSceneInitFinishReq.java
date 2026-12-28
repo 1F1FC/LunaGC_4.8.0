@@ -20,6 +20,7 @@ public class HandlerSceneInitFinishReq extends PacketHandler {
         session.send(new PacketPlayerWorldSceneInfoListNotify(player));
         session.send(new BasePacket(PacketOpcodes.SceneForceUnlockNotify));
         session.send(new PacketHostPlayerNotify(world));
+        session.send(new PacketSceneDataNotify(player));
         if (world instanceof emu.grasscutter.game.home.HomeWorld homeWorld) {
             // 4.8 also needs the saved layout during scene initialization. Waiting for
             // an editor-only query leaves the realm visually empty after re-entry.

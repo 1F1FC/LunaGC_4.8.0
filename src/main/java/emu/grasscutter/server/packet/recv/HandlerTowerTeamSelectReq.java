@@ -1,5 +1,6 @@
 package emu.grasscutter.server.packet.recv;
 
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.TowerTeamOuterClass;
 import emu.grasscutter.net.proto.TowerTeamSelectReqOuterClass.TowerTeamSelectReq;
@@ -18,6 +19,12 @@ public class HandlerTowerTeamSelectReq extends PacketHandler {
                         .map(TowerTeamOuterClass.TowerTeam::getAvatarGuidListList)
                         .toList();
 
+        Grasscutter.getLogger()
+                .info(
+                        "[Tower48] team uid={} floor={} sizes={}",
+                        session.getPlayer().getUid(),
+                        req.getFloorId(),
+                        towerTeams.stream().map(java.util.List::size).toList());
         session.getPlayer().getTowerManager().teamSelect(req.getFloorId(), towerTeams);
 
         session.send(new PacketTowerTeamSelectRsp());

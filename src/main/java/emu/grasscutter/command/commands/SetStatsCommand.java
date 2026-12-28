@@ -5,6 +5,7 @@ import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.entity.EntityAvatar;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.FightProperty;
+import emu.grasscutter.server.packet.send.PacketAvatarFightPropUpdateNotify;
 import emu.grasscutter.server.packet.send.PacketEntityFightPropUpdateNotify;
 import java.util.*;
 
@@ -40,11 +41,7 @@ public final class SetStatsCommand implements CommandHandler {
         this.stats.put("hp", this.stats.get("_cur_hp")); // Overrides FIGHT_PROP_HP
         this.stats.put("atk", this.stats.get("_cur_attack")); // Overrides FIGHT_PROP_ATTACK
         this.stats.put("def", this.stats.get("_cur_defense")); // Overrides FIGHT_PROP_DEFENSE
-        this.stats.put(
-                "atkb",
-                this.stats.get(
-                        "_base_attack")); // This doesn't seem to get used to recalculate ATK, so it's only
-        // useful for stuff like Bennett's buff.
+        this.stats.put("atkb", this.stats.get("_base_attack"));
         this.stats.put("eanemo", this.stats.get("anemo%"));
         this.stats.put("ecryo", this.stats.get("cryo%"));
         this.stats.put("edendro", this.stats.get("dendro%"));
@@ -98,6 +95,10 @@ public final class SetStatsCommand implements CommandHandler {
         }
         Stat stat = stats.get(statStr);
         EntityAvatar entity = targetPlayer.getTeamManager().getCurrentAvatarEntity();
+        if (entity == null) {
+            CommandHandler.sendTranslatedMessage(sender, "commands.setStats.no_avatar");
+            return;
+        }
         Avatar avatar = entity.getAvatar();
 
         // Get the value if the action requires it
@@ -127,19 +128,20 @@ public final class SetStatsCommand implements CommandHandler {
             return;
         }
 
-        switch (action) {
-            case ACTION_SET:
-                entity.setFightProperty(stat.prop, value);
-                entity.getWorld().broadcastPacket(new PacketEntityFightPropUpdateNotify(entity, stat.prop));
-                break;
-            case ACTION_LOCK:
-                avatar.getFightPropOverrides().put(stat.prop.getId(), value);
-                avatar.recalcStats();
-                break;
-            case ACTION_UNLOCK:
-                avatar.getFightPropOverrides().remove(stat.prop.getId());
-                avatar.recalcStats();
-                break;
+        if (!Float.isFinite(value)) {
+            CommandHandler.sendTranslatedMessage(sender, "commands.generic.invalid.statValue");
+            return;
+        }
+
+        if (action == Action.ACTION_SET
+                && isCurrentResource(stat.prop)
+                && !avatar.getFightPropOverrides().containsKey(stat.prop.getId())) {
+            // Changes to HP, Bond of Life and energy must still allow damage and consumption.
+            entity.setFightProperty(stat.prop, value);
+            targetPlayer.sendPacket(new PacketAvatarFightPropUpdateNotify(avatar, stat.prop));
+            entity.getScene().broadcastPacket(new PacketEntityFightPropUpdateNotify(entity, stat.prop));
+        } else {
+            avatar.setFightPropertyOverride(stat.prop, action == Action.ACTION_UNLOCK ? null : value);
         }
 
         // Report action
@@ -155,6 +157,21 @@ public final class SetStatsCommand implements CommandHandler {
             CommandHandler.sendTranslatedMessage(
                     sender, action.messageKeyOther, stat.name, uidStr, valueStr);
         }
+    }
+
+    private static boolean isCurrentResource(FightProperty prop) {
+        return switch (prop) {
+            case FIGHT_PROP_CUR_HP,
+                    FIGHT_PROP_CUR_HP_DEBTS,
+                    FIGHT_PROP_CUR_FIRE_ENERGY,
+                    FIGHT_PROP_CUR_ELEC_ENERGY,
+                    FIGHT_PROP_CUR_WATER_ENERGY,
+                    FIGHT_PROP_CUR_GRASS_ENERGY,
+                    FIGHT_PROP_CUR_WIND_ENERGY,
+                    FIGHT_PROP_CUR_ICE_ENERGY,
+                    FIGHT_PROP_CUR_ROCK_ENERGY -> true;
+            default -> false;
+        };
     }
 
     private enum Action {

@@ -65,11 +65,10 @@ class InventorySpeedV56ProtocolTest {
         }
     }
     @ParameterizedTest @ValueSource(strings = {"1", "0.02x", "12.345", "100X", "1.25×", "1e-3"})
-    void speedReachesTheOriginal4_8AreaScriptPayload(String value) throws Exception {
-        var player = allocate(TestPlayer.class); player.packets = new ArrayList<>();
-        new GameSpeedCommand().execute(null, player, List.of(value));
-        assertEquals(1, player.packets.size());
-        var wire = Protocol48.outbound(player.packets.get(0)); assertNotNull(wire); assertEquals(4244, wire.getOpcode());
+    void legacyAreaPacketRetainsItsOwnLayout(String value) throws Exception {
+        // GameSpeedV103Test covers the command through a real session and its separate 4.8 message.
+        var legacy = new PacketWindy(GameSpeedScript.forMultiplier(GameSpeedScript.parseMultiplier(value)));
+        var wire = Protocol48.outbound(legacy); assertNotNull(wire); assertEquals(4244, wire.getOpcode());
         var raw = parse("inventory-speed-4.8.pb", "FHLMNDLLCNP", wire.getData());
         var area = (Message) field(raw, 14);
         assertEquals(1, field(area, 1)); assertEquals(1, field(area, 4));

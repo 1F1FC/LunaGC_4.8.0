@@ -188,7 +188,8 @@
       "description": "设置客户端游戏速度，支持自定义正数倍率。",
       "list": "可选倍率：%s；自定义：/speed 12.345x；恢复：/speed 1。",
       "invalid": "请输入非零、有限的正数倍率，例如 /speed 1.25；也可用 /speed list 查看档位。",
-      "sent": "已向目标客户端发送 %s 倍速度设置；/speed 1 恢复正常。"
+      "failed": "游戏速度设置发送失败，请检查目标玩家是否在线。",
+      "sent": "已发送 %s 倍游戏速度请求。输入 /speed 1 恢复正常。"
     },
     "bol": {
       "description": "查看、设置或清除当前角色的生命之契；now查看当前百分比及数值。",
@@ -341,7 +342,8 @@
       "description": "设置特定于账户的场景标签。这可以控制诸如石头挡住门、建筑物可见以及其他（通常与任务相关）影响世界可见度的事物。"
     },
     "setStats": {
-      "description": "设置当前角色的属性\n\t可更改的属性列表：hp(生命值)|maxhp(最大生命值)|def(防御力)|atk(攻击力)|em(元素精通)|er(元素充能效率)|crate(暴击率)|cdmg(暴击伤害)|cdr(冷却缩减)|heal(治疗加成)|heali(受治疗加成)|shield(护盾强效)|defi(无视防御)\n\t元素增伤：epyro(火)|ecryo(冰)|ehydro(水)|egeo(岩)|edendro(草)|eelectro(雷)|ephys(物理)\n\t元素抗性：respyro(火)|rescryo(冰)|reshydro(水)|resgeo(岩)|resdendro(草)|reselectro(雷)|resphys(物理)",
+      "no_avatar": "没有可用的出战角色。",
+      "description": "设置当前角色的属性。本次登录期间保留设置，用 /setstats unlock 属性名 恢复。当前生命、能量和生命之契仍可消耗。\n\t可更改的属性列表：hp(生命值)|maxhp(最大生命值)|def(防御力)|atk(攻击力)|em(元素精通)|er(元素充能效率)|crate(暴击率)|cdmg(暴击伤害)|cdr(冷却缩减)|heal(治疗加成)|heali(受治疗加成)|shield(护盾强效)|defi(无视防御)\n\t元素增伤：epyro(火)|ecryo(冰)|ehydro(水)|egeo(岩)|edendro(草)|eelectro(雷)|ephys(物理)\n\t元素抗性：respyro(火)|rescryo(冰)|reshydro(水)|resgeo(岩)|resdendro(草)|reselectro(雷)|resphys(物理)",
       "locked_to": "%s 已锁定为 %s。",
       "locked_for_to": "%s [玩家 %s] 已锁定为 %s。",
       "unlocked": "%s 已解锁。",
