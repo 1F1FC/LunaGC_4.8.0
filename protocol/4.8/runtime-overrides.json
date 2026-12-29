@@ -863,7 +863,8 @@
       "2": "item_num"
     },
     "EntityFightPropChangeReasonNotify": {
-      "4": "change_hp_debts"
+      "4": "change_hp_debts",
+      "11": "prop_delta"
     },
     "DungeonChallengeBeginNotify": {
       "8": "challenge_index",
