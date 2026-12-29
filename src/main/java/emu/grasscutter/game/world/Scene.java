@@ -326,6 +326,7 @@ public class Scene {
     }
 
     private synchronized void removePlayerAvatars(Player player) {
+        player.getTeamManager().getFishing().leaveScene();
         var team = player.getTeamManager().getActiveTeam();
         // removeEntities(team, VisionType.VISION_TYPE_REMOVE);  // List<SubType> isn't cool apparently
         // :(
@@ -617,6 +618,8 @@ public class Scene {
                 });
 
         blossomManager.onTick();
+
+        for (var player : getPlayers()) player.getTeamManager().getFishing().tick();
 
         // Should be OK to check only player 0,
         // as no other players could enter Tower

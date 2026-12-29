@@ -31,6 +31,7 @@ import lombok.*;
 @Entity
 public final class TeamManager extends BasePlayerDataManager {
     @Transient private final List<EntityAvatar> avatars;
+    @Transient @Getter private final FishingSession48 fishing = new FishingSession48(this);
     @Transient @Getter private final Set<EntityBaseGadget> gadgets;
     @Transient @Getter private final IntSet teamResonances;
     @Transient @Getter private final IntSet teamResonancesConfig;
@@ -416,6 +417,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void updateTeamEntities(BasePacket responsePacket) {
+        fishing.exit();
         // Sanity check - Should never happen
         if (this.getCurrentTeamInfo().getAvatars().size() <= 0) {
             return;

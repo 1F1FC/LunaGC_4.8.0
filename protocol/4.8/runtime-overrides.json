@@ -6,6 +6,7 @@
     "StartFishingRsp": "IJFCLLFGLFL",
     "ExitFishingReq": "NMJHJDBMDDK",
     "ExitFishingRsp": "LLMAEDFGECB",
+    "FishCastRodRsp": "CABKJMLJCPM",
     "AvatarGainCostumeNotify": "ANNNDBIFEPD",
     "AvatarGainFlycloakNotify": "LIIPCDKKCDM",
     "AvatarWearFlycloakReq": "NOCAKLAIPFA",
@@ -269,6 +270,9 @@
     },
     "StartFishingRsp": {
       "12": "fish_pool_id"
+    },
+    "FishCastRodReq": {
+      "10": "rod_entity_id"
     },
     "AvatarDataNotify": {
       "11": "owned_costume_list",

@@ -9,10 +9,13 @@ import emu.grasscutter.config.Configuration;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.config.ConfigGlobalCombat;
 import emu.grasscutter.data.excels.*;
+import emu.grasscutter.data.excels.avatar.*;
 import emu.grasscutter.data.excels.monster.MonsterData;
 import emu.grasscutter.data.excels.scene.SceneData;
+import emu.grasscutter.game.avatar.*;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.entity.gadget.*;
+import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.quest.QuestManager;
@@ -28,6 +31,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FishingV107Test {
     static Descriptors.FileDescriptor schema;
@@ -167,6 +172,7 @@ class FishingV107Test {
         env.router.registerPacketHandler(HandlerEnterFishingReq.class);
         env.router.registerPacketHandler(HandlerStartFishingReq.class);
         env.router.registerPacketHandler(HandlerExitFishingReq.class);
+        env.router.registerPacketHandler(HandlerFishCastRodReq.class);
     }
 
     @AfterEach
@@ -389,19 +395,237 @@ class FishingV107Test {
         assertEquals(2, block.groups.size());
     }
 
+    private void party(int traveler, int... members) throws Exception {
+        var p = env.player;
+        p.setMainCharacterId(traveler);
+        set(p, Player.class, "avatars", new AvatarStorage(p));
+        set(world, World.class, "players", List.of(p));
+        set(scene, Scene.class, "weaponEntities", new HashMap<Integer, GameEntity>());
+        p.team.getActiveTeam().clear();
+        var ids = new LinkedHashSet<Integer>();
+        for (int member : members) ids.add(member);
+        ids.add(traveler);
+        var gson = new Gson();
+        for (int id : ids) {
+            var avatar = new Avatar();
+            set(avatar, Avatar.class, "owner", p);
+            set(avatar, Avatar.class, "avatarId", id);
+            set(avatar, Avatar.class, "guid", (1L << 32) + id);
+            set(avatar, Avatar.class, "avatarData", new AvatarData());
+            set(avatar, Avatar.class, "proudSkillList", Set.of());
+            set(
+                    avatar,
+                    Avatar.class,
+                    "skillDepot",
+                    gson.fromJson("{\"skills\":[],\"talents\":[]}", AvatarSkillDepotData.class));
+            avatar.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 100);
+            var weapon =
+                    new GameItem(
+                            gson.fromJson(
+                                    "{\"id\":11101,\"itemType\":\"ITEM_WEAPON\",\"equipType\":\"EQUIP_WEAPON\",\"gadgetId\":50011101}",
+                                    ItemData.class));
+            set(weapon, GameItem.class, "guid", (2L << 32) + id);
+            avatar.getEquips().put(EquipType.EQUIP_WEAPON.getValue(), weapon);
+            p.getAvatars().getAvatars().put(id, avatar);
+        }
+        for (int id : members) {
+            var avatar = p.getAvatars().getAvatarById(id);
+            p.team.getCurrentTeamInfo().addAvatar(avatar);
+            p.team.getActiveTeam().add(new EntityAvatar(scene, avatar));
+        }
+        var current = p.team.getCurrentAvatarEntity();
+        scene.entities.put(current.getId(), current);
+    }
+
     private Message request(int opcode, String name, int reply, String raw, int... fields)
             throws Exception {
+        dispatch(opcode, name, fields);
+        assertEquals(1, env.player.packets.size());
+        return decode(raw, reply, env.player.packets.get(0));
+    }
+
+    private void dispatch(int opcode, String name, int... fields) {
         var msg = DynamicMessage.newBuilder(schema.findMessageTypeByName(name));
         for (int i = 0; i < fields.length; i += 2)
             msg.setField(msg.getDescriptorForType().findFieldByNumber(fields[i]), fields[i + 1]);
         env.player.packets.clear();
         env.router.handle(env.session, opcode, new byte[0], msg.build().toByteArray());
+    }
+
+    private Message cast(Position pos) throws Exception {
+        var msg = DynamicMessage.newBuilder(schema.findMessageTypeByName("HFPGBNPBBCK"));
+        var target = msg.getDescriptorForType().findFieldByNumber(3);
+        var vector = DynamicMessage.newBuilder(target.getMessageType());
+        vector.setField(target.getMessageType().findFieldByNumber(1), pos.getX());
+        vector.setField(target.getMessageType().findFieldByNumber(2), pos.getY());
+        vector.setField(target.getMessageType().findFieldByNumber(3), pos.getZ());
+        msg.setField(target, vector.build());
+        env.player.packets.clear();
+        env.router.handle(env.session, 4569, new byte[0], msg.build().toByteArray());
         assertEquals(1, env.player.packets.size());
-        return decode(raw, reply, env.player.packets.get(0));
+        return decode("CABKJMLJCPM", 4490, env.player.packets.get(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void travelerIsOnSceneBeforeTheDialogAndOriginalPartyReturns(boolean inParty) throws Exception {
+        int main = inParty ? 10000005 : 10000007;
+        party(main, 10000003, 10000021, inParty ? main : 10000006, 10000014);
+        var p = env.player;
+        var team = p.team;
+        var savedParty = List.copyOf(team.getCurrentTeamInfo().getAvatars());
+        team.getTeamResonances().add(10301);
+        var original = List.copyOf(team.getActiveTeam());
+        var previous = team.getCurrentAvatarEntity();
+        var pool = spawn(3, 133003052, 52001);
+        int id = pool.getId();
+        set(p, Player.class, "playerProgress", new PlayerProgress());
+        set(p, Player.class, "questManager", new QuestManager(p));
+        env.router.registerPacketHandler(HandlerGadgetInteractReq.class);
+
+        dispatch(1214, "OBPCEKINCLP", 7, pool.getGadgetId(), 8, id);
+        var traveler = team.getCurrentAvatarEntity();
+        assertSame(p.getAvatars().getAvatarById(main), traveler.getAvatar());
+        assertFalse(scene.isInScene(previous));
+        assertTrue(scene.isInScene(traveler));
+        assertEquals(4, team.getActiveTeam().size());
+        assertTrue(team.getTeamResonances().contains(10301));
+        assertEquals(savedParty, team.getCurrentTeamInfo().getAvatars());
+        int offset = inParty ? 0 : 1;
+        assertEquals(4 + offset, p.packets.size());
+        if (!inParty) {
+            var teamNotify = decode("LDJGKFHNINH", 29164, p.packets.get(0));
+            var actors = (List<?>) field(teamNotify, 8);
+            assertEquals(4, actors.size());
+            assertEquals(traveler.getId(), field((Message) actors.get(0), 3));
+        }
+        var appear = decode("LHNIPONJCPF", 21014, p.packets.get(1 + offset));
+        assertEquals(3, ((Descriptors.EnumValueDescriptor) field(appear, 4)).getNumber());
+        assertEquals(previous.getId(), field(appear, 12));
+        var actor = (Message) ((List<?>) field(appear, 8)).get(0);
+        assertEquals(main, field((Message) field(actor, 10), 2));
+        var switched = decode("POACFOCHLFG", 8970, p.packets.get(2 + offset));
+        assertEquals(traveler.getAvatar().getGuid(), field(switched, 14));
+        var dialog = decode("NFLDDMGJNPB", 20442, p.packets.get(3 + offset));
+        assertEquals(0, field(dialog, 10));
+        assertEquals(id, field(dialog, 3));
+
+        for (int i = 0; i < 2; i++) {
+            assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, id), 6));
+        }
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
+        var started = request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id);
+        assertEquals(0, field(started, 13));
+        assertEquals(id, field(started, 12));
+        assertEquals(0, field(cast(pool.getPosition()), 11));
+        assertEquals(11004, field(cast(new Position()), 11));
+        dispatch(218, "NMJHJDBMDDK");
+        assertEquals(0, field(decode("LLMAEDFGECB", 28937, p.packets.get(0)), 11));
+        assertSame(previous, team.getCurrentAvatarEntity());
+        assertTrue(scene.isInScene(previous));
+        assertFalse(scene.isInScene(traveler));
+        assertEquals(original, team.getActiveTeam());
+        assertTrue(team.getTeamResonances().contains(10301));
+        assertEquals(savedParty, team.getCurrentTeamInfo().getAvatars());
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
+        assertEquals(0, field(request(218, "NMJHJDBMDDK", 28937, "LLMAEDFGECB"), 11));
+    }
+
+    @Test
+    void selectedTravelerCanStartWithOnlyTheConfiguredPoolNumber() throws Exception {
+        party(10000007, 10000007, 10000003);
+        var pool = spawn(3, 133003052, 52001);
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        var started = request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, 1001);
+        assertEquals(1001, field(started, 12));
+        assertEquals(0, field(started, 13));
+        assertEquals(0, field(request(218, "NMJHJDBMDDK", 28937, "LLMAEDFGECB"), 11));
+    }
+
+    @Test
+    void standaloneStartStillRequiresTheSelectedTravelerAndAnAccessiblePool() throws Exception {
+        party(10000007, 10000003, 10000007);
+        var pool = spawn(3, 133003052, 52001);
+        int id = pool.getId();
+        assertEquals(11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id), 13));
+        var traveler = env.player.getAvatars().getAvatarById(10000007);
+        env.player.team.changeAvatar(traveler.getGuid());
+        env.player.getOpenStates().put(1410, 0);
+        assertEquals(11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id), 13));
+        env.player.getOpenStates().put(1410, 1);
+        assertEquals(0, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id), 13));
+        assertEquals(0, field(cast(pool.getPosition()), 11));
+    }
+
+    @Test
+    void startCannotJumpPoolsOrKeepAStalePoolAfterUnload() throws Exception {
+        party(10000005, 10000005);
+        var pool = spawn(3, 133303151, 151001);
+        var other = spawn(3, 133303151, 151002);
+        env.player.position.set(pool.getPosition());
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        env.player.position.set(other.getPosition());
+        assertEquals(
+                11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, other.getId()), 13));
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, other.getId()), 6));
+        assertEquals(0, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, other.getId()), 13));
+        scene.removeEntity(other, VisionType.VISION_TYPE_REMOVE);
+        assertEquals(11002, field(cast(other.getPosition()), 11));
+        assertEquals(11001, field(cast(other.getPosition()), 11));
+    }
+
+    @Test
+    void deadTravelerIsNotRevivedAndDoesNotDisplaceTheActiveCharacter() throws Exception {
+        party(10000005, 10000003);
+        var p = env.player;
+        var previous = p.team.getCurrentAvatarEntity();
+        var traveler = p.getAvatars().getAvatarById(10000005);
+        traveler.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 0);
+        var pool = spawn(3, 133003052, 52001);
+        assertEquals(
+                11002, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        assertEquals(0f, traveler.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP));
+        assertSame(previous, p.team.getCurrentAvatarEntity());
+        assertTrue(scene.isInScene(previous));
+    }
+
+    @Test
+    void directEntryAndAbandonedSessionRestoreTheOriginalActor() throws Exception {
+        party(10000005, 10000003);
+        var team = env.player.team;
+        var previous = team.getCurrentAvatarEntity();
+        var pool = spawn(3, 133003052, 52001);
+        for (int i = 0; i < 2; i++) {
+            env.player.position.set(pool.getPosition());
+            dispatch(28283, "OGIMKMOEEPE", 9, pool.getId());
+            assertEquals(10000005, team.getCurrentAvatarEntity().getEntityTypeId());
+            env.player.position.set(0, 0, 0);
+            team.getFishing().tick();
+            assertSame(previous, team.getCurrentAvatarEntity());
+            assertEquals(1, team.getActiveTeam().size());
+            assertEquals(
+                    11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, pool.getId()), 13));
+        }
+        assertEquals(2, scene.getWeaponEntities().size());
+    }
+
+    @Test
+    void leavingTheSceneRestoresSelectionWithoutSpawningIntoTheOldScene() throws Exception {
+        party(10000005, 10000003, 10000005);
+        var p = env.player;
+        var pool = spawn(3, 133003052, 52001);
+        dispatch(28283, "OGIMKMOEEPE", 9, pool.getId());
+        assertEquals(1, p.team.getCurrentCharacterIndex());
+        p.packets.clear();
+        p.team.getFishing().leaveScene();
+        assertTrue(p.packets.isEmpty());
+        assertEquals(0, p.team.getCurrentCharacterIndex());
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
     }
 
     @Test
     void enterStartExitUse4_8PacketsAndRejectUnavailablePools() throws Exception {
+        party(10000005, 10000005);
         var pool = spawn(3, 133003052, 52001);
         int id = pool.getId();
         var entered = request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, id);
@@ -456,6 +680,7 @@ class FishingV107Test {
 
     @Test
     void restoredFontaineGroupLoadsInteractsAndUnloadsByPlayerDistance() throws Exception {
+        party(10000007, 10000007);
         var meta = SceneMeta.of(3);
         var block = meta.blocks.get(3401).load(3, meta.context);
         var group = block.groups.get(133401305);
@@ -500,11 +725,12 @@ class FishingV107Test {
             assertTrue(scene.isInScene(pool));
             env.player.position.set(0, 0, 0);
             scene.checkGroups();
-            assertTrue(scene.entities.isEmpty());
+            assertEquals(
+                    List.of(env.player.team.getCurrentAvatarEntity()), List.copyOf(scene.entities.values()));
             assertTrue(scene.getLoadedGroups().isEmpty());
             env.player.position.set(3752, 440, 4262);
             scene.checkGroups();
-            assertEquals(1, scene.entities.size());
+            assertEquals(2, scene.entities.size());
             assertNotSame(pool, scene.getEntityByConfigId(305001, group.id));
         } finally {
             grids.remove(3);
