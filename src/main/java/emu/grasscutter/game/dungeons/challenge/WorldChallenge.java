@@ -11,6 +11,7 @@ import emu.grasscutter.scripts.constants.EventType;
 import emu.grasscutter.scripts.data.*;
 import emu.grasscutter.server.packet.send.*;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.*;
 
@@ -30,6 +31,11 @@ public class WorldChallenge {
     private boolean progress;
     private boolean success;
     private int startedAt;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private long startedAtNanos;
+
     private int finishedTime;
 
     /**
@@ -84,6 +90,7 @@ public class WorldChallenge {
         }
         this.progress = true;
         this.startedAt = getScene().getSceneTimeSeconds();
+        this.startedAtNanos = System.nanoTime();
         getScene().broadcastPacket(new PacketDungeonChallengeBeginNotify(this));
         challengeTriggers.forEach(t -> t.onBegin(this));
 
@@ -145,7 +152,13 @@ public class WorldChallenge {
     private void finish(boolean success) {
         this.progress = false;
         this.success = success;
-        this.finishedTime = (int) ((this.scene.getSceneTimeSeconds() - this.startedAt));
+        this.finishedTime = Math.max(0, scene.getSceneTimeSeconds() - startedAt);
+        // The time-of-day lock also freezes the scene clock. Keep ordinary paused
+        // scenes on their own clock, but still measure a run in a locked world.
+        var world = scene.getWorld();
+        if (world != null && world.isTimeLocked() && scene.getDungeonManager() != null) {
+            this.finishedTime = (int) TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAtNanos);
+        }
 
         // Despawn all leftover mobs in this challenge's SceneGroup
         getScene().getScriptManager().removeMonstersInGroup(group);

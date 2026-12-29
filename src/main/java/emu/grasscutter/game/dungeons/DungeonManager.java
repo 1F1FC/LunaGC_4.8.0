@@ -8,10 +8,12 @@ import emu.grasscutter.game.activity.trialavatar.TrialAvatarActivityHandler;
 import emu.grasscutter.game.dungeons.dungeon_results.BaseDungeonResult;
 import emu.grasscutter.game.dungeons.enums.DungeonPassConditionType;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.InventoryCapacity50;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.quest.enums.*;
 import emu.grasscutter.game.world.*;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.scripts.constants.EventType;
 import emu.grasscutter.scripts.data.ScriptArgs;
 import emu.grasscutter.server.event.player.PlayerFinishDungeonEvent;
@@ -138,40 +140,42 @@ public final class DungeonManager {
     }
 
     public boolean getStatueDrops(Player player, boolean useCondensed, int groupId) {
-        if (!isFinishedSuccessfully()
-                || dungeonData.getRewardPreviewData() == null
-                || dungeonData.getRewardPreviewData().getPreviewItems().length == 0) {
-            return false;
+        return claimStatueDrops(player, useCondensed, groupId) == Retcode.RET_SUCC;
+    }
+
+    public synchronized Retcode claimStatueDrops(Player player, boolean useCondensed, int groupId) {
+        if (!isFinishedSuccessfully()) return Retcode.RET_DUNGEON_NOT_SUCCEED;
+        if (rewardedPlayers.contains(player.getUid())) return Retcode.RET_GADGET_STATUE_OPENED;
+
+        boolean materialDomain = DailyDungeonCompatibility.isMaterialDomain(dungeonData);
+        var preview = dungeonData.getRewardPreviewData();
+        if (!materialDomain && (preview == null || preview.getPreviewItems().length == 0)) {
+            return Retcode.RET_SVR_ERROR;
         }
 
-        // Already rewarded
-        if (rewardedPlayers.contains(player.getUid())) {
-            return false;
-        }
-
-        if (!handleCost(player, useCondensed)) {
-            return false;
-        }
-
-        // Get and roll rewards.
-        List<GameItem> rewards =
-                player
-                        .getServer()
-                        .getDropSystem()
-                        .handleDungeonRewardDrop(dungeonData.getStatueDrop(), useCondensed);
+        var rewards = player.getServer().getDropSystem()
+                .handleDungeonRewardDrop(dungeonData.getStatueDrop(), useCondensed);
         if (rewards.isEmpty()) {
-            // fallback to legacy drop system
-            Grasscutter.getLogger().debug("dungeon drop failed for {}", dungeonData.getId());
-            rewards = new ArrayList<>(this.rollRewards(useCondensed));
+            // Material previews omit variable drops and use display IDs for sets. Never
+            // charge resin for a preview-only grant when a domain table is unavailable.
+            if (materialDomain && !GameData.getDungeonDropDataMap().containsKey(dungeonData.getId())) {
+                Grasscutter.getLogger().warn("Missing statue drop {} for daily domain {}",
+                        dungeonData.getStatueDrop(), dungeonData.getId());
+                return Retcode.RET_SVR_ERROR;
+            }
+            rewards = rollRewards(useCondensed);
         }
-        // Add rewards to player and send notification.
-        player.getInventory().addItems(rewards, ActionReason.DungeonStatueDrop);
-        player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));
+        if (rewards.isEmpty()) return Retcode.RET_SVR_ERROR;
+        if (materialDomain && !InventoryCapacity50.canReceive(player.getInventory(), rewards)) {
+            return Retcode.RET_ITEM_EXCEED_LIMIT;
+        }
+        if (!handleCost(player, useCondensed)) return Retcode.RET_RESIN_NOT_ENOUGH;
 
         rewardedPlayers.add(player.getUid());
-
+        player.getInventory().addItems(rewards, ActionReason.DungeonStatueDrop);
+        player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));
         scene.getScriptManager().callEvent(new ScriptArgs(groupId, EventType.EVENT_DUNGEON_REWARD_GET));
-        return true;
+        return Retcode.RET_SUCC;
     }
 
     public boolean handleCost(Player player, boolean useCondensed) {
