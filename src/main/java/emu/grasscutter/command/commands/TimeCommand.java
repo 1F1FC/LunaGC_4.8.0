@@ -15,7 +15,8 @@ public final class TimeCommand implements CommandHandler {
     public void execute(Player sender, Player targetPlayer, List<String> args) {
         var world = targetPlayer.getWorld();
         if (args.isEmpty() || (args.size() == 1 && args.get(0).equalsIgnoreCase("get"))) {
-            CommandHandler.sendTranslatedMessage(sender, "commands.time.status", format(world.getGameTime()));
+            CommandHandler.sendTranslatedMessage(
+                    sender, "commands.time.status", format(world.getGameTime()));
             return;
         }
 
@@ -40,12 +41,13 @@ public final class TimeCommand implements CommandHandler {
             return;
         }
 
-        if (world.isTimeLocked()) {
-            CommandHandler.sendTranslatedMessage(sender, "commands.time.locked");
+        if (!world.tryChangeTime(time, days)) {
+            CommandHandler.sendTranslatedMessage(
+                    sender, world.isTimeLocked() ? "commands.time.locked" : "commands.time.invalid");
             return;
         }
-        world.changeTime(time, days);
-        CommandHandler.sendTranslatedMessage(sender, "commands.time.success", format(world.getGameTime()));
+        CommandHandler.sendTranslatedMessage(
+                sender, "commands.time.success", format(world.getGameTime()));
     }
 
     private static int parseTime(String value) {
