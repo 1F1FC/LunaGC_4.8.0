@@ -13,6 +13,7 @@ import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.send.*;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import java.util.*;
+import java.util.function.BiConsumer;
 
 public final class DropSystem extends BaseGameSystem {
     private final Int2ObjectMap<DropTableData> dropTable;
@@ -75,10 +76,35 @@ public final class DropSystem extends BaseGameSystem {
     }
 
     public List<GameItem> handleDungeonRewardDrop(int dropId, boolean doubleReward) {
-        if (!dropTable.containsKey(dropId)) return List.of();
-        var dropData = dropTable.get(dropId);
+        var table = dropTable.get(dropId);
+        var fallback = table == null ? DailyDungeonDrops.forMissingTable(dropId) : null;
+        if (fallback != null) table = dropTable.get(fallback.tableId());
+        if (table == null) return List.of();
+
+        var counts = new LinkedHashMap<Integer, Integer>();
+        rollDrop(
+                table,
+                doubleReward ? 2 : 1,
+                (id, amount) -> {
+                    int itemId = fallback == null ? id : fallback.itemId().applyAsInt(id);
+                    counts.merge(itemId, amount, Integer::sum);
+                });
+
         List<GameItem> items = new ArrayList<>();
-        processDrop(dropData, doubleReward ? 2 : 1, items);
+        for (var entry : counts.entrySet()) {
+            var data = GameData.getItemDataMap().get(entry.getKey().intValue());
+            if (data == null) {
+                Grasscutter.getLogger().error("Missing item {} in dungeon drop {}", entry.getKey(), dropId);
+                return List.of();
+            }
+            // Equipment is identified by GUID. Even identical rolls need independent
+            // instances for stat generation, inventory capacity and the reward packet.
+            if (data.isEquip()) {
+                for (int i = 0; i < entry.getValue(); i++) items.add(new GameItem(data, 1));
+            } else {
+                items.add(new GameItem(data, entry.getValue()));
+            }
+        }
         return items;
     }
 
@@ -141,10 +167,25 @@ public final class DropSystem extends BaseGameSystem {
     }
 
     private void processDrop(DropTableData dropData, int count, List<GameItem> items) {
+        rollDrop(
+                dropData,
+                count,
+                (id, amount) -> {
+                    for (var item : items) {
+                        if (item.getItemId() == id) {
+                            item.setCount(item.getCount() + amount);
+                            return;
+                        }
+                    }
+                    items.add(new GameItem(id, amount));
+                });
+    }
+
+    private void rollDrop(DropTableData dropData, int count, BiConsumer<Integer, Integer> award) {
         // TODO:Not clear on the meaning of some fields,like "dropLevel".Will ignore them.
         // TODO:solve drop limits,like everydayLimit.
         if (count > 1) {
-            for (int i = 0; i < count; i++) processDrop(dropData, 1, items);
+            for (int i = 0; i < count; i++) rollDrop(dropData, 1, award);
             return;
         }
         if (dropData.getRandomType() == 0) {
@@ -166,17 +207,9 @@ public final class DropSystem extends BaseGameSystem {
                     int amount = calculateDropAmount(i) * count;
                     if (amount <= 0) break;
                     if (dropTable.containsKey(id)) {
-                        processDrop(dropTable.get(id), amount, items);
+                        rollDrop(dropTable.get(id), amount, award);
                     } else {
-                        boolean flag = true;
-                        for (var j : items) {
-                            if (j.getItemId() == id) {
-                                j.setCount(j.getCount() + amount);
-                                flag = false;
-                                break;
-                            }
-                        }
-                        if (flag) items.add(new GameItem(id, amount));
+                        award.accept(id, amount);
                     }
                     break;
                 }
@@ -189,17 +222,9 @@ public final class DropSystem extends BaseGameSystem {
                     int amount = calculateDropAmount(i) * count;
                     if (amount <= 0) continue;
                     if (dropTable.containsKey(id)) {
-                        processDrop(dropTable.get(id), amount, items);
+                        rollDrop(dropTable.get(id), amount, award);
                     } else {
-                        boolean flag = true;
-                        for (var j : items) {
-                            if (j.getItemId() == id) {
-                                j.setCount(j.getCount() + amount);
-                                flag = false;
-                                break;
-                            }
-                        }
-                        if (flag) items.add(new GameItem(id, amount));
+                        award.accept(id, amount);
                     }
                 }
             }

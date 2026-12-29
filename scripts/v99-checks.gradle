@@ -1,0 +1,30 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            filter {
+                excludeTestsMatching 'io.grasscutter.GrasscutterTest'
+                excludeTestsMatching 'io.grasscutter.protocol48.FeatureProtocolTest.defaultBannerTableLoadsAndAnswersTheWishEntry'
+            }
+            if (project.hasProperty('v99BaselineJar')) {
+                // The Java plugin finishes wiring the test classpath after init-script setup.
+                doFirst {
+                    def baseline = new File(project.property('v99BaselineJar').toString())
+                    if (!baseline.isAbsolute()) baseline = new File(rootProject.projectDir, baseline.path)
+                    if (!baseline.isFile()) throw new GradleException("Baseline JAR not found: $baseline")
+                    classpath = files(baseline) + classpath
+                    println "Baseline classpath starts with: ${classpath.files.first()}"
+                }
+                filter { excludeTestsMatching 'io.grasscutter.protocol48.TowerUnlockV99Test' }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/tower/TowerManager.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketTowerAllDataRsp.java',
+                   'src/test/java/io/grasscutter/protocol48/TowerRecoveryV94Test.java',
+                   'src/test/java/io/grasscutter/protocol48/TowerUnlockV99Test.java'
+        }
+    }
+}

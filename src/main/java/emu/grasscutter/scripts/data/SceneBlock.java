@@ -3,6 +3,7 @@ package emu.grasscutter.scripts.data;
 import com.github.davidmoten.rtreemulti.RTree;
 import com.github.davidmoten.rtreemulti.geometry.*;
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.game.entity.gadget.FishingData48;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.scripts.*;
 import emu.grasscutter.server.event.game.SceneBlockLoadedEvent;
@@ -67,6 +68,7 @@ public class SceneBlock {
                             .collect(Collectors.toMap(x -> x.id, y -> y, (a, b) -> a));
 
             StaticSceneRecovery48.addMissingGroups(this);
+            FishingData48.linkGroups(this);
             this.groups.values().forEach(g -> g.block_id = this.id);
 
             var event = new SceneBlockLoadedEvent(this);

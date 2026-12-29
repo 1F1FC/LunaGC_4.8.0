@@ -19,8 +19,10 @@ public class HandlerPlayerSetPauseReq extends PacketHandler {
         if (player.isInMultiplayer()) {
             session.send(new PacketPlayerSetPauseRsp(Retcode.RET_FAIL));
         } else {
+            boolean resuming = world.isPaused() && !req.getIsPaused();
             world.setPaused(req.getIsPaused());
             session.send(new PacketPlayerSetPauseRsp(Retcode.RET_SUCC));
+            if (resuming) session.resendGameSpeed();
         }
     }
 }

@@ -1,6 +1,7 @@
 package emu.grasscutter.server.packet.send;
 
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.quest.Aranyaka48;
 import emu.grasscutter.game.quest.enums.QuestState;
 import emu.grasscutter.game.quest.StatueInteraction48;
 import emu.grasscutter.net.packet.*;
@@ -27,6 +28,7 @@ public class PacketQuestListNotify extends BasePacket {
                         });
 
         proto.addAllQuestList(statueStates.values());
+        proto.addAllQuestList(Aranyaka48.missingStory(player));
         this.setData(proto);
     }
 }

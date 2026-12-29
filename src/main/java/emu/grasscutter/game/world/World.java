@@ -677,25 +677,32 @@ public class World implements Iterable<Player> {
         }
     }
 
-    /**
-     * Changes the time of the world.
-     *
-     * @param time The new time in minutes.
-     * @param days The number of days to add.
-     */
+    /** The Paimon clock sends an absolute minute, including all elapsed days. */
+    public boolean trySkipToGameTime(long totalMinutes) {
+        if (this.timeLocked || totalMinutes < 0 || totalMinutes > 0xffff_ffffL) return false;
+        // An explicit skip starts a new interval even when the last saved minute is identical.
+        this.currentWorldTime = totalMinutes * 1000L;
+        this.lastUpdateTime = System.currentTimeMillis();
+        this.onGameTimeChanged();
+        return true;
+    }
+
+    /** Advance to the next occurrence of a minute of the day, plus any extra days. */
     public void changeTime(int time, int days) {
-        // Check if the time is locked.
-        if (this.timeLocked) return;
+        tryChangeTime(time, days);
+    }
 
-        // Calculate time differences.
-        var currentTime = this.getGameTime();
-        var diff = time - currentTime;
-        if (diff < 0) diff = 1440 + diff;
+    public boolean tryChangeTime(int time, int days) {
+        if (this.timeLocked || time < 0 || time >= 1440 || days < 0) return false;
+        long current = this.getTotalGameTimeMinutes();
+        long delta = days * 1440L + Math.floorMod(time - current, 1440);
+        if (current + delta > 0xffff_ffffL) return false;
+        this.currentWorldTime += delta * 1000L;
+        this.onGameTimeChanged();
+        return true;
+    }
 
-        // Update the world time.
-        this.currentWorldTime += days * 1440 * 1000L + diff * 1000L;
-
-        // Update all players.
+    private void onGameTimeChanged() {
         this.host.updatePlayerGameTime(currentWorldTime);
         this.players.forEach(
                 player -> player.getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_GAME_TIME_TICK));
@@ -705,7 +712,13 @@ public class World implements Iterable<Player> {
     /** Notifies all players of the current world time. */
     public void updateTime() {
         this.getPlayers().forEach(p -> p.sendPacket(new PacketPlayerGameTimeNotify(p)));
-        this.getPlayers().forEach(p -> p.sendPacket(new PacketSceneTimeNotify(p)));
+        this.getPlayers()
+                .forEach(
+                        p -> {
+                            // During a transfer the world still has the player but no scene is attached yet.
+                            var scene = p.getScene();
+                            if (scene != null) p.sendPacket(new PacketSceneTimeNotify(scene));
+                        });
     }
 
     /**

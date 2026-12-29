@@ -4,6 +4,7 @@ import static io.grasscutter.protocol48.NativeProtocolFixture.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.protobuf.ByteString;
+import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.*;
@@ -69,7 +70,11 @@ class ArlecchinoClearV69Test {
     }
 
     AttackResult hit(String animation) {
-        return env.hit(animation).toBuilder().setDamage(100).build();
+        // Infused normal hits consume Bond of Life only when their damage is Pyro.
+        return env.hit(animation).toBuilder()
+                .setElementType(ElementType.Fire.getValue())
+                .setDamage(100)
+                .build();
     }
 
     void attack(String animation) {
@@ -161,6 +166,26 @@ class ArlecchinoClearV69Test {
         tick(1000);
         assertEquals(4000, env.avatar.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP));
         assertEquals(0f, env.avatar.getGlobalAbilityValues().get("_HPDebts"));
+    }
+
+    @Test
+    void burstReportsBondAndHealingAsSeparateDeltas() throws Exception {
+        debt(1000);
+        burst();
+        attack("ElementalBurst");
+        tick(1000);
+        var deltas = new HashMap<Long, Float>();
+        for (var packet : env.player.scene.world.packets) {
+            if (!(packet instanceof PacketEntityFightPropChangeReasonNotify)) continue;
+            var wire = Protocol48.outbound(packet);
+            assertEquals(6342, wire.getOpcode());
+            var event = UnknownFieldSet.parseFrom(wire.getData());
+            var property = event.getField(5).getVarintList().get(0);
+            var values = event.getField(11).getFixed32List();
+            assertEquals(1, values.size());
+            assertNull(deltas.put(property, Float.intBitsToFloat(values.get(0))));
+        }
+        assertEquals(Map.of(2004L, -1000f, 1010L, 3000f), deltas);
     }
 
     @Test

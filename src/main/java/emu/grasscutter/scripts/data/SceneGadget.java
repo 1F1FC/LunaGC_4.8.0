@@ -1,5 +1,6 @@
 package emu.grasscutter.scripts.data;
 
+import java.util.List;
 import lombok.*;
 
 @ToString
@@ -13,6 +14,10 @@ public class SceneGadget extends SceneObject {
     boolean showcutscene;
     boolean persistence;
     public int state;
+
+    public int fishing_id;
+    public List<Integer> fishing_areas = List.of();
+    public boolean is_enable_interact = true;
 
     public int point_type;
     public int owner;

@@ -3,7 +3,7 @@ package emu.grasscutter.game.dungeons.dungeon_results;
 import emu.grasscutter.data.excels.dungeon.DungeonData;
 import emu.grasscutter.game.dungeons.DungeonEndStats;
 import emu.grasscutter.net.proto.DungeonSettleNotifyOuterClass.DungeonSettleNotify;
-import emu.grasscutter.net.proto.ParamListOuterClass;
+import emu.grasscutter.net.proto.ParamListOuterClass.ParamList;
 import emu.grasscutter.utils.Utils;
 import lombok.Getter;
 
@@ -27,29 +27,26 @@ public class BaseDungeonResult {
                         .setCloseTime(getCloseTime())
                         .setResult(success ? 1 : 0);
 
-        // TODO check
+        // In 4.8 use_time is seconds. The map key identifies the statistic, and the
+        // first parameter is its value, not another copy of the type (TIME_COST = 1).
         if (dungeonData.getSettleShows() != null) {
-            for (int i = 0; i < dungeonData.getSettleShows().size(); i++) {
-                var settle = dungeonData.getSettleShows().get(i);
-                builder.putSettleShow(
-                        i + 1,
-                        switch (settle) {
-                            case SETTLE_SHOW_TIME_COST -> ParamListOuterClass.ParamList.newBuilder()
-                                    .addParamList(settle.getId())
-                                    .addParamList(dungeonStats.getTimeTaken())
-                                    .build();
-                            case SETTLE_SHOW_KILL_MONSTER_COUNT -> ParamListOuterClass.ParamList.newBuilder()
-                                    .addParamList(settle.getId())
-                                    .addParamList(dungeonStats.getKilledMonsters())
-                                    .build();
-                            default -> ParamListOuterClass.ParamList.newBuilder()
-                                    .addParamList(settle.getId())
-                                    .build();
-                        });
+            for (var show : dungeonData.getSettleShows()) {
+                int value;
+                switch (show) {
+                    case SETTLE_SHOW_TIME_COST -> {
+                        value = dungeonStats.getTimeTaken();
+                        builder.setUseTime(value);
+                    }
+                    case SETTLE_SHOW_KILL_MONSTER_COUNT -> value = dungeonStats.getKilledMonsters();
+                    case SETTLE_SHOW_OPEN_CHEST_COUNT -> value = dungeonStats.getOpenChestCount();
+                    case SETTLE_SHOW_BLACKSCREEN -> value = show.getId();
+                    default -> {
+                        continue;
+                    }
+                }
+                builder.putSettleShow(show.getId(), ParamList.newBuilder().addParamList(value).build());
             }
         }
-
-        // TODO handle settle show
 
         onProto(builder);
 

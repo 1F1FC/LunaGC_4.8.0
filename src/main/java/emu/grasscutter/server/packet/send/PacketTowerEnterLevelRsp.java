@@ -5,6 +5,11 @@ import emu.grasscutter.net.proto.TowerEnterLevelRspOuterClass.TowerEnterLevelRsp
 
 public class PacketTowerEnterLevelRsp extends BasePacket {
 
+    public PacketTowerEnterLevelRsp(emu.grasscutter.net.proto.RetcodeOuterClass.Retcode retcode) {
+        super(PacketOpcodes.TowerEnterLevelRsp);
+        setData(TowerEnterLevelRsp.newBuilder().setRetcode(retcode.getNumber()));
+    }
+
     public PacketTowerEnterLevelRsp(int floorId, int levelIndex) {
         super(PacketOpcodes.TowerEnterLevelRsp);
 

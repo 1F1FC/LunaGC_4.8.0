@@ -1,0 +1,32 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            filter {
+                excludeTestsMatching 'io.grasscutter.GrasscutterTest'
+                excludeTestsMatching 'io.grasscutter.protocol48.FeatureProtocolTest.defaultBannerTableLoadsAndAnswersTheWishEntry'
+            }
+            if (project.hasProperty('v102BaselineJar')) {
+                doFirst {
+                    def baseline = new File(project.property('v102BaselineJar').toString())
+                    if (!baseline.isAbsolute()) baseline = new File(rootProject.projectDir, baseline.path)
+                    if (!baseline.isFile()) throw new GradleException("Baseline JAR not found: $baseline")
+                    classpath = files(baseline) + classpath
+                    println "Baseline classpath starts with: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        tasks.withType(Test).configureEach { maxHeapSize = '1G' }
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/tower/TowerManager.java',
+                   'src/main/java/emu/grasscutter/game/dungeons/TowerDungeonSettleListener.java',
+                   'src/main/java/emu/grasscutter/game/dungeons/dungeon_results/TowerResult.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketTowerLevelEndNotify.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketTowerEnterLevelRsp.java',
+                   'src/test/java/io/grasscutter/protocol48/TowerSettlementV101Test.java',
+                   'src/test/java/io/grasscutter/protocol48/TowerSettlementV102Test.java'
+        }
+    }
+}

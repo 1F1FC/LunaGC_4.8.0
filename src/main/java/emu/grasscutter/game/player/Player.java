@@ -29,6 +29,7 @@ import emu.grasscutter.game.managers.forging.*;
 import emu.grasscutter.game.managers.mapmark.*;
 import emu.grasscutter.game.managers.stamina.StaminaManager;
 import emu.grasscutter.game.props.*;
+import emu.grasscutter.game.quest.Aranyaka48;
 import emu.grasscutter.game.quest.QuestManager;
 import emu.grasscutter.game.quest.enums.*;
 import emu.grasscutter.game.shop.ShopLimit;
@@ -1597,6 +1598,7 @@ public class Player implements PlayerHook, FieldFetch {
         FountainOffering48.sendSnapshot(this);
         session.send(new PacketQuestGlobalVarNotify(this));
         session.send(new PacketCodexDataFullNotify(this));
+        Aranyaka48.onLogin(this);
         session.send(new PacketAllWidgetDataNotify(this));
 
         //Achievements
@@ -1627,7 +1629,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.activityManager = new ActivityManager(this);
 
         try {
-            session.send(new PacketTowerBriefDataNotify(getServer().getTowerSystem(), getTowerManager()));
+            getTowerManager().onPlayerLogin();
         } catch (RuntimeException error) {
             Grasscutter.getLogger().error("[Tower48] Failed to prepare login schedule", error);
         }

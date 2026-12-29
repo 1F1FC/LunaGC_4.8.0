@@ -188,7 +188,8 @@
       "description": "Set client game speed with a custom positive multiplier.",
       "list": "Presets: %s; custom: /speed 12.345x; reset: /speed 1.",
       "invalid": "Enter a finite positive multiplier, e.g. /speed 1.25, or use /speed list.",
-      "sent": "Sent %sx game speed to the target client. Use /speed 1 to reset."
+      "failed": "Could not send the speed setting. Check that the player is online.",
+      "sent": "Sent a request for %sx game speed. Use /speed 1 to reset."
     },
     "bol": {
       "description": "View, set or clear the current avatar Bond of Life; now shows its percentage and HP amount.",
@@ -341,7 +342,8 @@
       "description": "Sets account-specific scene tags. This controls things like rocks blocking doors, buildings being visible, and other (usually quest-related) things that affect what is visible in your world."
     },
     "setStats": {
-      "description": "Sets fight property for your current active character\n\tValues for <stat>: hp | maxhp | def | atk | em | er | crate | cdmg | cdr | heal | heali | shield | defi\n\t(cont.) Elemental DMG Bonus: epyro | ecryo | ehydro | egeo | edendro | eelectro | ephys\n\t(cont.) Elemental RES: respyro | rescryo | reshydro | resgeo | resdendro | reselectro | resphys",
+      "no_avatar": "No active character available.",
+      "description": "Set a stat for your active character until logout. Use /setstats unlock <stat> to restore it. Current HP, energy and Bond of Life remain consumable.\n\tValues for <stat>: hp | maxhp | def | atk | em | er | crate | cdmg | cdr | heal | heali | shield | defi\n\t(cont.) Elemental DMG Bonus: epyro | ecryo | ehydro | egeo | edendro | eelectro | ephys\n\t(cont.) Elemental RES: respyro | rescryo | reshydro | resgeo | resdendro | reselectro | resphys",
       "locked_to": "%s locked to %s.",
       "locked_for_to": "%s for %s locked to %s.",
       "unlocked": "%s unlocked.",

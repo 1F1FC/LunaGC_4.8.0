@@ -1,5 +1,11 @@
 {
   "types": {
+    "EnterFishingReq": "OGIMKMOEEPE",
+    "EnterFishingRsp": "KHOADHAOJGN",
+    "StartFishingReq": "JLMEEBPOPAM",
+    "StartFishingRsp": "IJFCLLFGLFL",
+    "ExitFishingReq": "NMJHJDBMDDK",
+    "ExitFishingRsp": "LLMAEDFGECB",
     "AvatarGainCostumeNotify": "ANNNDBIFEPD",
     "AvatarGainFlycloakNotify": "LIIPCDKKCDM",
     "AvatarWearFlycloakReq": "NOCAKLAIPFA",
@@ -71,7 +77,7 @@
     "AbilityMetaReInitOverrideMap": "AKMGDJAMFJO",
     "GetActivityInfoReq": "CAKPJOLBPPN",
     "GetActivityScheduleReq": "AAMJNLIJKGJ",
-    "SkipPlayerGameTimeReq": "BOACEAHNNHE",
+    "SkipPlayerGameTimeReq": "CNHAMEKKPFD",
     "ChangeWidgetBackgroundActiveStateRsp": "LIKOCJKLALA",
     "AllWidgetBackgroundActiveStateNotify": "AMBMNNBEDJM",
     "ActivityPlayOpenAnimNotify": "PLFDPJLMAAP",
@@ -225,9 +231,45 @@
     "RemoveBlacklistRsp": "LNIDAMIIEDG",
     "GetPlayerBlacklistReq": "FOCFMPAAFJH",
     "GetPlayerBlacklistRsp": "NABCMLKKCEA",
-    "TowerRecordHandbookReq": "KONGCLJGEHA"
+    "TowerRecordHandbookReq": "KONGCLJGEHA",
+    "TowerEnterLevelReq": "GDDDOHIMJKI",
+    "TowerLevelEndNotify": "GKDLICCFMAP",
+    "DungeonSettleNotify": "EAMKOKICMOO",
+    "ParamList": "OKLDOGJGBBE",
+    "AranaraCollectionDataNotify": "EDNBOCPKAFN",
+    "AranaraCollectionSuite": "HEJLJGLGLBI",
+    "AranaraCollectionState": "FIKHGKNKNJI",
+    "PushTipsAllDataNotify": "LCDNBJJHBPK",
+    "PushTipsChangeNotify": "KBAHKAIBJMM",
+    "PushTipsData": "AGEINJHKIKN",
+    "SeaLampFlyLampReq": "DMDJBIECEPI",
+    "SeaLampFlyLampNotify": "IGOPKNLIPFE",
+    "ChangeGameTimeReq": "EFMPGBMEBJI",
+    "ChangeGameTimeRsp": "HOMOGAGEGOD"
   },
   "fields": {
+    "FishPoolInfo": {
+      "3": "today_fish_num"
+    },
+    "SceneFishInfo": {
+      "1": "fish_id",
+      "2": "fish_pool_entity_id",
+      "4": "fish_pool_gadget_id",
+      "5": "last_shock_time"
+    },
+    "EnterFishingReq": {
+      "9": "fish_pool_id"
+    },
+    "EnterFishingRsp": {
+      "8": "fish_pool_id"
+    },
+    "StartFishingReq": {
+      "6": "rod_entity_id",
+      "8": "fish_pool_id"
+    },
+    "StartFishingRsp": {
+      "12": "fish_pool_id"
+    },
     "AvatarDataNotify": {
       "11": "owned_costume_list",
       "15": "owned_flycloak_list"
@@ -646,9 +688,9 @@
       "4": "max_score"
     },
     "SkipPlayerGameTimeReq": {
-      "6": "game_time",
-      "7": "client_game_time",
-      "15": "is_force_set"
+      "3": "client_game_time",
+      "7": "game_time",
+      "12": "is_force_set"
     },
     "SkipPlayerGameTimeRsp": {
       "11": "game_time"
@@ -821,7 +863,8 @@
       "2": "item_num"
     },
     "EntityFightPropChangeReasonNotify": {
-      "4": "change_hp_debts"
+      "4": "change_hp_debts",
+      "11": "prop_delta"
     },
     "DungeonChallengeBeginNotify": {
       "8": "challenge_index",
@@ -1260,6 +1303,18 @@
     "SeaLampActivityInfo": {
       "8": "first_day_start_time"
     },
+    "SeaLampFlyLampReq": {
+      "2": "param",
+      "7": "item_num",
+      "9": "pos",
+      "14": "item_id"
+    },
+    "SeaLampFlyLampNotify": {
+      "3": "param",
+      "7": "item_num",
+      "9": "pos",
+      "14": "item_id"
+    },
     "SeaLampFlyLampRsp": {
       "13": "item_num"
     },
@@ -1508,9 +1563,60 @@
     },
     "TowerEnterLevelRsp": {
       "6": "level_index"
+    },
+    "TowerEnterLevelReq": {
+      "15": "enter_point_id"
+    },
+    "TowerLevelEndNotify": {
+      "1": "is_success",
+      "3": "next_floor_id",
+      "5": "reward_item_list",
+      "6": "continue_state",
+      "11": "finished_star_cond_list"
+    },
+    "DungeonSettleNotify": {
+      "1": "fail_cond_list",
+      "2": "use_time",
+      "3": "dungeon_id",
+      "5": "result",
+      "6": "close_time",
+      "8": "exhibition_info_list",
+      "10": "is_success",
+      "11": "settle_show",
+      "1767": "tower_level_end_notify"
+    },
+    "ParamList": {
+      "1": "param_list"
+    },
+    "AranaraCollectionDataNotify": {
+      "7": "collection_suite_list"
+    },
+    "AranaraCollectionSuite": {
+      "4": "collection_type",
+      "11": "collection_id_state_map"
+    },
+    "PushTipsAllDataNotify": {
+      "1": "push_tips_list"
+    },
+    "PushTipsChangeNotify": {
+      "13": "push_tips_list"
+    },
+    "PushTipsData": {
+      "2": "state",
+      "4": "push_tips_id"
+    },
+    "ChangeGameTimeReq": {
+      "2": "extra_days",
+      "6": "is_force_set",
+      "15": "game_time"
+    },
+    "ChangeGameTimeRsp": {
+      "9": "cur_game_time",
+      "12": "extra_days",
+      "13": "retcode"
     }
   },
-  "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier. v71 widget rules: 4.8 raw descriptors and ARM64 command getters; material_id/gadget_id anchors and unique widget-data parent graph. See docs/LOGIN48_V71_zh-CN.md. v72 WispCageData: 4.8 WISP_CAGE_STATE enum anchor -> NIJFOHIKKPA -> LEIFNKNOPIA command 23544; AllWidgetDataNotify field 1051; vector/entity/scene names verified by global anchors. v83 social and co-op UI/sender/consumer evidence: protocol/4.8/social-v83-native-evidence.json. v85 co-op flow and corrected OnlinePlayerInfo level/population: protocol/4.8/social-v85-native-evidence.json.",
+  "evidence": "4.8 ARM64 native handlers and the user's successful reference session; see docs/LOGIN_48_zh-CN.md. Unresolved fields are omitted.\nv22 raw/native evidence: photo state at CLPOALNAMGC+0x2c compared to1/3 (0x40240b8); JJMEONMKJMC exp/level at0x44/0x40 (0x7cdd1a8); local Union CMD21127 carries combat CMD25474 and native0x4efd7b8 unpacks FOLMMKLFEGK; attack entity offsets0x9c/0x70 at0x56dd03c/0x56dd098 and0x56e112c/0x56e113c; CMD5236 incremental HP map verified from saved reference; DABHCHLMDGM CMD4092 updates player property model at0x3b8e21c; original MotionInfo enum includes dive dash60/66.\nv24 ability payload evidence: saved local argument 11 is 0801 (killed bool field1); argument6 uses repeated field13 of IHJFKPPHJHN (unique raw AKMGDJAMFJO); IHJFKPPHJHN contains only key1 and float3. HLHFHNJCJCD action8 uses MIEAMIHDPCL ADDED0/REMOVED1 matching ModifierAction. See analysis/jar-build/v24-ability-capture-summary.json.\nv38: single watcher claim ANDNEKAJCPN CMD755 -> MJDGODEHGDB CMD6879; sender EOEMAGMPOOP.KGHLLELHLBI at0x54657f0 writes activity+0x1c/watcher+0x20, receive PCFFOGOCKJB at0x5482c80 checks retcode+0x24 and marks matching watcher claimed. Investigation enums preserve INVALID0/IN_PROGRESS1/COMPLETE2/REWARD_TAKEN3; native client KBDPPDBKMJL.EAOFDNLJEJM at0x609dd84 reads chapter and target snapshots.\nv39 personal scene entry: KDOCBHOOPDC.CGEIFGMCMBG at0x442930c constructs JAMKAEMCJMC (metadata0xe6cdb80/0xe6cdb88) and stores point_id at+0x1c (0x4429444), raw tag6/CMD22384; its FNPBHFIHEKG at0x4413a68 handles DAKEIBLHKGH CMD8942 retcode+0x2c/tag14. Scene3 point27 has tranSceneId1004 (Knights headquarters); destination position and rotation come from the actual point resource.\nv40: personal-line list LKNFHLNNEPP CMD774 is sent by HPHOEIIMFPE.PCMGIPJCNOK at0x5e5e3fc, called by MonoInlevelLegendQuestDialog context ODBMEFFOIJH.IFKOCOJHNLG. GAHPMEMAMAK CMD27462 consumer0x5e66224 copies raw list+0x30(tag14) to available list, +0x20(tag1) to ongoing, +0x28(tag2) to locked. LMILLBCPOHO CMD29582 unlock sender0x5e6ff14 and legendary quest unlock dialog caller0x75d7038; known reply JPLOCPLJJHM CMD27701. Key count NKOACHFMAGK is shared with the key redemption response EDGELEOKMJL.\nv41: PCBGKACPOHP.FJHPMAECBHF 0x50b181c sends JPNNMLBJCGJ CMD8163, GUID+0x28/tag4, skill+0x1c/tag12, current(old)level+0x20/tag9; GFILHEJFFPB CMD20841 response and CGCJAOBHKGD CMD29763 change use skill EOPEKOLILAB, old DEIEKLLKEFH, current AMCBCHBBNFA, confirmed consumer0x3b93d68. FJOIEIPCPGM.CAPHAMJCIID 0x5503458 sends EDKPLMGHEHL CMD25393, option10/entity12, response EMKGIBBHENE CMD1747 option11/entity7. NFLDDMGJNPB CMD20442 is gadget interaction response (FJOIEIPCPGM callbacks). BossChestInfo OIFMALLHNCF and BlossomChestInfo MMOHNHMDIFP share remaining BICFMFLEFOP and qualified KBNGBADHOPO UID fields. PlayerEnterDungeonRsp ALGEEGNCIGF CMD21851 is consumed by dungeon-entry manager KDOCBHOOPDC.KOJMAMDONDM at0x441100c; raw MPCMELIIENL/HJGOAGIFPNK share the dungeon/point tokens of IGHHBJNNGOA.\nv42 correction: native AMCBCHBBNFA is the previous/current-before-upgrade level, DEIEKLLKEFH is the new level. Notify0x3b93d68 passes AMCB as arg2 and DEIE as arg3 into ONINMEEIAOO.LOAKKAICFCH0x7ce38a8; that method removes the arg2 ability at0x7ce3a90 and adds arg3 at0x7ce3ab0. Native dungeon token HJGOAGIFPNK is dungeon_id (CKEPDHDMDAD field4), MPCMELIIENL is point_id (entry request field10), so ALGEEGNCIGF response tags3/9 are point/dungeon respectively.\nv46 Furina: OLKLGDHCFLO.KJNDOBPBNDH 0x38a5970 reads MLMAMCNIDHJ+0x20/raw1 as modifier config local ID, JOIEOCNIGNK 0x38a7534 uses it to index ordinal modifiers. Map reference head.modifier_config_local_id(old13) to native raw1; body.modifier_local_id does not select the received modifier. v71 widget rules: 4.8 raw descriptors and ARM64 command getters; material_id/gadget_id anchors and unique widget-data parent graph. See docs/LOGIN48_V71_zh-CN.md. v72 WispCageData: 4.8 WISP_CAGE_STATE enum anchor -> NIJFOHIKKPA -> LEIFNKNOPIA command 23544; AllWidgetDataNotify field 1051; vector/entity/scene names verified by global anchors. v83 social and co-op UI/sender/consumer evidence: protocol/4.8/social-v83-native-evidence.json. v85 co-op flow and corrected OnlinePlayerInfo level/population: protocol/4.8/social-v85-native-evidence.json.\nv100 tower entry: see protocol/4.8/tower-entry-v100-native-evidence.json. Native GDDDOHIMJKI cmd22322, enter point tag15; UI sends immediately after EOOCHIPIANH cmd21207.\n\nv101 tower settlement: see protocol/4.8/tower-settlement-v101-native-evidence.json. CORRECTED in v102: GKDLICCFMAP is consumed from DungeonSettleNotify oneof1767; native inner tag3 next floor, tag6 continue state.\n\nv102: see protocol/4.8/tower-settlement-v102-native-evidence.json. Restore EAMKOKICMOO cmd1764 envelope with native tower oneof1767 and common result fields; ParamList maps to OKLDOGJGBBE.\n",
   "source_fields": {
     "SceneEntityDisappearNotify": {
       "entity_list": 9,
@@ -6411,6 +6517,160 @@
           "map": false,
           "wire": 0,
           "packed": false
+        }
+      }
+    },
+    "TowerEnterLevelReq": {
+      "raw": "GDDDOHIMJKI",
+      "opcode": 22322,
+      "oldOpcode": 1,
+      "fields": {
+        "13": {
+          "to": 15,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "TowerLevelEndNotify": {
+      "raw": "GKDLICCFMAP",
+      "opcode": 24976,
+      "oldOpcode": 1,
+      "fields": {
+        "13": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "7": {
+          "to": 5,
+          "child": "ItemParam",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "3": {
+          "to": 11,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "9": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "15": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        }
+      }
+    },
+    "DungeonSettleNotify": {
+      "raw": "EAMKOKICMOO",
+      "opcode": 1764,
+      "oldOpcode": 3857,
+      "fields": {
+        "13": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
+        },
+        "6": {
+          "to": 2,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "14": {
+          "to": 3,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "1": {
+          "to": 5,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "3": {
+          "to": 6,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "5": {
+          "to": 8,
+          "child": "DungeonSettleExhibitionInfo",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        },
+        "9": {
+          "to": 10,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": false
+        },
+        "12": {
+          "to": 11,
+          "child": "ParamList",
+          "map": true,
+          "wire": 2,
+          "packed": false
+        },
+        "517": {
+          "to": 1767,
+          "child": "TowerLevelEndNotify",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "GameSpeed": {
+      "raw": "FNHIOIPJHCH",
+      "opcode": 20670,
+      "oldOpcode": 0,
+      "fields": {
+        "12": {
+          "to": 8,
+          "child": "",
+          "map": false,
+          "wire": 2,
+          "packed": false
+        }
+      }
+    },
+    "ParamList": {
+      "raw": "OKLDOGJGBBE",
+      "opcode": 0,
+      "oldOpcode": 0,
+      "fields": {
+        "1": {
+          "to": 1,
+          "child": "",
+          "map": false,
+          "wire": 0,
+          "packed": true
         }
       }
     }

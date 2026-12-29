@@ -1,0 +1,29 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            if (project.hasProperty('checkJar')) {
+                def artifact = rootProject.file(project.property('checkJar'))
+                if (String.valueOf(project.findProperty('jarFilename')) + '.jar' == artifact.name) dependsOn tasks.named('jar')
+                inputs.file(artifact)
+                doFirst {
+                    if (!artifact.isFile()) throw new GradleException("JAR missing: $artifact")
+                    classpath = files(artifact) + classpath
+                    println "Testing JAR: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/dungeons/BasicDungeonSettleListener.java',
+                   'src/main/java/emu/grasscutter/game/dungeons/dungeon_results/BaseDungeonResult.java',
+                   'src/main/java/emu/grasscutter/game/dungeons/challenge/WorldChallenge.java',
+                   'src/main/java/emu/grasscutter/game/drop/DailyDungeonDrops.java',
+                   'src/main/java/emu/grasscutter/game/drop/DropSystem.java',
+                   'src/main/java/emu/grasscutter/game/entity/gadget/GadgetRewardStatue.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketGadgetInteractRsp.java',
+                   'src/test/java/io/grasscutter/protocol48/DomainV108Test.java'
+        }
+    }
+}

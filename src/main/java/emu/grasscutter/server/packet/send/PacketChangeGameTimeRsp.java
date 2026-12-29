@@ -5,6 +5,10 @@ import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.ChangeGameTimeRspOuterClass.ChangeGameTimeRsp;
 
 public class PacketChangeGameTimeRsp extends BasePacket {
+    public PacketChangeGameTimeRsp(int retcode) {
+        super(PacketOpcodes.ChangeGameTimeRsp);
+        this.setData(ChangeGameTimeRsp.newBuilder().setRetcode(retcode));
+    }
 
     public PacketChangeGameTimeRsp(Player player, int extraDays) {
         super(PacketOpcodes.ChangeGameTimeRsp);

@@ -34,7 +34,7 @@ public class PacketTowerAllDataRsp extends BasePacket {
                         .toList();
 
         var openTimeMap =
-                towerScheduleManager.getScheduleFloors().stream()
+                towerScheduleManager.getAllFloors().stream()
                         .collect(
                                 Collectors.toMap(
                                         x -> x,

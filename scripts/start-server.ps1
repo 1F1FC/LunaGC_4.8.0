@@ -16,6 +16,30 @@ function Test-TcpPort([string]$Address, [int]$Port) {
     } catch { return $false } finally { $client.Dispose() }
 }
 
+function Assert-ServerPort([string]$Address, [int]$Port, [string]$Protocol) {
+    # Windows port exclusions do not appear in the list of listeners.
+    $ip = [Net.IPAddress]::Any
+    if ($Address -and ![Net.IPAddress]::TryParse($Address, [ref]$ip)) {
+        $ip = [Net.Dns]::GetHostAddresses($Address)[0]
+    }
+    $type = if ($Protocol -eq 'TCP') { 'Stream' } else { 'Dgram' }
+    $socket = [Net.Sockets.Socket]::new($ip.AddressFamily, $type, $Protocol)
+    try {
+        $socket.ExclusiveAddressUse = $true
+        $socket.Bind([Net.IPEndPoint]::new($ip, $Port))
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        $message = "Cannot bind $Protocol $Port on $ip. $($cause.Message)"
+        if ($cause.NativeErrorCode -eq 10013) {
+            $family = if ($ip.AddressFamily -eq 'InterNetworkV6') { 'ipv6' } else { 'ipv4' }
+            $message += " Check Windows port exclusions with 'netsh interface $family show excludedportrange protocol=$Protocol'."
+        }
+        throw $message
+    } finally {
+        $socket.Dispose()
+    }
+}
+
 function Read-ServerConfig([string]$Path) {
     # Gson permits literal newlines inside strings in existing local config files.
     # Normalize those characters in memory; leave the saved config untouched.
@@ -49,7 +73,16 @@ try {
     Write-Host "[INFO] Server JAR: $jarPath"
     if ($ServerArguments -contains '-version' -or $ServerArguments -contains '--version' -or
             $ServerArguments -contains '-help' -or $ServerArguments -contains '--help') {
-        & $javaExe '-Dfile.encoding=UTF-8' '-Dgrasscutter.console.plain=true' -jar $jarPath @ServerArguments
+        # Help is handled here; the application only has a -version handler.
+        # Unknown information switches must never fall through into server startup.
+        if ($ServerArguments -contains '-help' -or $ServerArguments -contains '--help') {
+            Write-Host 'Usage: start.cmd [--check] [--version] [--help] [server arguments]'
+            Write-Host '  --check    Check Java, JAR, ports and MongoDB without starting the server.'
+            Write-Host '  --version  Print the selected JAR version and exit.'
+            Write-Host '  --help     Print this help and exit.'
+            exit 0
+        }
+        & $javaExe '-Dfile.encoding=UTF-8' '-Dgrasscutter.console.plain=true' -jar $jarPath '-version'
         exit $LASTEXITCODE
     }
 
@@ -59,13 +92,17 @@ try {
     $busy = @()
     if ($config.server.runMode -ne 'GAME_ONLY') {
         $httpPort = [int]$config.server.http.bindPort
-        $busy += @(Get-NetTCPConnection -State Listen -LocalPort $httpPort -ErrorAction SilentlyContinue |
+        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $httpPort -ErrorAction SilentlyContinue |
             ForEach-Object { "TCP $httpPort (PID $($_.OwningProcess))" })
+        if (!$listeners.Count) { Assert-ServerPort $config.server.http.bindAddress $httpPort 'TCP' }
+        $busy += $listeners
     }
     if ($config.server.runMode -ne 'DISPATCH_ONLY') {
         $gamePort = [int]$config.server.game.bindPort
-        $busy += @(Get-NetUDPEndpoint -LocalPort $gamePort -ErrorAction SilentlyContinue |
+        $listeners = @(Get-NetUDPEndpoint -LocalPort $gamePort -ErrorAction SilentlyContinue |
             ForEach-Object { "UDP $gamePort (PID $($_.OwningProcess))" })
+        if (!$listeners.Count) { Assert-ServerPort $config.server.game.bindAddress $gamePort 'UDP' }
+        $busy += $listeners
     }
     if ($busy.Count -gt 0) {
         $message = 'Server port already in use: ' + ($busy -join ', ') + '. Stop the existing server first.'

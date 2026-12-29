@@ -204,6 +204,10 @@ public class EntityGadget extends EntityBaseGadget {
 
         this.content =
                 switch (this.getGadgetData().getType()) {
+                    case FishPool -> {
+                        if (metaGadget != null) interactEnabled = metaGadget.is_enable_interact;
+                        yield GadgetFishPool.create(this);
+                    }
                     case GatherPoint -> new GadgetGatherPoint(this);
                     case GatherObject -> new GadgetGatherObject(this);
                     case QuestGadget -> GameData.getGatherDataMap().containsKey(getPointType())
@@ -249,6 +253,12 @@ public class EntityGadget extends EntityBaseGadget {
                 .getScriptManager()
                 .callEvent(
                         new ScriptArgs(this.getGroupId(), EventType.EVENT_GADGET_CREATE, this.getConfigId()));
+    }
+
+    @Override
+    public void onTick(int sceneTime) {
+        super.onTick(sceneTime);
+        if (content instanceof GadgetFishPool pool) pool.updateFish();
     }
 
     @Override

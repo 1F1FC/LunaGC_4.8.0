@@ -1,0 +1,23 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            if (project.hasProperty('checkJar')) {
+                def artifact = rootProject.file(project.property('checkJar'))
+                if (String.valueOf(project.findProperty('jarFilename')) + '.jar' == artifact.name) dependsOn tasks.named('jar')
+                inputs.file(artifact)
+                doFirst {
+                    if (!artifact.isFile()) throw new GradleException("JAR missing: $artifact")
+                    classpath = files(artifact) + classpath
+                    println "Testing JAR: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/test/java/io/grasscutter/protocol48/HealingDisplayV110Test.java',
+                   'src/test/java/io/grasscutter/protocol48/ArlecchinoClearV69Test.java'
+        }
+    }
+}

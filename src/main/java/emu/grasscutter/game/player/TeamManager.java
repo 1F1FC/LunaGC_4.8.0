@@ -6,6 +6,7 @@ import dev.morphia.annotations.*;
 import emu.grasscutter.*;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.avatar.AvatarSkillDepotData;
+import emu.grasscutter.game.ability.DiveAttackCooldown48;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.props.*;
@@ -136,7 +137,10 @@ public final class TeamManager extends BasePlayerDataManager {
 
     @Transient @Getter private volatile boolean diving;
 
+    @Transient @Getter private final DiveAttackCooldown48 diveAttackCooldown = new DiveAttackCooldown48();
+
     public void resetDiveState() {
+        diveAttackCooldown.reset();
         diving = false;
     }
 
@@ -147,6 +151,7 @@ public final class TeamManager extends BasePlayerDataManager {
             default -> diving;
         };
         if (next == diving || !(actor instanceof EntityAvatar) || actor != getCurrentAvatarEntity()) return;
+        diveAttackCooldown.reset();
         diving = next;
         syncWidgetAbilities();
         for (var avatar : getActiveTeam()) {

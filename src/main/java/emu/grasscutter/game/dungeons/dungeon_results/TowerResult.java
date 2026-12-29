@@ -9,7 +9,7 @@ import emu.grasscutter.net.proto.TowerLevelEndNotifyOuterClass.TowerLevelEndNoti
 import emu.grasscutter.net.proto.TowerLevelEndNotifyOuterClass.TowerLevelEndNotify.ContinueStateType;
 
 public class TowerResult extends BaseDungeonResult {
-    WorldChallenge challenge;
+    boolean success;
     boolean canJump;
     boolean hasNextLevel;
     int nextFloorId;
@@ -22,7 +22,7 @@ public class TowerResult extends BaseDungeonResult {
             WorldChallenge challenge,
             int currentStars) {
         super(dungeonData, dungeonStats);
-        this.challenge = challenge;
+        this.success = dungeonStats.getDungeonResult().isSuccess();
         this.canJump = towerManager.hasNextFloor();
         this.hasNextLevel = towerManager.hasNextLevel();
         this.nextFloorId = hasNextLevel ? 0 : towerManager.getNextFloorId();
@@ -31,8 +31,12 @@ public class TowerResult extends BaseDungeonResult {
 
     @Override
     protected void onProto(DungeonSettleNotifyOuterClass.DungeonSettleNotify.Builder builder) {
+        builder.setTowerLevelEndNotify(getTowerLevelEndNotify());
+    }
+
+    public TowerLevelEndNotify getTowerLevelEndNotify() {
         var continueStatus = ContinueStateType.CONTINUE_STATE_TYPE_CAN_NOT_CONTINUE_VALUE;
-        if (challenge.isSuccess()) {
+        if (success) {
             if (hasNextLevel) {
                 continueStatus = ContinueStateType.CONTINUE_STATE_TYPE_CAN_ENTER_NEXT_LEVEL_VALUE;
             } else if (canJump) {
@@ -41,19 +45,20 @@ public class TowerResult extends BaseDungeonResult {
         }
 
         var towerLevelEndNotify =
-                TowerLevelEndNotify.newBuilder()
-                        .setIsSuccess(challenge.isSuccess())
-                        .setContinueState(continueStatus)
-                        .addRewardItemList(
-                                ItemParamOuterClass.ItemParam.newBuilder().setItemId(201).setCount(1000));
+                TowerLevelEndNotify.newBuilder().setIsSuccess(success).setContinueState(continueStatus);
+
+        if (success) {
+            towerLevelEndNotify.addRewardItemList(
+                    ItemParamOuterClass.ItemParam.newBuilder().setItemId(201).setCount(1000));
+        }
 
         for (int i = 1; i <= currentStars; i++) {
             towerLevelEndNotify.addFinishedStarCondList(i);
         }
 
-        if (nextFloorId > 0 && canJump) {
+        if (success && nextFloorId > 0 && canJump) {
             towerLevelEndNotify.setNextFloorId(nextFloorId);
         }
-        builder.setTowerLevelEndNotify(towerLevelEndNotify.build());
+        return towerLevelEndNotify.build();
     }
 }

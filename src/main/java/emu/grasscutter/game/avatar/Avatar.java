@@ -514,7 +514,18 @@ public class Avatar {
         recalcStats(false);
     }
 
+    /** Session-only command changes. A null value restores the normal equipment calculation. */
+    public void setFightPropertyOverride(FightProperty prop, @Nullable Float value) {
+        if (value == null) this.fightPropOverrides.remove(prop.getId());
+        else this.fightPropOverrides.put(prop.getId(), value.floatValue());
+        recalcStats(false, prop);
+    }
+
     public void recalcStats(boolean forceSendAbilityChange) {
+        recalcStats(forceSendAbilityChange, null);
+    }
+
+    private void recalcStats(boolean forceSendAbilityChange, @Nullable FightProperty changedOverride) {
         // Setup
         var data = this.getAvatarData();
         var promoteData =
@@ -719,38 +730,55 @@ public class Avatar {
                 .forEach(this::addToExtraAbilityEmbryos);
         // Add any skill strings from this constellation
 
-        // Set % stats
+        // Override the inputs first. An explicit total takes precedence over its formula.
+        this.fightProperties.putAll(this.fightPropOverrides);
         FightProperty.forEachCompoundProperty(
-                c ->
+                c -> {
+                    if (!this.fightPropOverrides.containsKey(c.getResult().getId())) {
                         this.setFightProperty(
                                 c.getResult(),
                                 this.getFightProperty(c.getFlat())
-                                        + (this.getFightProperty(c.getBase())
-                                                * (1f + this.getFightProperty(c.getPercent())))));
+                                        + this.getFightProperty(c.getBase())
+                                                * (1f + this.getFightProperty(c.getPercent())));
+                    }
+                });
 
-        // Reapply all overrides
-        this.fightProperties.putAll(this.fightPropOverrides);
-
-        // Set current hp
-        this.setFightProperty(
-                FightProperty.FIGHT_PROP_CUR_HP,
+        // Preserve live resources unless the user explicitly locked them.
+        this.fightProperties.putIfAbsent(
+                FightProperty.FIGHT_PROP_CUR_HP.getId(),
                 this.getFightProperty(FightProperty.FIGHT_PROP_MAX_HP) * hpPercent);
-
-        // Set HP Debts
-        this.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP_DEBTS, hpDebt);
+        this.fightProperties.putIfAbsent(FightProperty.FIGHT_PROP_CUR_HP_DEBTS.getId(), hpDebt);
 
         // Packet
         if (getPlayer() != null && getPlayer().hasSentLoginPackets()) {
             // Update stats for client
             getPlayer().sendPacket(new PacketAvatarFightPropNotify(this));
-            // Update client abilities
             EntityAvatar entity = this.getAsEntity();
+            if (entity != null && entity.getScene() != null
+                    && (changedOverride != null || !fightPropOverrides.isEmpty())) {
+                syncFightPropertyOverrides(entity, changedOverride);
+            }
+            // Update client abilities
             if (entity != null
                     && (!this.getExtraAbilityEmbryos().equals(prevExtraAbilityEmbryos)
                             || forceSendAbilityChange)) {
                 getPlayer().sendPacket(new PacketAbilityChangeNotify(entity));
             }
         }
+    }
+
+    private void syncFightPropertyOverrides(EntityAvatar entity, @Nullable FightProperty changed) {
+        var props = EnumSet.noneOf(FightProperty.class);
+        for (int id : fightPropOverrides.keySet()) props.add(FightProperty.getPropById(id));
+        // A removed stat may be absent from the new map. Explicitly send its new value, even zero.
+        if (changed != null) props.add(changed);
+        FightProperty.forEachCompoundProperty(
+                c -> {
+                    if (props.contains(c.getBase()) || props.contains(c.getFlat())
+                            || props.contains(c.getPercent())) props.add(c.getResult());
+                });
+        if (props.contains(FightProperty.FIGHT_PROP_MAX_HP)) props.add(FightProperty.FIGHT_PROP_CUR_HP);
+        entity.getScene().broadcastPacket(new PacketEntityFightPropUpdateNotify(entity, props));
     }
 
     public void addToExtraAbilityEmbryos(String openConfig) {

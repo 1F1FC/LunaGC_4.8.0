@@ -62,6 +62,7 @@ public final class Protocol48 {
     }
 
     public static int opcode(String name) {
+        if (name.equals("AllShareCDDataNotify")) return SharedCooldown48.OPCODE;
         int combatOpcode = FairyTalesCombatMessages48.opcode(name);
         if (combatOpcode != 0) return combatOpcode;
         int toyOpcode = FairyTalesToyMessages48.opcode(name);
@@ -93,7 +94,8 @@ public final class Protocol48 {
                 || packet instanceof MatchMessages48.MatchPacket
                 || packet instanceof ProfileMessages48.PictureListPacket
                 || packet instanceof ClientPlayMessages48.ClientPlayPacket
-                || packet instanceof ExpeditionMessages53.ExpeditionPacket) return packet;
+                || packet instanceof ExpeditionMessages53.ExpeditionPacket
+                || packet instanceof SharedCooldown48) return packet;
         String name = packet.getClass().getSimpleName();
         name = name.startsWith("Packet") ? name.substring(6) : OLD_OPCODES.get(packet.getOpcode());
         if ("Windy".equals(name)) name = "WindSeedClientNotify";
