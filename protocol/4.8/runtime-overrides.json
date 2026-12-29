@@ -1,5 +1,11 @@
 {
   "types": {
+    "EnterFishingReq": "OGIMKMOEEPE",
+    "EnterFishingRsp": "KHOADHAOJGN",
+    "StartFishingReq": "JLMEEBPOPAM",
+    "StartFishingRsp": "IJFCLLFGLFL",
+    "ExitFishingReq": "NMJHJDBMDDK",
+    "ExitFishingRsp": "LLMAEDFGECB",
     "AvatarGainCostumeNotify": "ANNNDBIFEPD",
     "AvatarGainFlycloakNotify": "LIIPCDKKCDM",
     "AvatarWearFlycloakReq": "NOCAKLAIPFA",
@@ -240,6 +246,28 @@
     "SeaLampFlyLampNotify": "IGOPKNLIPFE"
   },
   "fields": {
+    "FishPoolInfo": {
+      "3": "today_fish_num"
+    },
+    "SceneFishInfo": {
+      "1": "fish_id",
+      "2": "fish_pool_entity_id",
+      "4": "fish_pool_gadget_id",
+      "5": "last_shock_time"
+    },
+    "EnterFishingReq": {
+      "9": "fish_pool_id"
+    },
+    "EnterFishingRsp": {
+      "8": "fish_pool_id"
+    },
+    "StartFishingReq": {
+      "6": "rod_entity_id",
+      "8": "fish_pool_id"
+    },
+    "StartFishingRsp": {
+      "12": "fish_pool_id"
+    },
     "AvatarDataNotify": {
       "11": "owned_costume_list",
       "15": "owned_flycloak_list"

@@ -1,0 +1,31 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.withType(Test).configureEach {
+            maxHeapSize = '1G'
+            if (project.hasProperty('checkJar')) {
+                def artifact = rootProject.file(project.property('checkJar'))
+                if (String.valueOf(project.findProperty('jarFilename')) + '.jar' == artifact.name) dependsOn tasks.named('jar')
+                inputs.file(artifact)
+                doFirst {
+                    if (!artifact.isFile()) throw new GradleException("JAR missing: $artifact")
+                    classpath = files(artifact) + classpath
+                    println "Testing JAR: ${classpath.files.first()}"
+                }
+            }
+        }
+    }
+    afterEvaluate {
+        if (plugins.hasPlugin('com.diffplug.spotless')) spotless.java {
+            target 'src/main/java/emu/grasscutter/game/entity/EntityFish.java',
+                   'src/main/java/emu/grasscutter/game/entity/gadget/GadgetFishPool.java',
+                   'src/main/java/emu/grasscutter/game/entity/gadget/FishingData48.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketEnterFishingRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerEnterFishingReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketStartFishingRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerStartFishingReq.java',
+                   'src/main/java/emu/grasscutter/server/packet/send/PacketExitFishingRsp.java',
+                   'src/main/java/emu/grasscutter/server/packet/recv/HandlerExitFishingReq.java',
+                   'src/test/java/io/grasscutter/protocol48/FishingV107Test.java'
+        }
+    }
+}

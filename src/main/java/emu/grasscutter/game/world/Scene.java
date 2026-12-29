@@ -17,6 +17,7 @@ import emu.grasscutter.game.dungeons.DungeonSettleListener;
 import emu.grasscutter.game.dungeons.challenge.WorldChallenge;
 import emu.grasscutter.game.dungeons.enums.DungeonPassConditionType;
 import emu.grasscutter.game.entity.*;
+import emu.grasscutter.game.entity.gadget.FishingData48;
 import emu.grasscutter.game.entity.gadget.GadgetWorktop;
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.managers.blossom.BlossomManager;
@@ -50,6 +51,7 @@ import lombok.*;
 
 public class Scene {
     private final WorldBossSpawn48 worldBossSpawns = new WorldBossSpawn48();
+    private final Map<Integer, EntityGadget> supplementalFishPools = new HashMap<>();
     @Getter private final World world;
     @Getter private final SceneData sceneData;
     @Getter private final List<Player> players;
@@ -590,6 +592,7 @@ public class Scene {
             if (worldBossSpawns != null) worldBossSpawns.tick(this);
             // this.checkBlocks();
             this.checkGroups();
+            if (getId() == 3) FishingData48.updateSupplemental(this, supplementalFishPools);
         } else {
             // TEMPORARY
             this.checkSpawns();

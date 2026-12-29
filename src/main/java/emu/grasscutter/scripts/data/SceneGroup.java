@@ -1,6 +1,7 @@
 package emu.grasscutter.scripts.data;
 
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.game.entity.gadget.FishingData48;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.scripts.ScriptLoader;
 import java.io.*;
@@ -125,7 +126,10 @@ public final class SceneGroup {
                             .toList(SceneGadget.class, this.bindings.get("gadgets"))
                             .stream()
                             .collect(Collectors.toMap(x -> x.config_id, y -> y, (a, b) -> a));
-            this.gadgets.values().forEach(m -> m.group = this);
+            this.gadgets.values().forEach(m -> {
+                m.group = this;
+                FishingData48.complete(id, m);
+            });
 
             this.triggers =
                     ScriptLoader.getSerializer()
@@ -163,6 +167,8 @@ public final class SceneGroup {
             // Add variables to suite
             this.variables =
                     ScriptLoader.getSerializer().toList(SceneVar.class, this.bindings.get("variables"));
+
+            FishingData48.prepareSuites(this);
 
             // Add monsters and gadgets to suite
             this.suites.forEach(i -> i.init(this));

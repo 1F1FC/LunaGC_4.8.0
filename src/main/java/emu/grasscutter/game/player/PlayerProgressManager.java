@@ -157,9 +157,8 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
      * Condition checking for setting open states.
      **********/
     private boolean areConditionsMet(OpenStateData openState) {
-        // The activity menu normally opens through quest 35311. Servers with questing
-        // disabled cannot complete that prerequisite, so expose the entry on login.
-        if (openState.getId() == 1403 && !GAME_OPTIONS.questing.enabled) {
+        // Without quests neither the activity menu (35311) nor fishing (7066103) can unlock.
+        if (!GAME_OPTIONS.questing.enabled && (openState.getId() == 1403 || openState.getId() == 1410)) {
             return true;
         }
 
