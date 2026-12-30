@@ -10,7 +10,8 @@ public class HandlerDailyTaskRewardReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) {
         var player = session.getPlayer();
         var board = player.getPlayerProgress().getDailyCommissionBoard();
-        boolean claimed = board.claimScoreReward(player);
+        // A follow-up request after the talk confirms the same receipt without paying twice.
+        boolean claimed = board.claimScoreReward(player) || board.isScoreRewardTakenToday();
         session.send(new PacketDailyTaskRewardRsp(claimed ? 0 : 1));
     }
 }

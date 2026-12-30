@@ -76,15 +76,22 @@ public final class DropSystem extends BaseGameSystem {
     }
 
     public List<GameItem> handleDungeonRewardDrop(int dropId, boolean doubleReward) {
-        var table = dropTable.get(dropId);
-        var fallback = table == null ? DailyDungeonDrops.forMissingTable(dropId) : null;
-        if (fallback != null) table = dropTable.get(fallback.tableId());
+        var fallback = dropTable.containsKey(dropId) ? null : DailyDungeonDrops.forMissingTable(dropId);
+        return rollRewardDrop(dropId, doubleReward ? 2 : 1, fallback);
+    }
+
+    public List<GameItem> rollRewardDrop(int dropId) {
+        return rollRewardDrop(dropId, 1, null);
+    }
+
+    private List<GameItem> rollRewardDrop(int dropId, int rolls, DailyDungeonDrops fallback) {
+        var table = dropTable.get(fallback == null ? dropId : fallback.tableId());
         if (table == null) return List.of();
 
         var counts = new LinkedHashMap<Integer, Integer>();
         rollDrop(
                 table,
-                doubleReward ? 2 : 1,
+                rolls,
                 (id, amount) -> {
                     int itemId = fallback == null ? id : fallback.itemId().applyAsInt(id);
                     counts.merge(itemId, amount, Integer::sum);
@@ -94,7 +101,7 @@ public final class DropSystem extends BaseGameSystem {
         for (var entry : counts.entrySet()) {
             var data = GameData.getItemDataMap().get(entry.getKey().intValue());
             if (data == null) {
-                Grasscutter.getLogger().error("Missing item {} in dungeon drop {}", entry.getKey(), dropId);
+                Grasscutter.getLogger().error("Missing item {} in reward drop {}", entry.getKey(), dropId);
                 return List.of();
             }
             // Equipment is identified by GUID. Even identical rolls need independent

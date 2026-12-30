@@ -5,11 +5,15 @@ import static emu.grasscutter.game.quest.enums.QuestContent.*;
 
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.MainQuestData.TalkData;
+import emu.grasscutter.game.entity.EntityNPC;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.server.event.player.PlayerNpcTalkEvent;
 import lombok.NonNull;
 
 public final class TalkManager extends BasePlayerManager {
+    // The shared "can claim, not yet received" branch in TalkExcelConfigData.
+    private static final int KATHERYNE_DAILY_REWARD_TALK = 2010137;
+
     public TalkManager(@NonNull Player player) {
         super(player);
     }
@@ -33,14 +37,20 @@ public final class TalkManager extends BasePlayerManager {
             // Check if the NPC id is valid.
             var entity = player.getScene().getEntityById(npcEntityId);
             if (entity != null) {
-                // The config ID of the entity is the NPC's ID.
-                if (!talkData.getNpcId().contains(entity.getConfigId())) return;
+                // A spawned NPC's config ID identifies its placement, not its NPC definition.
+                int npcId = entity instanceof EntityNPC npc ? npc.getEntityTypeId() : entity.getConfigId();
+                if (!talkData.getNpcId().contains(npcId)) return;
             }
 
             // Execute the talk action on associated handlers.
             talkData
                     .getFinishExec()
                     .forEach(e -> player.getServer().getTalkSystem().triggerExec(player, talkData, e));
+
+            // The client can finish this talk without sending a separate DailyTaskRewardReq.
+            if (talkId == KATHERYNE_DAILY_REWARD_TALK) {
+                player.getPlayerProgress().getDailyCommissionBoard().claimScoreReward(player);
+            }
 
             // Save the talk value to the quest's data.
             this.saveTalkToQuest(talkId, talkData.getQuestId());
