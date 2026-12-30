@@ -218,7 +218,9 @@ public class EntityGadget extends EntityBaseGadget {
                     case RewardStatue -> new GadgetRewardStatue(this);
                     case OfferingGadget -> getGadgetId() == 70330637 ? new GadgetFountain48(this) : null;
                     case Chest -> new GadgetChest(this);
-                    case Gadget -> new GadgetObject(this);
+                    case Gadget -> RoleCombatRoom48.isFixture(this)
+                            ? new RoleCombatRoom48.Interaction(this)
+                            : new GadgetObject(this);
                     default -> null;
                 };
     }

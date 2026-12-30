@@ -1598,6 +1598,7 @@ public class Player implements PlayerHook, FieldFetch {
         session.send(new PacketFinishedParentQuestNotify(this));
         session.send(new PacketBattlePassAllDataNotify(this));
         session.send(new PacketQuestListNotify(this));
+        emu.grasscutter.net.proto48.ActivityEntryMessages48.sendSchedule(this);
         FountainOffering48.sendSnapshot(this);
         session.send(new PacketQuestGlobalVarNotify(this));
         session.send(new PacketCodexDataFullNotify(this));

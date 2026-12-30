@@ -157,9 +157,16 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
      * Condition checking for setting open states.
      **********/
     private boolean areConditionsMet(OpenStateData openState) {
-        // Without quests neither the activity menu (35311) nor fishing (7066103) can unlock.
-        if (!GAME_OPTIONS.questing.enabled && (openState.getId() == 1403 || openState.getId() == 1410)) {
-            return true;
+        // The activity menu, fishing and theatre have story prerequisites in normal quest mode.
+        if (!GAME_OPTIONS.questing.enabled) {
+            switch (openState.getId()) {
+                case 1403, 1410, emu.grasscutter.game.world.RoleCombatRoom48.OPEN_STATE -> {
+                    return true;
+                }
+                case 4805 -> {
+                    return player.getLevel() >= 35; // Envisaged Echoes in the same room.
+                }
+            }
         }
 
         // Check all conditions and test if at least one of them is violated.

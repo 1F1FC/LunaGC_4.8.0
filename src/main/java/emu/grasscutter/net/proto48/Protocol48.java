@@ -89,7 +89,8 @@ public final class Protocol48 {
 
     /** A new packet is required: broadcasts reuse packet instances across sessions. */
     public static BasePacket outbound(BasePacket packet) throws IOException {
-        if (packet instanceof FairyTalesCombatMessages48.CombatPacket
+        if (packet instanceof ActivityEntryMessages48.TheatrePacket
+                || packet instanceof FairyTalesCombatMessages48.CombatPacket
                 || packet instanceof FairyTalesToyMessages48.ToyPacket
                 || packet instanceof MatchMessages48.MatchPacket
                 || packet instanceof ProfileMessages48.PictureListPacket
@@ -113,7 +114,7 @@ public final class Protocol48 {
     }
 
     public static byte[] outbound(String name, byte[] payload) throws IOException {
-        return FairyTalesCombatMessages48.opcode(name) != 0 || FairyTalesToyMessages48.opcode(name) != 0 || MatchMessages48.opcode(name) != 0 || ProfileMessages48.opcode(name) != 0 || ClientPlayMessages48.opcode(name) != 0
+        return ActivityEntryMessages48.opcode(name) != 0 || FairyTalesCombatMessages48.opcode(name) != 0 || FairyTalesToyMessages48.opcode(name) != 0 || MatchMessages48.opcode(name) != 0 || ProfileMessages48.opcode(name) != 0 || ClientPlayMessages48.opcode(name) != 0
                 ? payload : translate(name, payload, false, 0);
     }
 
