@@ -49,9 +49,14 @@ public final class GadgetFishPool extends GadgetContent {
     public boolean canUse(Player player) {
         var gadget = getGadget();
         return player.getScene() == gadget.getScene()
+                && gadget.getScene().getEntities().get(gadget.getId()) == gadget
                 && gadget.isInteractEnabled()
                 && player.getOpenStates().getOrDefault(1410, 0) != 0
-                && player.getPosition().computeDistance(gadget.getPosition()) <= 32;
+                && inRange(player.getPosition());
+    }
+
+    public boolean inRange(Position position) {
+        return position != null && position.computeDistance(getGadget().getPosition()) <= 32;
     }
 
     // The UI uses the entity ID. Some scripts pass the configured pool ID instead.
@@ -69,7 +74,7 @@ public final class GadgetFishPool extends GadgetContent {
     @Override
     public boolean onInteract(Player player, GadgetInteractReq req) {
         player.sendPacket(
-                canUse(player)
+                player.getTeamManager().getFishing().prepare(this)
                         ? new PacketGadgetInteractRsp(
                                 getGadget(), InteractType.INTERACT_TYPE_UI_INTERACT, req.getOpType())
                         : new PacketGadgetInteractRsp());

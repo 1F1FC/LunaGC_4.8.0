@@ -31,6 +31,7 @@ import lombok.*;
 @Entity
 public final class TeamManager extends BasePlayerDataManager {
     @Transient private final List<EntityAvatar> avatars;
+    @Transient @Getter private final FishingSession48 fishing = new FishingSession48(this);
     @Transient @Getter private final Set<EntityBaseGadget> gadgets;
     @Transient @Getter private final IntSet teamResonances;
     @Transient @Getter private final IntSet teamResonancesConfig;
@@ -131,7 +132,7 @@ public final class TeamManager extends BasePlayerDataManager {
                     .setAbilityNameHash(Utils.abilityHash("Ability_Avatar_Dive_Team"))
                     .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
         }
-        // return block to add
+        fishing.addTeamAbility(abilityControlBlock);
         return abilityControlBlock.build();
     }
 
@@ -153,7 +154,7 @@ public final class TeamManager extends BasePlayerDataManager {
         if (next == diving || !(actor instanceof EntityAvatar) || actor != getCurrentAvatarEntity()) return;
         diveAttackCooldown.reset();
         diving = next;
-        syncWidgetAbilities();
+        syncTeamAbilities();
         for (var avatar : getActiveTeam()) {
             if (avatar.getAvatar() == null || avatar.getAvatar().getAvatarData() == null) continue;
             getPlayer().sendPacket(new PacketAbilityChangeNotify(avatar));
@@ -161,6 +162,10 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void syncWidgetAbilities() {
+        syncTeamAbilities();
+    }
+
+    void syncTeamAbilities() {
         if (this.entity != null) {
             this.getPlayer()
                     .sendPacket(
@@ -416,6 +421,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void updateTeamEntities(BasePacket responsePacket) {
+        fishing.exit();
         // Sanity check - Should never happen
         if (this.getCurrentTeamInfo().getAvatars().size() <= 0) {
             return;

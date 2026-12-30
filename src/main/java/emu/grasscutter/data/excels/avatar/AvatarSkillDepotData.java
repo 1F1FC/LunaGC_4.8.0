@@ -36,10 +36,30 @@ public class AvatarSkillDepotData extends GameResource {
     private int talentCostItemId;
 
     public void setAbilities(AbilityEmbryoEntry info) {
-        this.abilities = new IntArrayList(info.getAbilities().length);
-        for (String ability : info.getAbilities()) {
+        var names = playerAbilities48(info);
+        this.abilities = new IntArrayList(names.length);
+        for (String ability : names) {
             this.abilities.add(Utils.abilityHash(ability));
         }
+    }
+
+    private static String[] playerAbilities48(AbilityEmbryoEntry info) {
+        var names = info.getAbilities();
+        if (!"Avatar_Player_AbilityGroup_Boy_Water".equals(info.getName())
+                && !"Avatar_Player_AbilityGroup_Girl_Water".equals(info.getName())) return names;
+
+        // The 4.8 server pack references two nonexistent Hydro burst helpers.
+        // Both Travelers share the three helpers below. Keep the individual attack
+        // and only repair packs with these stale references.
+        var water = new LinkedHashSet<>(Arrays.asList(names));
+        if (!water.removeAll(
+                List.of(
+                        "Avatar_Player_Water_ElementalBurst_CameraExit",
+                        "Avatar_Player_Water_ElementalBurst_WeaponDisplay"))) return names;
+        water.add("Avatar_PlayerBoy_Core_Heal");
+        water.add("Avatar_PlayerBoy_Water_WeaponHide");
+        water.add("Avatar_PlayerBoy_ElementalArt_Water_ElemBall");
+        return water.toArray(String[]::new);
     }
 
     @Override

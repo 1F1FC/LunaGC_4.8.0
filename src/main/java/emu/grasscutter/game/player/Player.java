@@ -711,7 +711,7 @@ public class Player implements PlayerHook, FieldFetch {
             withQuesting ? 10000 : 24000);
         this.setOrFetch(PlayerProperty.PROP_DIVE_MAX_STAMINA,
                 10000);
-        this.setOrFetch(PlayerProperty.PROP_PLAYER_RESIN, 160);
+        this.setProperty(PlayerProperty.PROP_PLAYER_RESIN, GAME_OPTIONS.resinOptions.cap, false);
 
         // The player's current stamina is always their max stamina.
         this.setProperty(PlayerProperty.PROP_CUR_PERSIST_STAMINA,
@@ -1424,7 +1424,7 @@ public class Player implements PlayerHook, FieldFetch {
         }
 
         // Handle daily reset.
-        this.doDailyReset();
+        this.doDailyReset(true);
 
         // Expedition
         var timeNow = Utils.getCurrentSeconds();
@@ -1458,7 +1458,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.getQuestManager().onTick();
     }
 
-    private synchronized void doDailyReset() {
+    private synchronized void doDailyReset(boolean notifyResin) {
         // Check if we should execute a daily reset on this tick.
         int currentTime = Utils.getCurrentSeconds();
 
@@ -1486,7 +1486,7 @@ public class Player implements PlayerHook, FieldFetch {
         }
 
         // Reset resin-buying count.
-        this.setResinBuyCount(0);
+        this.resinManager.resetBuyCount(notifyResin);
 
         // Done. Update last reset time.
         this.setLastDailyReset(currentTime);
@@ -1579,10 +1579,13 @@ public class Player implements PlayerHook, FieldFetch {
         this.setProperty(PlayerProperty.PROP_IS_MP_MODE_AVAILABLE, 1, false);
 
         // Execute daily reset logic if this is a new day.
-        this.doDailyReset();
+        this.doDailyReset(false);
 
         // Rewind active quests, and put the player to a rewind position it finds (if any) of an active quest
         getQuestManager().onLogin();
+
+        // Settle offline recovery before the first property snapshot, including a saved zero.
+        this.resinManager.onPlayerLogin();
 
         // Packets
         session.send(new PacketPlayerDataNotify(this)); // Player data
@@ -1595,6 +1598,7 @@ public class Player implements PlayerHook, FieldFetch {
         session.send(new PacketFinishedParentQuestNotify(this));
         session.send(new PacketBattlePassAllDataNotify(this));
         session.send(new PacketQuestListNotify(this));
+        emu.grasscutter.net.proto48.ActivityEntryMessages48.sendSchedule(this);
         FountainOffering48.sendSnapshot(this);
         session.send(new PacketQuestGlobalVarNotify(this));
         session.send(new PacketCodexDataFullNotify(this));
@@ -1608,7 +1612,7 @@ public class Player implements PlayerHook, FieldFetch {
         session.send(new PacketCombineDataNotify(this.unlockedCombines));
         session.send(new PacketGetChatEmojiCollectionRsp(this.getChatEmojiIdList()));
         this.forgingManager.sendForgeDataNotify();
-        this.resinManager.onPlayerLogin();
+        session.send(new PacketResinChangeNotify(this));
         this.cookingManager.sendCookDataNotify();
         this.cookingCompoundManager.onPlayerLogin();
         this.teamManager.onPlayerLogin();

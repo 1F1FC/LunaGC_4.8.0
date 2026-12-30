@@ -35,6 +35,7 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // spawn NPC
         player.getScene().loadNpcForPlayerEnter(player);
+        emu.grasscutter.game.world.RoleCombatRoom48.enter(player);
 
         // notify client to load the npc for quest
         var questGroupSuites = player.getQuestManager().getSceneGroupSuite(player.getSceneId());

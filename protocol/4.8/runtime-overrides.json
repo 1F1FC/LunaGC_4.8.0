@@ -1,11 +1,15 @@
 {
   "types": {
+    "BuyResinReq": "MDPMENALDHO",
+    "BuyResinRsp": "IHDPAOGENGJ",
+    "ResinChangeNotify": "FNMGMFNOELM",
     "EnterFishingReq": "OGIMKMOEEPE",
     "EnterFishingRsp": "KHOADHAOJGN",
     "StartFishingReq": "JLMEEBPOPAM",
     "StartFishingRsp": "IJFCLLFGLFL",
     "ExitFishingReq": "NMJHJDBMDDK",
     "ExitFishingRsp": "LLMAEDFGECB",
+    "FishCastRodRsp": "CABKJMLJCPM",
     "AvatarGainCostumeNotify": "ANNNDBIFEPD",
     "AvatarGainFlycloakNotify": "LIIPCDKKCDM",
     "AvatarWearFlycloakReq": "NOCAKLAIPFA",
@@ -248,6 +252,15 @@
     "ChangeGameTimeRsp": "HOMOGAGEGOD"
   },
   "fields": {
+    "BuyResinRsp": {
+      "10": "cur_value",
+      "13": "retcode"
+    },
+    "ResinChangeNotify": {
+      "5": "cur_value",
+      "11": "next_add_timestamp",
+      "15": "cur_buy_count"
+    },
     "FishPoolInfo": {
       "3": "today_fish_num"
     },
@@ -269,6 +282,9 @@
     },
     "StartFishingRsp": {
       "12": "fish_pool_id"
+    },
+    "FishCastRodReq": {
+      "10": "rod_entity_id"
     },
     "AvatarDataNotify": {
       "11": "owned_costume_list",
@@ -2098,14 +2114,14 @@
           "packed": false
         },
         "11": {
-          "to": 9,
+          "to": 10,
           "child": "",
           "map": false,
           "wire": 0,
           "packed": false
         },
         "10": {
-          "to": 10,
+          "to": 9,
           "child": "",
           "map": false,
           "wire": 0,

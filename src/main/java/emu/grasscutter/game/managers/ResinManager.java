@@ -1,11 +1,12 @@
 package emu.grasscutter.game.managers;
 
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
+import static emu.grasscutter.game.props.PlayerProperty.PROP_PLAYER_RESIN;
 
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
-import emu.grasscutter.net.proto.RetcodeOuterClass;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.server.packet.send.*;
 import emu.grasscutter.utils.Utils;
 
@@ -18,163 +19,143 @@ public class ResinManager extends BasePlayerManager {
         super(player);
     }
 
-    /********************
-     * Change resin.
-     ********************/
+    private int balance() {
+        return player.getProperty(PROP_PLAYER_RESIN);
+    }
+
+    private int cap() {
+        return Math.max(0, Math.min(GAME_OPTIONS.resinOptions.cap, PROP_PLAYER_RESIN.getMax()));
+    }
+
+    private int interval() {
+        return Math.max(1, GAME_OPTIONS.resinOptions.rechargeTime);
+    }
+
+    private void notifyChange() {
+        player.sendPacket(new PacketResinChangeNotify(player));
+    }
+
+    // Keep the existing partial interval when spending or refilling below the cap.
+    private void updateTimer(int now) {
+        if (balance() >= cap()) {
+            player.setNextResinRefresh(0);
+        } else if (player.getNextResinRefresh() <= 0) {
+            player.setNextResinRefresh(now + interval());
+        }
+    }
+
+    // A claim or a refill may arrive between the timer deadline and the next player tick.
+    private void settleIfDue() {
+        int due = player.getNextResinRefresh();
+        int now = Utils.getCurrentSeconds();
+        if (due > 0 && due <= now) refresh(now, true);
+    }
+
     public synchronized boolean useResin(int amount) {
-        // Check if resin enabled.
-        if (!GAME_OPTIONS.resinOptions.resinUsage) {
-            return true;
-        }
+        if (amount < 0) return false;
+        if (amount == 0 || !GAME_OPTIONS.resinOptions.resinUsage) return true;
 
-        int currentResin = this.player.getProperty(PlayerProperty.PROP_PLAYER_RESIN);
-
-        // Check if the player has sufficient resin.
-        if (currentResin < amount) {
-            return false;
-        }
-
-        // Deduct the resin from the player.
-        int newResin = currentResin - amount;
-        this.player.setProperty(PlayerProperty.PROP_PLAYER_RESIN, newResin);
-
-        // Check if this has taken the player under the recharge cap,
-        // starting the recharging process.
-        if (this.player.getNextResinRefresh() == 0 && newResin < GAME_OPTIONS.resinOptions.cap) {
-            int currentTime = Utils.getCurrentSeconds();
-            this.player.setNextResinRefresh(currentTime + GAME_OPTIONS.resinOptions.rechargeTime);
-        }
-
-        // Send packets.
-        this.player.sendPacket(new PacketResinChangeNotify(this.player));
-
-        // Battle Pass trigger
-        this.player
+        settleIfDue();
+        int current = balance();
+        if (current < amount || !player.setProperty(PROP_PLAYER_RESIN, current - amount)) return false;
+        updateTimer(Utils.getCurrentSeconds());
+        notifyChange();
+        player
                 .getBattlePassManager()
-                .triggerMission(
-                        WatcherTriggerType.TRIGGER_COST_MATERIAL, 106, amount); // Resin item id = 106
-
+                .triggerMission(WatcherTriggerType.TRIGGER_COST_MATERIAL, 106, amount);
         return true;
     }
 
-    public synchronized boolean useCondensedResin(int amount) {
-        // Don't deduct if resin disabled.
-        if (!GAME_OPTIONS.resinOptions.resinUsage) return true;
-        return this.player.getInventory().payItem(220007, amount);
+    public boolean useCondensedResin(int amount) {
+        if (amount <= 0) return false;
+        return !GAME_OPTIONS.resinOptions.resinUsage || player.getInventory().payItem(220007, amount);
     }
 
-    public synchronized void addResin(int amount) {
-        // Check if resin enabled.
-        if (!GAME_OPTIONS.resinOptions.resinUsage) {
+    public void addResin(int amount) {
+        tryAddResin(amount);
+    }
+
+    /** Reject the whole refill if it would consume an item without granting its full value. */
+    public synchronized boolean tryAddResin(int amount) {
+        if (!GAME_OPTIONS.resinOptions.resinUsage || amount <= 0) return false;
+        settleIfDue();
+        int current = balance();
+        if (amount > PROP_PLAYER_RESIN.getMax() - current
+                || !player.setProperty(PROP_PLAYER_RESIN, current + amount)) return false;
+        updateTimer(Utils.getCurrentSeconds());
+        notifyChange();
+        return true;
+    }
+
+    /** Apply all elapsed intervals, keeping the next deadline anchored to the saved clock. */
+    private void refresh(int now, boolean send) {
+        int current = balance();
+        int next = player.getNextResinRefresh();
+        if (current >= cap() || next <= 0) {
+            // Clearing a stale deadline must never reduce a manually overfilled balance.
+            updateTimer(now);
+            if (send && next != player.getNextResinRefresh()) notifyChange();
             return;
         }
+        if (now < next) return;
 
-        // Add resin.
-        int currentResin = this.player.getProperty(PlayerProperty.PROP_PLAYER_RESIN);
-        int newResin = currentResin + amount;
-        this.player.setProperty(PlayerProperty.PROP_PLAYER_RESIN, newResin);
-
-        // Stop recharging if player is now at or over the cap.
-        if (newResin >= GAME_OPTIONS.resinOptions.cap) {
-            this.player.setNextResinRefresh(0);
-        }
-
-        // Send packets.
-        this.player.sendPacket(new PacketResinChangeNotify(this.player));
+        int period = interval();
+        int gained = Math.min(cap() - current, 1 + (now - next) / period);
+        if (!player.setProperty(PROP_PLAYER_RESIN, current + gained, send)) return;
+        player.setNextResinRefresh(balance() >= cap() ? 0 : next + gained * period);
+        if (send) notifyChange();
     }
 
-    /********************
-     * Recharge resin.
-     ********************/
     public synchronized void rechargeResin() {
-        // Check if resin enabled.
-        if (!GAME_OPTIONS.resinOptions.resinUsage) {
-            return;
-        }
-
-        int currentResin = this.player.getProperty(PlayerProperty.PROP_PLAYER_RESIN);
-        int currentTime = Utils.getCurrentSeconds();
-
-        // Make sure we are currently in "recharging mode".
-        // This is denoted by Player.nextResinRefresh being greater than 0.
-        if (this.player.getNextResinRefresh() <= 0) {
-            return;
-        }
-
-        // Determine if we actually need to recharge yet.
-        if (currentTime < this.player.getNextResinRefresh()) {
-            return;
-        }
-
-        // Calculate how much resin we need to refill and update player.
-        // Note that this can be more than one in case the player
-        // logged off with uncapped resin and is now logging in again.
-        int recharge =
-                1
-                        + (int)
-                                ((currentTime - this.player.getNextResinRefresh())
-                                        / GAME_OPTIONS.resinOptions.rechargeTime);
-        int newResin = Math.min(GAME_OPTIONS.resinOptions.cap, currentResin + recharge);
-        int resinChange = newResin - currentResin;
-
-        this.player.setProperty(PlayerProperty.PROP_PLAYER_RESIN, newResin);
-
-        // Calculate next recharge time.
-        // Set to zero to disable recharge (because on/over cap.)
-        if (newResin >= GAME_OPTIONS.resinOptions.cap) {
-            this.player.setNextResinRefresh(0);
-        } else {
-            int nextRecharge =
-                    this.player.getNextResinRefresh() + resinChange * GAME_OPTIONS.resinOptions.rechargeTime;
-            this.player.setNextResinRefresh(nextRecharge);
-        }
-
-        // Send packets.
-        this.player.sendPacket(new PacketResinChangeNotify(this.player));
+        if (GAME_OPTIONS.resinOptions.resinUsage) refresh(Utils.getCurrentSeconds(), true);
     }
 
-    /********************
-     * Player login.
-     ********************/
+    /** Player sends the initial property snapshot and resin notification after this step. */
     public synchronized void onPlayerLogin() {
-        // If resin usage is disabled, set resin to cap.
         if (!GAME_OPTIONS.resinOptions.resinUsage) {
-            this.player.setProperty(PlayerProperty.PROP_PLAYER_RESIN, GAME_OPTIONS.resinOptions.cap);
-            this.player.setNextResinRefresh(0);
+            player.setProperty(PROP_PLAYER_RESIN, cap(), false);
+            player.setNextResinRefresh(0);
+            return;
         }
+        player.getProperties().putIfAbsent(PROP_PLAYER_RESIN.getId(), cap());
+        refresh(Utils.getCurrentSeconds(), false);
+    }
 
-        // In case server administrators change the resin cap while players are capped,
-        // we need to restart recharging here.
-        int currentResin = this.player.getProperty(PlayerProperty.PROP_PLAYER_RESIN);
-        int currentTime = Utils.getCurrentSeconds();
-
-        if (currentResin < GAME_OPTIONS.resinOptions.cap && this.player.getNextResinRefresh() == 0) {
-            this.player.setNextResinRefresh(currentTime + GAME_OPTIONS.resinOptions.rechargeTime);
-        }
-
-        // Send initial notifications on logon.
-        this.player.sendPacket(new PacketResinChangeNotify(this.player));
+    public synchronized void resetBuyCount(boolean notify) {
+        if (player.getResinBuyCount() == 0) return;
+        player.setResinBuyCount(0);
+        if (notify) notifyChange();
     }
 
     public int buy() {
-        if (this.player.getResinBuyCount() >= MAX_RESIN_BUYING_COUNT) {
-            return RetcodeOuterClass.Retcode.RET_RESIN_BOUGHT_COUNT_EXCEEDED_VALUE;
+        // Inventory operations that grant resin already acquire these locks in this order.
+        synchronized (player.getInventory()) {
+            synchronized (this) {
+                if (!GAME_OPTIONS.resinOptions.resinUsage) return Retcode.RET_RESIN_OPENSTATE_OFF_VALUE;
+                int bought = player.getResinBuyCount();
+                if (bought < 0 || bought >= MAX_RESIN_BUYING_COUNT) {
+                    return Retcode.RET_RESIN_BOUGHT_COUNT_EXCEEDED_VALUE;
+                }
+                settleIfDue();
+                if (balance() > PROP_PLAYER_RESIN.getMax() - AMOUNT_TO_ADD) {
+                    return Retcode.RET_RESIN_EXCEED_LIMIT_VALUE;
+                }
+                int price = HCOIN_NUM_TO_BUY_RESIN[bought];
+                int primogems = player.getPrimogems();
+                if (primogems < price || !player.setPrimogems(primogems - price)) {
+                    return Retcode.RET_HCOIN_NOT_ENOUGH_VALUE;
+                }
+                player.setResinBuyCount(bought + 1);
+                if (!tryAddResin(AMOUNT_TO_ADD)) {
+                    player.setResinBuyCount(bought);
+                    player.setPrimogems(primogems);
+                    return Retcode.RET_RESIN_GAIN_FAILED_VALUE;
+                }
+                player.setProperty(PlayerProperty.PROP_PLAYER_WAIT_SUB_HCOIN, 0);
+                player.sendPacket(
+                        new PacketItemAddHintNotify(new GameItem(106, AMOUNT_TO_ADD), ActionReason.BuyResin));
+                return 0;
+            }
         }
-
-        var res =
-                this.player
-                        .getInventory()
-                        .payItem(201, HCOIN_NUM_TO_BUY_RESIN[this.player.getResinBuyCount()]);
-        if (!res) {
-            return RetcodeOuterClass.Retcode.RET_HCOIN_NOT_ENOUGH_VALUE;
-        }
-
-        this.player.setResinBuyCount(this.player.getResinBuyCount() + 1);
-        this.player.setProperty(PlayerProperty.PROP_PLAYER_WAIT_SUB_HCOIN, 0);
-        this.addResin(AMOUNT_TO_ADD);
-        this.player.sendPacket(
-                new PacketItemAddHintNotify(new GameItem(106, AMOUNT_TO_ADD), ActionReason.BuyResin));
-
-        return 0;
     }
 }

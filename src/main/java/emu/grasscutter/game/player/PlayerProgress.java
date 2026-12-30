@@ -37,6 +37,9 @@ public class PlayerProgress {
     @Setter private boolean allScenePointsUnlocked;
     @Setter private int dailyTaskFilterCity;
     private emu.grasscutter.game.dailytask.DailyCommissionBoard dailyCommissionBoard;
+    @Setter private long roleCombatFortuneDay;
+    @Setter private int roleCombatBgm;
+    @Setter private boolean roleCombatShowCard;
     @Setter private int fontaineOfferingLevel;
     @Setter private boolean fontaineOfferingInteracted;
     private java.util.Set<Integer> fontaineOfferingRewards;

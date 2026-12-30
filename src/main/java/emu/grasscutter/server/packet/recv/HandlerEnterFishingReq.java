@@ -13,6 +13,7 @@ public final class HandlerEnterFishingReq extends PacketHandler {
         var request = EnterFishingReq.parseFrom(payload);
         int id = request.getFishPoolId();
         var pool = GadgetFishPool.find(session.getPlayer(), id);
-        session.send(new PacketEnterFishingRsp(id, pool != null));
+        var fishing = session.getPlayer().getTeamManager().getFishing();
+        session.send(new PacketEnterFishingRsp(id, fishing.enter(pool)));
     }
 }

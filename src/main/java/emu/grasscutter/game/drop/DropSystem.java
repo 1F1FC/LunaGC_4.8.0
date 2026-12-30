@@ -155,15 +155,14 @@ public final class DropSystem extends BaseGameSystem {
         return handleChestDrop(dropId, 1, bornFrom);
     }
 
-    public boolean handleBossChestDrop(String dropTag, Player player) {
+    /** Resolve the drop before payment so a missing table can fall back without charging twice. */
+    public List<GameItem> rollBossChestDrop(String dropTag, Player player) {
         int dropId = queryDropData(dropTag, bossLevel[player.getWorldLevel()], chestReward);
-        if (!dropTable.containsKey(dropId)) return false;
         var dropData = dropTable.get(dropId);
+        if (dropData == null) return List.of();
         List<GameItem> items = new ArrayList<>();
         processDrop(dropData, 1, items);
-        player.getInventory().addItems(items, ActionReason.OpenWorldBossChest);
-        player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(items));
-        return true;
+        return items;
     }
 
     private void processDrop(DropTableData dropData, int count, List<GameItem> items) {

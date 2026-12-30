@@ -11,5 +11,6 @@ public final class HandlerExitFishingReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         ExitFishingReq.parseFrom(payload);
         session.send(new PacketExitFishingRsp());
+        session.getPlayer().getTeamManager().getFishing().exit();
     }
 }

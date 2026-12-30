@@ -7,12 +7,18 @@ import com.google.gson.*;
 import com.google.protobuf.*;
 import emu.grasscutter.config.Configuration;
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.GameDepot;
+import emu.grasscutter.data.ResourceLoader.AvatarConfig;
+import emu.grasscutter.data.binout.AbilityEmbryoEntry;
 import emu.grasscutter.data.binout.config.ConfigGlobalCombat;
 import emu.grasscutter.data.excels.*;
+import emu.grasscutter.data.excels.avatar.*;
 import emu.grasscutter.data.excels.monster.MonsterData;
 import emu.grasscutter.data.excels.scene.SceneData;
+import emu.grasscutter.game.avatar.*;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.entity.gadget.*;
+import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.quest.QuestManager;
@@ -24,10 +30,15 @@ import emu.grasscutter.scripts.*;
 import emu.grasscutter.scripts.data.*;
 import emu.grasscutter.server.packet.recv.*;
 import emu.grasscutter.server.packet.send.PacketOpenStateUpdateNotify;
+import emu.grasscutter.server.packet.send.PacketSceneTeamUpdateNotify;
+import emu.grasscutter.utils.JsonUtils;
+import emu.grasscutter.utils.Utils;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FishingV107Test {
     static Descriptors.FileDescriptor schema;
@@ -167,6 +178,7 @@ class FishingV107Test {
         env.router.registerPacketHandler(HandlerEnterFishingReq.class);
         env.router.registerPacketHandler(HandlerStartFishingReq.class);
         env.router.registerPacketHandler(HandlerExitFishingReq.class);
+        env.router.registerPacketHandler(HandlerFishCastRodReq.class);
     }
 
     @AfterEach
@@ -389,28 +401,499 @@ class FishingV107Test {
         assertEquals(2, block.groups.size());
     }
 
+    private void party(int traveler, int... members) throws Exception {
+        var p = env.player;
+        p.setMainCharacterId(traveler);
+        set(p, Player.class, "avatars", new AvatarStorage(p));
+        set(world, World.class, "players", List.of(p));
+        set(scene, Scene.class, "weaponEntities", new HashMap<Integer, GameEntity>());
+        p.team.getActiveTeam().clear();
+        var ids = new LinkedHashSet<Integer>();
+        for (int member : members) ids.add(member);
+        ids.add(traveler);
+        var gson = new Gson();
+        for (int id : ids) {
+            var avatar = new Avatar();
+            set(avatar, Avatar.class, "owner", p);
+            set(avatar, Avatar.class, "avatarId", id);
+            set(avatar, Avatar.class, "guid", (1L << 32) + id);
+            set(avatar, Avatar.class, "avatarData", new AvatarData());
+            set(avatar, Avatar.class, "proudSkillList", Set.of());
+            set(
+                    avatar,
+                    Avatar.class,
+                    "skillDepot",
+                    gson.fromJson("{\"skills\":[],\"talents\":[]}", AvatarSkillDepotData.class));
+            avatar.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 100);
+            var weapon =
+                    new GameItem(
+                            gson.fromJson(
+                                    "{\"id\":11101,\"itemType\":\"ITEM_WEAPON\",\"equipType\":\"EQUIP_WEAPON\",\"gadgetId\":50011101}",
+                                    ItemData.class));
+            set(weapon, GameItem.class, "guid", (2L << 32) + id);
+            avatar.getEquips().put(EquipType.EQUIP_WEAPON.getValue(), weapon);
+            p.getAvatars().getAvatars().put(id, avatar);
+        }
+        for (int id : members) {
+            var avatar = p.getAvatars().getAvatarById(id);
+            p.team.getCurrentTeamInfo().addAvatar(avatar);
+            p.team.getActiveTeam().add(new EntityAvatar(scene, avatar));
+        }
+        var current = p.team.getCurrentAvatarEntity();
+        scene.entities.put(current.getId(), current);
+    }
+
     private Message request(int opcode, String name, int reply, String raw, int... fields)
             throws Exception {
+        dispatch(opcode, name, fields);
+        assertEquals(1, env.player.packets.size());
+        return decode(raw, reply, env.player.packets.get(0));
+    }
+
+    private void dispatch(int opcode, String name, int... fields) {
         var msg = DynamicMessage.newBuilder(schema.findMessageTypeByName(name));
         for (int i = 0; i < fields.length; i += 2)
             msg.setField(msg.getDescriptorForType().findFieldByNumber(fields[i]), fields[i + 1]);
         env.player.packets.clear();
         env.router.handle(env.session, opcode, new byte[0], msg.build().toByteArray());
-        assertEquals(1, env.player.packets.size());
-        return decode(raw, reply, env.player.packets.get(0));
+    }
+
+    private Message startFishing(int... fields) throws Exception {
+        dispatch(8846, "JLMEEBPOPAM", fields);
+        var team = env.player.team;
+        assertEquals(3, env.player.packets.size());
+        assertTrue(
+                abilityHashes(0, team.getEntity().getId())
+                        .contains(Utils.abilityHash("Avatar_Common_Fishing_OnTeam")));
+        var avatar = abilityHashes(1, team.getCurrentAvatarEntity().getId());
+        for (var name :
+                List.of(
+                        "Avatar_Common_Fishing",
+                        "Avatar_Common_Fishing_Cast",
+                        "Avatar_Common_Fishing_SelectBait",
+                        "Avatar_Common_Fishing_RequestQuit"))
+            assertEquals(1, Collections.frequency(avatar, Utils.abilityHash(name)), name);
+        return decode("IJFCLLFGLFL", 3344, env.player.packets.get(2));
+    }
+
+    private void checkRemoval(int offset, EntityAvatar traveler) throws Exception {
+        assertFalse(
+                abilityHashes(offset, traveler.getId())
+                        .contains(Utils.abilityHash("Avatar_Common_Fishing")));
+        assertFalse(
+                abilityHashes(offset + 1, env.player.team.getEntity().getId())
+                        .contains(Utils.abilityHash("Avatar_Common_Fishing_OnTeam")));
+    }
+
+    private void exitFishing() throws Exception {
+        var traveler = env.player.team.getCurrentAvatarEntity();
+        dispatch(218, "NMJHJDBMDDK");
+        assertEquals(0, field(decode("LLMAEDFGECB", 28937, env.player.packets.get(0)), 11));
+        checkRemoval(1, traveler);
+    }
+
+    private Message cast(Position pos) throws Exception {
+        return cast(pos, false);
+    }
+
+    private Message cast(Position pos, boolean endsVisit) throws Exception {
+        var msg = DynamicMessage.newBuilder(schema.findMessageTypeByName("HFPGBNPBBCK"));
+        var target = msg.getDescriptorForType().findFieldByNumber(3);
+        var vector = DynamicMessage.newBuilder(target.getMessageType());
+        vector.setField(target.getMessageType().findFieldByNumber(1), pos.getX());
+        vector.setField(target.getMessageType().findFieldByNumber(2), pos.getY());
+        vector.setField(target.getMessageType().findFieldByNumber(3), pos.getZ());
+        msg.setField(target, vector.build());
+        env.player.packets.clear();
+        env.router.handle(env.session, 4569, new byte[0], msg.build().toByteArray());
+        assertEquals(endsVisit ? 3 : 1, env.player.packets.size());
+        if (endsVisit) checkRemoval(0, env.player.team.getCurrentAvatarEntity());
+        return decode("CABKJMLJCPM", 4490, env.player.packets.get(endsVisit ? 2 : 0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void travelerIsOnSceneBeforeTheDialogAndOriginalPartyReturns(boolean inParty) throws Exception {
+        int main = inParty ? 10000005 : 10000007;
+        party(main, 10000003, 10000021, inParty ? main : 10000006, 10000014);
+        var p = env.player;
+        var team = p.team;
+        var savedParty = List.copyOf(team.getCurrentTeamInfo().getAvatars());
+        team.getTeamResonances().add(10301);
+        var original = List.copyOf(team.getActiveTeam());
+        var previous = team.getCurrentAvatarEntity();
+        var pool = spawn(3, 133003052, 52001);
+        int id = pool.getId();
+        set(p, Player.class, "playerProgress", new PlayerProgress());
+        set(p, Player.class, "questManager", new QuestManager(p));
+        env.router.registerPacketHandler(HandlerGadgetInteractReq.class);
+
+        dispatch(1214, "OBPCEKINCLP", 7, pool.getGadgetId(), 8, id);
+        var traveler = team.getCurrentAvatarEntity();
+        assertSame(p.getAvatars().getAvatarById(main), traveler.getAvatar());
+        assertFalse(scene.isInScene(previous));
+        assertTrue(scene.isInScene(traveler));
+        assertEquals(4, team.getActiveTeam().size());
+        assertTrue(team.getTeamResonances().contains(10301));
+        assertEquals(savedParty, team.getCurrentTeamInfo().getAvatars());
+        int offset = inParty ? 0 : 1;
+        assertEquals(4 + offset, p.packets.size());
+        if (!inParty) {
+            var teamNotify = decode("LDJGKFHNINH", 29164, p.packets.get(0));
+            var actors = (List<?>) field(teamNotify, 8);
+            assertEquals(4, actors.size());
+            assertEquals(traveler.getId(), field((Message) actors.get(0), 3));
+        }
+        var appear = decode("LHNIPONJCPF", 21014, p.packets.get(1 + offset));
+        assertEquals(3, ((Descriptors.EnumValueDescriptor) field(appear, 4)).getNumber());
+        assertEquals(previous.getId(), field(appear, 12));
+        var actor = (Message) ((List<?>) field(appear, 8)).get(0);
+        assertEquals(main, field((Message) field(actor, 10), 2));
+        var switched = decode("POACFOCHLFG", 8970, p.packets.get(2 + offset));
+        assertEquals(traveler.getAvatar().getGuid(), field(switched, 14));
+        var dialog = decode("NFLDDMGJNPB", 20442, p.packets.get(3 + offset));
+        assertEquals(0, field(dialog, 10));
+        assertEquals(id, field(dialog, 3));
+
+        for (int i = 0; i < 2; i++) {
+            assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, id), 6));
+        }
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
+        var started = startFishing(8, id);
+        assertEquals(0, field(started, 13));
+        assertEquals(id, field(started, 12));
+        assertEquals(0, field(cast(pool.getPosition()), 11));
+        assertEquals(11004, field(cast(new Position()), 11));
+        exitFishing();
+        assertSame(previous, team.getCurrentAvatarEntity());
+        assertTrue(scene.isInScene(previous));
+        assertFalse(scene.isInScene(traveler));
+        assertEquals(original, team.getActiveTeam());
+        assertTrue(team.getTeamResonances().contains(10301));
+        assertEquals(savedParty, team.getCurrentTeamInfo().getAvatars());
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
+        assertEquals(0, field(request(218, "NMJHJDBMDDK", 28937, "LLMAEDFGECB"), 11));
+    }
+
+    private List<Integer> abilityHashes(int packet, int entityId) throws Exception {
+        var notify = decode("MBABEFKJIEM", 81, env.player.packets.get(packet));
+        assertEquals(entityId, field(notify, 1));
+        return abilityHashes((Message) field(notify, 7));
+    }
+
+    private List<Integer> abilityHashes(Message block) {
+        var hashes = new ArrayList<Integer>();
+        for (var value : (List<?>) field(block, 1)) {
+            var embryo = (Message) value;
+            assertTrue(embryo.getUnknownFields().asMap().isEmpty());
+            assertEquals(hashes.size() + 1, field(embryo, 1));
+            assertEquals(Utils.abilityHash("Default"), field(embryo, 3));
+            hashes.add((Integer) field(embryo, 2));
+        }
+        return hashes;
+    }
+
+    @Test
+    void correctedHydroAndOtherTravelerGroupsKeepTheirConfiguredAbilities() throws Exception {
+        var groups =
+                JsonUtils.loadToMap(
+                        Path.of(
+                                "resources/BinOutput/AbilityGroup/AbilityGroup_Other_PlayerElementAbility.json"),
+                        String.class,
+                        AvatarConfig.class);
+        var depot = new AvatarSkillDepotData();
+        for (var group : groups.entrySet()) {
+            if (group.getKey().endsWith("_Water")) continue;
+            var names = group.getValue().abilities.stream().map(Object::toString).toArray(String[]::new);
+            depot.setAbilities(new AbilityEmbryoEntry(group.getKey(), names));
+            assertEquals(
+                    Arrays.stream(names).map(Utils::abilityHash).toList(),
+                    depot.getAbilities(),
+                    group.getKey());
+        }
+        var names =
+                new String[] {"Avatar_PlayerBoy_Water_WeaponHide", "Avatar_PlayerBoy_ExtraAttack_Water"};
+        depot.setAbilities(new AbilityEmbryoEntry("Avatar_Player_AbilityGroup_Boy_Water", names));
+        assertEquals(Arrays.stream(names).map(Utils::abilityHash).toList(), depot.getAbilities());
+    }
+
+    private List<Integer> sceneAbilities(int index) throws Exception {
+        var packet = new PacketSceneTeamUpdateNotify(env.player);
+        var update = decode("LDJGKFHNINH", 29164, packet);
+        var actor = (Message) ((List<?>) field(update, 8)).get(index);
+        assertEquals(env.player.team.getActiveTeam().get(index).getId(), field(actor, 3));
+        return abilityHashes((Message) field(actor, 15));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {503, 703})
+    void hydroTravelerUsesOnlyValidAbilitiesOnLoginAndAfterFishing(int depotId) throws Exception {
+        int main = depotId == 503 ? 10000005 : 10000007;
+        party(main, 10000093, 10000089, 10000096, main);
+        var traveler = env.player.team.getActiveTeam().get(3).getAvatar();
+        var previousGroups = GameDepot.getPlayerAbilities();
+        var depots = GameData.getAvatarSkillDepotDataMap();
+        var previousDepot = depots.get(depotId);
+        try {
+            GameDepot.setPlayerAbilities(
+                    JsonUtils.loadToMap(
+                            Path.of(
+                                    "resources/BinOutput/AbilityGroup/AbilityGroup_Other_PlayerElementAbility.json"),
+                            String.class,
+                            AvatarConfig.class));
+            var depot =
+                    Arrays.stream(new Gson().fromJson(rows("AvatarSkillDepot"), AvatarSkillDepotData[].class))
+                            .filter(d -> d.getId() == depotId)
+                            .findFirst()
+                            .orElseThrow();
+            depot.onLoad();
+            depots.put(depotId, depot);
+            set(traveler, Avatar.class, "talentIdList", Set.of());
+            set(traveler, Avatar.class, "skillDepotId", depotId);
+            set(traveler, Avatar.class, "skillDepot", depot);
+
+            var login = sceneAbilities(3);
+            for (var invalid :
+                    List.of(
+                            "Avatar_Player_Water_ElementalBurst_CameraExit",
+                            "Avatar_Player_Water_ElementalBurst_WeaponDisplay")) {
+                assertFalse(login.contains(Utils.abilityHash(invalid)), "Missing 4.8 resource: " + invalid);
+            }
+            var expected =
+                    List.of(
+                            main == 10000005
+                                    ? "Avatar_PlayerBoy_ExtraAttack_Water"
+                                    : "Avatar_PlayerGirl_ExtraAttack_Water",
+                            "Avatar_PlayerBoy_ElementalArt_Water",
+                            "Avatar_Player_Water_ElementalBurst_Initiate",
+                            "Avatar_PlayerBoy_Core_Heal",
+                            "Avatar_PlayerBoy_Water_WeaponHide",
+                            "Avatar_PlayerBoy_ElementalArt_Water_ElemBall");
+            var definitions = new HashSet<String>();
+            var file =
+                    Path.of(
+                            "resources/BinOutput/Ability/Temp/AvatarAbilities/ConfigAbility_Avatar_Player_Water.json");
+            for (var row : JsonParser.parseString(Files.readString(file)).getAsJsonArray()) {
+                var data = row.getAsJsonObject().getAsJsonObject("Default");
+                if (data.has("isDynamicAbility") && data.get("isDynamicAbility").getAsBoolean())
+                    definitions.add(data.get("abilityName").getAsString());
+            }
+            assertTrue(definitions.containsAll(expected));
+            var expectedHashes = expected.stream().map(Utils::abilityHash).toList();
+            assertEquals(expectedHashes, depot.getAbilities());
+            assertTrue(login.containsAll(expectedHashes));
+            assertFalse(login.contains(Utils.abilityHash("Avatar_Common_Fishing")));
+            var pool = spawn(3, 133003052, 52001);
+            dispatch(28283, "OGIMKMOEEPE", 9, pool.getId());
+            assertEquals(0, field(startFishing(8, pool.getId()), 13));
+            var during = sceneAbilities(3);
+            assertTrue(during.containsAll(login));
+            assertEquals(13, during.size() - login.size());
+            exitFishing();
+            assertEquals(login, sceneAbilities(3));
+        } finally {
+            GameDepot.setPlayerAbilities(previousGroups);
+            if (previousDepot == null) depots.remove(depotId);
+            else depots.put(depotId, previousDepot);
+        }
+    }
+
+    @Test
+    void startSuppliesFishingSkillsAndExitRestoresBothAbilityBlocks() throws Exception {
+        party(10000007, 10000007, 10000003);
+        var team = env.player.team;
+        var traveler = team.getCurrentAvatarEntity();
+        var other = team.getActiveTeam().get(1);
+        var pool = spawn(3, 133003052, 52001);
+        team.getTeamAbilityEmbryos().add("existingTeamAbility");
+        var original = traveler.getAbilityControlBlock();
+        var teamOriginal = team.getAbilityControlBlock();
+        var teammateOriginal = other.getAbilityControlBlock();
+        var expected = new ArrayList<Integer>();
+        original.getAbilityEmbryoListList().forEach(e -> expected.add(e.getAbilityNameHash()));
+        // The 4.8 fishing resource marks the avatar abilities dynamic. Rod, float and
+        // projectile abilities belong to gadgets and must never be attached to the avatar.
+        var config = Path.of("resources/BinOutput/Ability/Temp/ConfigAbility_Fishing.json");
+        for (var entry : JsonParser.parseString(Files.readString(config)).getAsJsonArray()) {
+            var data = entry.getAsJsonObject().getAsJsonObject("Default");
+            if (data.has("isDynamicAbility") && data.get("isDynamicAbility").getAsBoolean())
+                expected.add(Utils.abilityHash(data.get("abilityName").getAsString()));
+        }
+        assertEquals(original.getAbilityEmbryoListCount() + 13, expected.size());
+        var expectedTeam = new ArrayList<Integer>();
+        teamOriginal.getAbilityEmbryoListList().forEach(e -> expectedTeam.add(e.getAbilityNameHash()));
+        expectedTeam.add(Utils.abilityHash("Avatar_Common_Fishing_OnTeam"));
+
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        assertEquals(original, traveler.getAbilityControlBlock());
+        assertEquals(teamOriginal, team.getAbilityControlBlock());
+        dispatch(8846, "JLMEEBPOPAM", 8, pool.getId());
+        assertEquals(
+                3, env.player.packets.size(), "Expected team and avatar updates plus StartFishingRsp");
+        assertEquals(expectedTeam, abilityHashes(0, team.getEntity().getId()));
+        assertEquals(expected, abilityHashes(1, traveler.getId()));
+        assertEquals(0, field(decode("IJFCLLFGLFL", 3344, env.player.packets.get(2)), 13));
+        assertEquals(teammateOriginal, other.getAbilityControlBlock());
+        assertEquals(
+                expected,
+                traveler.getAbilityControlBlock().getAbilityEmbryoListList().stream()
+                        .map(e -> e.getAbilityNameHash())
+                        .toList());
+        assertEquals(
+                expectedTeam,
+                team.getAbilityControlBlock().getAbilityEmbryoListList().stream()
+                        .map(e -> e.getAbilityNameHash())
+                        .toList());
+
+        // Retrying start must not reapply the start trigger or reset casting.
+        assertEquals(0, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, pool.getId()), 13));
+        dispatch(218, "NMJHJDBMDDK");
+        assertEquals(3, env.player.packets.size());
+        assertEquals(0, field(decode("LLMAEDFGECB", 28937, env.player.packets.get(0)), 11));
+        assertEquals(
+                expected.subList(0, original.getAbilityEmbryoListCount()),
+                abilityHashes(1, traveler.getId()));
+        assertEquals(
+                expectedTeam.subList(0, teamOriginal.getAbilityEmbryoListCount()),
+                abilityHashes(2, team.getEntity().getId()));
+        assertEquals(original, traveler.getAbilityControlBlock());
+        assertEquals(teamOriginal, team.getAbilityControlBlock());
+    }
+
+    @Test
+    void cancelDoesNotAttachSkillsAndWalkingAwayClearsThemOnEveryVisit() throws Exception {
+        party(10000005, 10000005);
+        var p = env.player;
+        var traveler = p.team.getCurrentAvatarEntity();
+        var pool = spawn(3, 133003052, 52001);
+        var original = traveler.getAbilityControlBlock();
+        var teamOriginal = p.team.getAbilityControlBlock();
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        assertEquals(0, field(request(218, "NMJHJDBMDDK", 28937, "LLMAEDFGECB"), 11));
+        for (int i = 0; i < 2; i++) {
+            p.position.set(pool.getPosition());
+            assertEquals(0, field(startFishing(8, pool.getId()), 13));
+            p.packets.clear();
+            p.position.set(0, 0, 0);
+            p.team.getFishing().tick();
+            p.team.getFishing().tick();
+            assertEquals(2, p.packets.size());
+            checkRemoval(0, traveler);
+            assertEquals(original, traveler.getAbilityControlBlock());
+            assertEquals(teamOriginal, p.team.getAbilityControlBlock());
+        }
+    }
+
+    @Test
+    void selectedTravelerCanStartWithOnlyTheConfiguredPoolNumber() throws Exception {
+        party(10000007, 10000007, 10000003);
+        var pool = spawn(3, 133003052, 52001);
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        var started = startFishing(8, 1001);
+        assertEquals(1001, field(started, 12));
+        assertEquals(0, field(started, 13));
+        exitFishing();
+    }
+
+    @Test
+    void standaloneStartStillRequiresTheSelectedTravelerAndAnAccessiblePool() throws Exception {
+        party(10000007, 10000003, 10000007);
+        var pool = spawn(3, 133003052, 52001);
+        int id = pool.getId();
+        assertEquals(11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id), 13));
+        var traveler = env.player.getAvatars().getAvatarById(10000007);
+        env.player.team.changeAvatar(traveler.getGuid());
+        env.player.getOpenStates().put(1410, 0);
+        assertEquals(11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id), 13));
+        env.player.getOpenStates().put(1410, 1);
+        assertEquals(0, field(startFishing(8, id), 13));
+        assertEquals(0, field(cast(pool.getPosition()), 11));
+    }
+
+    @Test
+    void startCannotJumpPoolsOrKeepAStalePoolAfterUnload() throws Exception {
+        party(10000005, 10000005);
+        var pool = spawn(3, 133303151, 151001);
+        var other = spawn(3, 133303151, 151002);
+        env.player.position.set(pool.getPosition());
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        env.player.position.set(other.getPosition());
+        assertEquals(
+                11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, other.getId()), 13));
+        assertEquals(0, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, other.getId()), 6));
+        assertEquals(0, field(startFishing(8, other.getId()), 13));
+        scene.removeEntity(other, VisionType.VISION_TYPE_REMOVE);
+        assertEquals(11002, field(cast(other.getPosition(), true), 11));
+        assertEquals(11001, field(cast(other.getPosition()), 11));
+    }
+
+    @Test
+    void deadTravelerIsNotRevivedAndDoesNotDisplaceTheActiveCharacter() throws Exception {
+        party(10000005, 10000003);
+        var p = env.player;
+        var previous = p.team.getCurrentAvatarEntity();
+        var traveler = p.getAvatars().getAvatarById(10000005);
+        traveler.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, 0);
+        var pool = spawn(3, 133003052, 52001);
+        assertEquals(
+                11002, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, pool.getId()), 6));
+        assertEquals(0f, traveler.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP));
+        assertSame(previous, p.team.getCurrentAvatarEntity());
+        assertTrue(scene.isInScene(previous));
+    }
+
+    @Test
+    void directEntryAndAbandonedSessionRestoreTheOriginalActor() throws Exception {
+        party(10000005, 10000003);
+        var team = env.player.team;
+        var previous = team.getCurrentAvatarEntity();
+        var pool = spawn(3, 133003052, 52001);
+        for (int i = 0; i < 2; i++) {
+            env.player.position.set(pool.getPosition());
+            dispatch(28283, "OGIMKMOEEPE", 9, pool.getId());
+            assertEquals(10000005, team.getCurrentAvatarEntity().getEntityTypeId());
+            env.player.position.set(0, 0, 0);
+            team.getFishing().tick();
+            assertSame(previous, team.getCurrentAvatarEntity());
+            assertEquals(1, team.getActiveTeam().size());
+            assertEquals(
+                    11002, field(request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, pool.getId()), 13));
+        }
+        assertEquals(2, scene.getWeaponEntities().size());
+    }
+
+    @Test
+    void leavingTheSceneRestoresSelectionWithoutSpawningIntoTheOldScene() throws Exception {
+        party(10000005, 10000003, 10000005);
+        var p = env.player;
+        var pool = spawn(3, 133003052, 52001);
+        dispatch(28283, "OGIMKMOEEPE", 9, pool.getId());
+        assertEquals(1, p.team.getCurrentCharacterIndex());
+        var traveler = p.team.getCurrentAvatarEntity();
+        var original = traveler.getAbilityControlBlock();
+        var teamOriginal = p.team.getAbilityControlBlock();
+        assertEquals(0, field(startFishing(8, pool.getId()), 13));
+        p.packets.clear();
+        p.team.getFishing().leaveScene();
+        assertTrue(p.packets.isEmpty());
+        assertEquals(original, traveler.getAbilityControlBlock());
+        assertEquals(teamOriginal, p.team.getAbilityControlBlock());
+        assertEquals(0, p.team.getCurrentCharacterIndex());
+        assertEquals(11001, field(cast(pool.getPosition()), 11));
     }
 
     @Test
     void enterStartExitUse4_8PacketsAndRejectUnavailablePools() throws Exception {
+        party(10000005, 10000005);
         var pool = spawn(3, 133003052, 52001);
         int id = pool.getId();
         var entered = request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, id);
         assertEquals(id, field(entered, 8));
         assertEquals(0, field(entered, 6));
-        var started = request(8846, "JLMEEBPOPAM", 3344, "IJFCLLFGLFL", 8, id, 6, 0x04000007);
+        var started = startFishing(8, id, 6, 0x04000007);
         assertEquals(id, field(started, 12));
         assertEquals(0, field(started, 13));
-        assertEquals(0, field(request(218, "NMJHJDBMDDK", 28937, "LLMAEDFGECB"), 11));
+        exitFishing();
         env.player.getOpenStates().put(1410, 0);
         assertEquals(11002, field(request(28283, "OGIMKMOEEPE", 2652, "KHOADHAOJGN", 9, id), 6));
         env.player.getOpenStates().put(1410, 1);
@@ -456,6 +939,7 @@ class FishingV107Test {
 
     @Test
     void restoredFontaineGroupLoadsInteractsAndUnloadsByPlayerDistance() throws Exception {
+        party(10000007, 10000007);
         var meta = SceneMeta.of(3);
         var block = meta.blocks.get(3401).load(3, meta.context);
         var group = block.groups.get(133401305);
@@ -500,11 +984,12 @@ class FishingV107Test {
             assertTrue(scene.isInScene(pool));
             env.player.position.set(0, 0, 0);
             scene.checkGroups();
-            assertTrue(scene.entities.isEmpty());
+            assertEquals(
+                    List.of(env.player.team.getCurrentAvatarEntity()), List.copyOf(scene.entities.values()));
             assertTrue(scene.getLoadedGroups().isEmpty());
             env.player.position.set(3752, 440, 4262);
             scene.checkGroups();
-            assertEquals(1, scene.entities.size());
+            assertEquals(2, scene.entities.size());
             assertNotSame(pool, scene.getEntityByConfigId(305001, group.id));
         } finally {
             grids.remove(3);
