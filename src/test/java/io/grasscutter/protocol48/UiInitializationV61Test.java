@@ -96,6 +96,7 @@ class UiInitializationV61Test {
 
     public static class TestInventory extends Inventory {
         int grants;
+        List<Integer> lastItems;
 
         TestInventory() {
             super(null);
@@ -104,6 +105,7 @@ class UiInitializationV61Test {
         @Override
         public void addItems(Collection<GameItem> items, ActionReason reason) {
             grants++;
+            lastItems = items.stream().map(GameItem::getItemId).toList();
         }
     }
 
@@ -301,11 +303,181 @@ class UiInitializationV61Test {
         var nativeInfo =
                 parse(SCHEMA, "LIINDPHHHJF", Protocol48.outbound("DailyTaskInfo", info.toByteArray()));
         assertEquals(10106, field(nativeInfo, 2)); // native +0x2c feeds DailyTask Excel lookup
-        assertEquals(2112, field(nativeInfo, 10));
-        assertEquals(6, field(nativeInfo, 9));
+        // DLJIHKFILLP is also the reward ID in TakePlayerLevelRewardRsp and BattlePassRewardTag.
+        assertEquals(2112, field(nativeInfo, 9));
+        assertEquals(6, field(nativeInfo, 10));
         assertEquals(2, field(nativeInfo, 11));
         assertEquals(true, field(nativeInfo, 13));
         assertTrue(nativeInfo.getUnknownFields().asMap().isEmpty());
+    }
+
+    @Test
+    void mapAndProgressPacketsUseTheSamePreviewAndKillTarget() throws Exception {
+        resources();
+        player.getPlayerProgress().setDailyTaskFilterCity(1);
+        var board = player.getPlayerProgress().getDailyCommissionBoard();
+        board.sync(player);
+        var packet = Protocol48.outbound(player.packets.get(2));
+        var world = parse(SCHEMA, "MKJFFEIBMIN", packet.getData());
+        var tasks = (List<?>) field(world, 13);
+        assertEquals(4, tasks.size());
+        for (var entry : tasks) {
+            var info = (DynamicMessage) entry;
+            int id = (int) field(info, 2);
+            var config = GameData.getDailyTaskDataMap().get(id);
+            assertEquals(config.getFinishProgress(), field(info, 10));
+            assertEquals(2112, field(info, 9));
+            assertEquals(0, field(info, 11));
+        }
+
+        var task =
+                board.getTasks().stream().filter(t -> t.getTaskId() == 10106).findFirst().orElseThrow();
+        var expected = List.of(201, 102, 202, 105, 104012, 104013);
+        var preview = GameData.getRewardPreviewDataMap().get(task.getRewardId());
+        assertEquals(
+                expected, Arrays.stream(preview.getPreviewItems()).map(item -> item.getId()).toList());
+        for (int kills = 1; kills <= 6; kills++) {
+            player.packets.clear();
+            board.monsterDied(player, monster(task.getGroupId(), 318000 + kills, new Position()));
+            var delta = Protocol48.outbound(player.packets.get(0));
+            assertEquals(331, delta.getOpcode());
+            var info = (DynamicMessage) field(parse(SCHEMA, "HPPBHCEKAFO", delta.getData()), 1);
+            assertEquals(10106, field(info, 2));
+            assertEquals(2112, field(info, 9));
+            assertEquals(6, field(info, 10));
+            assertEquals(kills, field(info, 11));
+            assertEquals(kills == 6, field(info, 13));
+            assertEquals(kills == 6 ? 1 : 0, player.inventory.grants);
+        }
+        assertEquals(expected, player.inventory.lastItems);
+    }
+
+    @Test
+    void everyRegionKeepsFourDistinctVisibleTitlesAndGroupsAcrossRanksAndResets() throws Exception {
+        resources();
+        // Read the labels independently. Two "Evil Expanding" rows have different hashes.
+        var titles = new HashMap<Integer, String>();
+        try (var reader = Files.newBufferedReader(Path.of("resources/TextMap/TextMapCHS.json"))) {
+            var text = JsonParser.parseReader(reader).getAsJsonObject();
+            for (var row :
+                    JsonParser.parseString(
+                                    Files.readString(
+                                            Path.of("resources/ExcelBinOutput/DailyTaskExcelConfigData.json")))
+                            .getAsJsonArray()) {
+                var obj = row.getAsJsonObject();
+                if (!obj.has("titleTextMapHash")) continue;
+                var name = text.get(obj.get("titleTextMapHash").getAsString());
+                if (name != null) titles.put(obj.get("id").getAsInt(), name.getAsString());
+            }
+        }
+        assertNotNull(titles.get(10200));
+        assertEquals(titles.get(10200), titles.get(10201));
+        var regionalTitles = new HashMap<Integer, Set<String>>();
+        for (var data : GameData.getDailyTaskDataMap().values()) {
+            if (data.getCityId() >= 1
+                    && data.getCityId() <= 5
+                    && DailyCommissionBoard.supportedPosition(data).isPresent()) {
+                regionalTitles
+                        .computeIfAbsent(data.getCityId(), ignored -> new HashSet<>())
+                        .add(titles.get(data.getId()));
+            }
+        }
+        for (int city = 0; city <= 5; city++) {
+            player.getPlayerProgress().setDailyTaskFilterCity(city);
+            var board = new DailyCommissionBoard();
+            for (int rank = 12; rank <= 60; rank++) {
+                player.rank = rank;
+                var now = Instant.parse("2026-12-01T03:00:00Z").plus(java.time.Duration.ofDays(rank));
+                assertTrue(board.ensure(player, now));
+                if (city != 0) assertEquals(city, board.getCityId());
+                var labels = new HashSet<String>();
+                var groups = new HashSet<Integer>();
+                int local = 0;
+                for (var task : board.getTasks()) {
+                    var data = GameData.getDailyTaskDataMap().get(task.getTaskId());
+                    assertTrue(DailyCommissionBoard.supportedPosition(data).isPresent());
+                    if (data.getCityId() == board.getCityId()) local++;
+                    assertNotNull(titles.get(task.getTaskId()));
+                    assertTrue(labels.add(titles.get(task.getTaskId())), titles.get(task.getTaskId()));
+                    assertTrue(groups.add(task.getGroupId()));
+                    assertEquals(data.getFinishProgress(), task.getFinishProgress());
+                    var drops = GameData.getDailyTaskRewardDataMap().get(data.getTaskRewardId()).getDropVec();
+                    assertEquals(drops.get((rank - 1) / 5).getPreviewRewardId(), task.getRewardId());
+                }
+                assertEquals(4, labels.size());
+                assertEquals(Math.min(4, regionalTitles.get(board.getCityId()).size()), local);
+                assertFalse(board.ensure(player, now));
+            }
+        }
+    }
+
+    @Test
+    void sameDayRepairKeepsCompletedAndStartedTasksAndOnlyReplacesIdleDuplicates() throws Exception {
+        resources();
+        var now = Instant.now();
+        var board =
+                JSON.fromJson(
+                        "{\"gameDay\":"
+                                + DailyCommissionBoard.day(now)
+                                + ",\"cityId\":1,\"scoreRewardId\":2011,\"tasks\":["
+                                + "{\"taskId\":10200,\"groupId\":133003478,\"rewardId\":2111,\"finishProgress\":5},"
+                                + "{\"taskId\":10201,\"groupId\":133003479,\"rewardId\":2111,\"finishProgress\":5,\"progress\":1,\"killedConfigs\":[479001]},"
+                                + "{\"taskId\":10500,\"groupId\":133004253,\"rewardId\":2111,\"finishProgress\":1,\"progress\":1,\"finished\":true},"
+                                + "{\"taskId\":10502,\"groupId\":133001295,\"rewardId\":2111,\"finishProgress\":1}]}",
+                        DailyCommissionBoard.class);
+        player.getPlayerProgress().setDailyTaskFilterCity(3);
+        var started = board.getTasks().get(1);
+        var completed = board.getTasks().get(2);
+        assertTrue(board.ensure(player, now));
+        assertEquals(1, board.getCityId());
+        assertSame(started, board.getTasks().get(1));
+        assertSame(completed, board.getTasks().get(2));
+        assertEquals(Set.of(479001), started.getKilledConfigs());
+        assertEquals(1, board.finishedCount());
+        assertEquals(2011, board.getScoreRewardId());
+        assertTrue(board.getTasks().stream().allMatch(task -> task.getRewardId() == 2111));
+        assertEquals(
+                Set.of(10106, 10107, 10201, 10500),
+                new HashSet<>(
+                        board.getTasks().stream().map(DailyCommissionBoard.Task::getTaskId).toList()));
+        var restored = JSON.fromJson(JSON.toJson(board), DailyCommissionBoard.class);
+        assertFalse(restored.ensure(player, now));
+        assertEquals(1, player.saves);
+        assertEquals(0, player.inventory.grants);
+    }
+
+    @Test
+    void sameNameTasksWithExistingProgressSurviveUntilReset() throws Exception {
+        resources();
+        var now = Instant.now();
+        var board =
+                JSON.fromJson(
+                        "{\"gameDay\":"
+                                + DailyCommissionBoard.day(now)
+                                + ",\"cityId\":1,\"scoreRewardId\":2012,\"tasks\":["
+                                + "{\"taskId\":10200,\"groupId\":133003478,\"progress\":1},"
+                                + "{\"taskId\":10201,\"groupId\":133003479,\"killedConfigs\":[479001]},"
+                                + "{\"taskId\":10500,\"groupId\":133004253,\"finished\":true},"
+                                + "{\"taskId\":10502,\"groupId\":133001295,\"finished\":true}]}",
+                        DailyCommissionBoard.class);
+        var saved = JSON.toJson(board);
+        assertFalse(board.ensure(player, now));
+        assertEquals(saved, JSON.toJson(board));
+        assertEquals(0, player.saves);
+        assertTrue(board.ensure(player, now.plusSeconds(86400)));
+        assertEquals(4, board.getTasks().size());
+        assertEquals(0, board.finishedCount());
+        assertEquals(0, player.inventory.grants);
+    }
+
+    @Test
+    void fourDifferentIdsWithTheSameTitleCannotConsumeTodaysBoard() throws Exception {
+        resources();
+        GameData.getDailyTaskDataMap().values().removeIf(t -> t.getId() < 10200 || t.getId() > 10203);
+        var board = new DailyCommissionBoard();
+        assertFalse(board.ensure(player, Instant.now()));
+        assertTrue(board.getTasks().isEmpty());
+        assertEquals(0, player.saves);
     }
 
     @Test

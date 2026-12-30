@@ -221,7 +221,8 @@ public final class Language {
         return new LanguageStreamDescription(actualLanguageCode, file);
     }
 
-    private static Int2ObjectMap<String> loadTextMapFile(String language, IntSet nameHashes) {
+    /** Resolve a subset without initializing every language or reloading game resources. */
+    public static Int2ObjectMap<String> loadTextMapFile(String language, IntSet nameHashes) {
         Int2ObjectMap<String> output = new Int2ObjectOpenHashMap<>();
         try (BufferedReader file =
                 Files.newBufferedReader(

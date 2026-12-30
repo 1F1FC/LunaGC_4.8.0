@@ -27,6 +27,7 @@ public class DailyCommissionBoard {
     private int scoreRewardId;
     private boolean scoreRewardTaken;
     private List<Task> tasks = new ArrayList<>();
+    private transient boolean titlesChecked;
     private static final Map<Integer, Optional<Position>> SUPPORTED = new ConcurrentHashMap<>();
 
     public static long day(Instant instant) {
@@ -73,53 +74,94 @@ public class DailyCommissionBoard {
 
     public synchronized boolean ensure(Player player, Instant now) {
         long today = day(now);
-        if (!unlocked(player) || gameDay == today) return false;
+        if (!unlocked(player)) return false;
+        boolean repair = gameDay == today;
+        if (repair && (titlesChecked || scoreRewardTaken || getTasks().size() != 4)) return false;
+
+        var next = repair ? new ArrayList<>(tasks) : new ArrayList<Task>(Collections.nCopies(4, null));
+        var titles = new HashSet<String>();
+        var groups = new HashSet<Integer>();
+        if (repair) {
+            // Only an untouched duplicate may be replaced. Keep the original slots and receipts.
+            if (!clearIdleDuplicates(next, titles)) {
+                titlesChecked = true;
+                return false;
+            }
+            for (var task : next) if (task != null) groups.add(task.groupId);
+        }
+
         var level =
                 GameData.getDailyTaskLevelDataMap().values().stream()
                         .filter(
                                 d ->
-                                        d.getMinPlayerLevel() <= player.getLevel()
-                                                && d.getMaxPlayerLevel() >= player.getLevel())
+                                        repair
+                                                ? d.getScorePreviewRewardId() == scoreRewardId
+                                                : d.getMinPlayerLevel() <= player.getLevel()
+                                                        && d.getMaxPlayerLevel() >= player.getLevel())
                         .findFirst()
                         .orElse(null);
         if (level == null || !hasReward(level.getScorePreviewRewardId())) return false;
-        int filter = player.getPlayerProgress().getDailyTaskFilterCity();
-        var candidates =
-                GameData.getDailyTaskDataMap().values().stream()
-                        .filter(d -> d.getCityId() >= 1 && d.getCityId() <= 5)
-                        .filter(d -> reward(d, level) > 0 && supportedPosition(d).isPresent())
-                        .toList();
-        var cities =
-                candidates.stream()
-                        .map(DailyTaskData::getCityId)
-                        .distinct()
-                        .filter(c -> candidates.stream().filter(d -> d.getCityId() == c).count() >= 4)
-                        .sorted()
-                        .toList();
-        if (cities.isEmpty()) return false;
-        int selected = cities.contains(filter) ? filter : cities.get(0);
-        if (filter == 0)
-            selected = cities.get(new Random(player.getUid() * 31L + today).nextInt(cities.size()));
-        int chosen = selected;
-        var pool = new ArrayList<>(candidates.stream().filter(d -> d.getCityId() == chosen).toList());
+
+        var pool = new ArrayList<DailyTaskData>();
+        for (var data : GameData.getDailyTaskDataMap().values()) {
+            if (data.getCityId() >= 1
+                    && data.getCityId() <= 5
+                    && data.getCenterPosition() != null
+                    && !data.getCenterPosition().isBlank()
+                    && data.getTargetTextMapHash() != 0
+                    && reward(data, level) > 0
+                    && supportedPosition(data).isPresent()
+                    && !data.getTitle().isBlank()) pool.add(data);
+        }
+        if (pool.size() < 4) return false;
+        var cities = pool.stream().map(DailyTaskData::getCityId).distinct().sorted().toList();
+        var random = new Random(player.getUid() * 31L + today);
+        int preferred = repair ? cityId : player.getPlayerProgress().getDailyTaskFilterCity();
+        int selected =
+                repair || cities.contains(preferred)
+                        ? preferred
+                        : cities.get(random.nextInt(cities.size()));
         pool.sort(Comparator.comparingInt(DailyTaskData::getId));
-        Collections.shuffle(pool, new Random(player.getUid() * 31L + today));
-        var next = new ArrayList<Task>();
-        var groups = new HashSet<Integer>();
+        Collections.shuffle(pool, random);
+        // Some regions have many spawn groups but fewer than four distinct playable titles.
+        // Stable sorting keeps the daily shuffle within each priority.
+        pool.sort(Comparator.comparing(d -> d.getCityId() != selected));
         for (var data : pool) {
             int groupId = data.getNewGroupVec().get(0);
-            if (!groups.add(groupId)) continue;
-            next.add(new Task(data.getId(), groupId, reward(data, level), data.getFinishProgress()));
-            if (next.size() == 4) break;
+            if (groups.contains(groupId) || !titles.add(data.getTitle())) continue;
+            groups.add(groupId);
+            next.set(
+                    next.indexOf(null),
+                    new Task(data.getId(), groupId, reward(data, level), data.getFinishProgress()));
+            if (!next.contains(null)) break;
         }
-        if (next.size() != 4) return false;
+        if (next.contains(null)) return false;
         tasks = next;
-        cityId = selected;
-        scoreRewardId = level.getScorePreviewRewardId();
-        scoreRewardTaken = false;
-        gameDay = today;
+        titlesChecked = true;
+        if (!repair) {
+            cityId = selected;
+            scoreRewardId = level.getScorePreviewRewardId();
+            scoreRewardTaken = false;
+            gameDay = today;
+        }
         player.save();
         return true;
+    }
+
+    private static boolean clearIdleDuplicates(List<Task> next, Set<String> titles) {
+        for (var task : next) {
+            if (task == null) return false;
+            var data = GameData.getDailyTaskDataMap().get(task.taskId);
+            if (data == null || data.getTitle().isBlank()) return false;
+            if (task.hasProgress()) titles.add(data.getTitle());
+        }
+        for (int i = 0; i < next.size(); i++) {
+            var task = next.get(i);
+            if (!task.hasProgress()
+                    && !titles.add(GameData.getDailyTaskDataMap().get(task.taskId).getTitle()))
+                next.set(i, null);
+        }
+        return next.contains(null);
     }
 
     private static int reward(DailyTaskData data, DailyTaskLevelData level) {
@@ -247,6 +289,10 @@ public class DailyCommissionBoard {
             groupId = group;
             rewardId = reward;
             finishProgress = finish;
+        }
+
+        private boolean hasProgress() {
+            return finished || progress > 0 || killedConfigs != null && !killedConfigs.isEmpty();
         }
 
         public DailyTaskInfo toProto() {
