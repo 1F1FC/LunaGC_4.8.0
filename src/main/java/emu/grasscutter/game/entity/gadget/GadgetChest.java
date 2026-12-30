@@ -4,22 +4,47 @@ import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.drop.DropSystem;
 import emu.grasscutter.game.entity.EntityGadget;
 import emu.grasscutter.game.entity.gadget.chest.BossChestInteractHandler;
+import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.InventoryCapacity50;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.game.props.WatcherTriggerType;
 import emu.grasscutter.net.proto.*;
 import emu.grasscutter.net.proto.BossChestInfoOuterClass.BossChestInfo;
 import emu.grasscutter.net.proto.GadgetInteractReqOuterClass.GadgetInteractReq;
 import emu.grasscutter.net.proto.InterOpTypeOuterClass.InterOpType;
 import emu.grasscutter.net.proto.InteractTypeOuterClass.InteractType;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.SceneGadgetInfoOuterClass.SceneGadgetInfo;
 import emu.grasscutter.scripts.constants.ScriptGadgetState;
 import emu.grasscutter.scripts.data.SceneGadget;
 import emu.grasscutter.server.packet.send.*;
+import java.util.List;
 
 public class GadgetChest extends GadgetContent {
 
     public GadgetChest(EntityGadget gadget) {
         super(gadget);
+    }
+
+    /** Shared by scripted boss drops, legacy rewards and ley line blossoms. */
+    public boolean payRewardCost(Player player, List<GameItem> rewards, boolean condensed) {
+        Retcode error;
+        if (rewards.isEmpty()) {
+            error = Retcode.RET_SVR_ERROR;
+        } else if (!InventoryCapacity50.canReceive(player.getInventory(), rewards)) {
+            error = Retcode.RET_ITEM_EXCEED_LIMIT;
+        } else {
+            var manager = player.getResinManager();
+            int cost = getGadget().getMetaGadget().boss_chest.resin;
+            if (condensed ? cost == 20 && manager.useCondensedResin(1) : manager.useResin(cost)) {
+                return true;
+            }
+            error = Retcode.RET_RESIN_NOT_ENOUGH;
+        }
+        player.sendPacket(new PacketGadgetInteractRsp(getGadget(), InteractType.INTERACT_TYPE_OPEN_CHEST,
+                InterOpType.INTER_OP_TYPE_FINISH, error));
+        return false;
     }
 
     /**
@@ -44,10 +69,11 @@ public class GadgetChest extends GadgetContent {
                 }
                 // TODO:check for take_num.(some boss rewards can only be claimed once a week.). Handle boss
                 // respawn.
-                // TODO:should return Retcode.RET_RESIN_NOT_ENOUGH ?
-                if (player.getResinManager().useResin(chest.boss_chest.resin)
-                        && dropSystem.handleBossChestDrop(chest.drop_tag, player)) {
-                    // Is it correct?
+                var rewards = dropSystem.rollBossChestDrop(chest.drop_tag, player);
+                if (!rewards.isEmpty()) {
+                    if (!payRewardCost(player, rewards, false)) return false;
+                    player.getInventory().addItems(rewards, ActionReason.OpenWorldBossChest);
+                    player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));
                     player
                             .getBattlePassManager()
                             .triggerMission(
@@ -127,7 +153,10 @@ public class GadgetChest extends GadgetContent {
                                 this,
                                 player,
                                 req.getResinCostType()
-                                        == ResinCostTypeOuterClass.ResinCostType.RESIN_COST_TYPE_CONDENSE);
+                                                == ResinCostTypeOuterClass.ResinCostType.RESIN_COST_TYPE_CONDENSE
+                                        || (req.getResinCostType()
+                                                        == ResinCostTypeOuterClass.ResinCostType.RESIN_COST_TYPE_NONE
+                                                && req.getIsUseCondenseResin()));
             } else {
                 success = handler.onInteract(this, player);
             }

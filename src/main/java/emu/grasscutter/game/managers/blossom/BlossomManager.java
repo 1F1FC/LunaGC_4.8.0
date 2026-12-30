@@ -5,6 +5,7 @@ import emu.grasscutter.data.*;
 import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.data.excels.RewardPreviewData;
 import emu.grasscutter.game.entity.*;
+import emu.grasscutter.game.entity.gadget.GadgetChest;
 import emu.grasscutter.game.entity.gadget.GadgetWorktop;
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.player.Player;
@@ -38,7 +39,9 @@ public class BlossomManager {
                     EntityGadget chest = active.getChest();
                     scene.addEntity(chest);
                     scene.setChallenge(null);
-                    activeChests.add(active);
+                    synchronized (activeChests) {
+                        activeChests.add(active);
+                    }
                     it.remove();
                 }
             }
@@ -135,7 +138,8 @@ public class BlossomManager {
                                     .forEach(
                                             spawn -> {
                                                 var type = BlossomType.valueOf(spawn.getGadgetId());
-                                                int previewReward = getPreviewReward(type, worldLevel);
+                                                var previewReward = getPreviewReward(type, worldLevel);
+                                                if (previewReward == null) return;
                                                 blossoms.add(
                                                         BlossomBriefInfoOuterClass.BlossomBriefInfo.newBuilder()
                                                                 .setSceneId(sceneId)
@@ -169,7 +173,7 @@ public class BlossomManager {
         for (var data : dataMap.values()) {
             if (blossomChestId == data.getBlossomChestId()) {
                 var dropVecList = data.getDropVec();
-                if (worldLevel > dropVecList.length) {
+                if (worldLevel < 0 || worldLevel >= dropVecList.length) {
                     Grasscutter.getLogger().error("Illegal world level {}", worldLevel);
                     return null;
                 }
@@ -186,41 +190,29 @@ public class BlossomManager {
         return GameData.getRewardPreviewDataMap().get((int) previewReward);
     }
 
-    public List<GameItem> onReward(Player player, EntityGadget chest, boolean useCondensedResin) {
-        var resinManager = player.getResinManager();
+    /** Null identifies a different chest type. An empty list keeps a failed claim retryable. */
+    public List<GameItem> onReward(Player player, GadgetChest chest, boolean useCondensedResin) {
         synchronized (activeChests) {
             var it = activeChests.iterator();
             while (it.hasNext()) {
                 var activeChest = it.next();
-                if (activeChest.getChest() == chest) {
-                    boolean pay =
-                            useCondensedResin ? resinManager.useCondensedResin(1) : resinManager.useResin(20);
-                    if (pay) {
-                        int worldLevel = getWorldLevel();
-                        List<GameItem> items = new ArrayList<>();
-                        var gadget = activeChest.getGadget();
-                        var type = BlossomType.valueOf(gadget.getGadgetId());
-                        RewardPreviewData blossomRewards = getRewardList(type, worldLevel);
-                        if (blossomRewards == null) {
-                            Grasscutter.getLogger()
-                                    .error("Blossom could not support world level : " + worldLevel);
-                            return null;
-                        }
-                        var rewards = blossomRewards.getPreviewItems();
-                        for (ItemParamData blossomReward : rewards) {
-                            int rewardCount = blossomReward.getCount();
-                            if (useCondensedResin) {
-                                rewardCount += blossomReward.getCount(); // Double!
-                            }
-                            items.add(new GameItem(blossomReward.getItemId(), rewardCount));
-                        }
-                        it.remove();
-                        recycleGadgetEntity(List.of(gadget));
-                        blossomConsumed.add(gadget.getSpawnEntry());
-                        return items;
+                if (activeChest.getChest() != chest.getGadget()) continue;
+
+                var gadget = activeChest.getGadget();
+                var type = BlossomType.valueOf(gadget.getGadgetId());
+                var reward = getRewardList(type, getWorldLevel());
+                List<GameItem> items = new ArrayList<>();
+                if (reward != null) {
+                    for (ItemParamData item : reward.getPreviewItems()) {
+                        items.add(new GameItem(item.getItemId(), item.getCount() * (useCondensedResin ? 2 : 1)));
                     }
-                    return null;
                 }
+                if (!chest.payRewardCost(player, items, useCondensedResin)) return List.of();
+
+                it.remove();
+                blossomConsumed.add(gadget.getSpawnEntry());
+                recycleGadgetEntity(List.of(gadget));
+                return items;
             }
         }
         return null;

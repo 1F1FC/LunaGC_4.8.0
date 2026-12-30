@@ -25,8 +25,9 @@ public class BossChestInteractHandler implements ChestInteractHandler {
                 player
                         .getScene()
                         .getBlossomManager()
-                        .onReward(player, chest.getGadget(), useCondensedResin);
+                        .onReward(player, chest, useCondensedResin);
         if (blossomRewards != null) {
+            if (blossomRewards.isEmpty()) return false;
             player.getInventory().addItems(blossomRewards, ActionReason.OpenWorldBossChest);
             // Both reward blossoms count; the shared reward chest does not identify its subtype.
             emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_OPEN_BLOSSOM_CHEST",1,1);
@@ -34,15 +35,11 @@ public class BossChestInteractHandler implements ChestInteractHandler {
             return true;
         }
 
+        var meta = chest.getGadget().getMetaGadget();
+        if (meta == null || meta.group == null || meta.boss_chest == null) return false;
         var worldDataManager = chest.getGadget().getScene().getWorld().getServer().getWorldDataSystem();
-        var monster =
-                chest
-                        .getGadget()
-                        .getMetaGadget()
-                        .group
-                        .monsters
-                        .get(chest.getGadget().getMetaGadget().boss_chest.monster_config_id);
-        var reward = worldDataManager.getRewardByBossId(monster.monster_id);
+        var monster = meta.group.monsters.get(meta.boss_chest.monster_config_id);
+        var reward = monster == null ? null : worldDataManager.getRewardByBossId(monster.monster_id);
 
         if (reward == null) {
             var dungeonManager = player.getScene().getDungeonManager();
@@ -52,7 +49,7 @@ public class BossChestInteractHandler implements ChestInteractHandler {
                         player, useCondensedResin, chest.getGadget().getGroupId());
             }
             Grasscutter.getLogger()
-                    .warn("Could not found the reward of boss monster {}", monster.monster_id);
+                    .warn("Missing reward for boss config {}", meta.boss_chest.monster_config_id);
             return false;
         }
         List<GameItem> rewards = new ArrayList<>();
@@ -60,6 +57,7 @@ public class BossChestInteractHandler implements ChestInteractHandler {
             rewards.add(new GameItem(param.getId(), Math.max(param.getCount(), 1)));
         }
 
+        if (!chest.payRewardCost(player, rewards, false)) return false;
         player.getInventory().addItems(rewards, ActionReason.OpenWorldBossChest);
         emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_WORLD_BOSS_REWARD",1,1);
         player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));

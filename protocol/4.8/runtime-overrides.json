@@ -1,5 +1,8 @@
 {
   "types": {
+    "BuyResinReq": "MDPMENALDHO",
+    "BuyResinRsp": "IHDPAOGENGJ",
+    "ResinChangeNotify": "FNMGMFNOELM",
     "EnterFishingReq": "OGIMKMOEEPE",
     "EnterFishingRsp": "KHOADHAOJGN",
     "StartFishingReq": "JLMEEBPOPAM",
@@ -249,6 +252,15 @@
     "ChangeGameTimeRsp": "HOMOGAGEGOD"
   },
   "fields": {
+    "BuyResinRsp": {
+      "10": "cur_value",
+      "13": "retcode"
+    },
+    "ResinChangeNotify": {
+      "5": "cur_value",
+      "11": "next_add_timestamp",
+      "15": "cur_buy_count"
+    },
     "FishPoolInfo": {
       "3": "today_fish_num"
     },

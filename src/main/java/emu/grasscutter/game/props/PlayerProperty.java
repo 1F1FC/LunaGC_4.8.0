@@ -38,7 +38,7 @@ public enum PlayerProperty {
     PROP_IS_MP_MODE_AVAILABLE(10018, 0, 1), // 0 if in quest or something that disables MP [0, 1]
     PROP_PLAYER_WORLD_LEVEL(10019, 0, 8), // [0, 8]
     PROP_PLAYER_RESIN(
-            10020, 0, 2000), // Original Resin [0, 2000] - note that values above 160 require refills
+            10020, 0, 2000), // Original Resin [0, 2000] - manual refills may exceed the natural cap
     PROP_PLAYER_WAIT_SUB_HCOIN(10022),
     PROP_PLAYER_WAIT_SUB_SCOIN(10023),
     PROP_IS_ONLY_MP_WITH_PS_PLAYER(10024, 0, 1), // Is only MP with PlayStation players? [0, 1]

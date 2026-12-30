@@ -142,7 +142,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
 
         if (result != null) {
             this.triggerAddItemEvents(result);
-            getPlayer().sendPacket(new PacketStoreItemChangeNotify(result));
+            if (result.getItemId() != 106) getPlayer().sendPacket(new PacketStoreItemChangeNotify(result));
             if (result.getItemId() == Aranyaka48.ITEM_ID) Aranyaka48.onObtained(getPlayer());
 
             // Call PlayerObtainItemEvent.
@@ -212,7 +212,9 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (changedItems.size() == 0) {
             return;
         }
-        getPlayer().sendPacket(new PacketStoreItemChangeNotify(changedItems));
+        // Resin has no inventory GUID. Its property and timer are synchronized by ResinManager.
+        var storedItems = changedItems.stream().filter(item -> item.getItemId() != 106).toList();
+        if (!storedItems.isEmpty()) getPlayer().sendPacket(new PacketStoreItemChangeNotify(storedItems));
         if (changedItems.stream().anyMatch(item -> item.getItemId() == Aranyaka48.ITEM_ID)) {
             Aranyaka48.onObtained(getPlayer());
         }
@@ -317,12 +319,16 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         // Dont add items that dont have a valid item definition.
         var data = item.getItemData();
         if (data == null) return null;
+        // Award virtual resin before recording a successful grant or consuming the refill item.
+        boolean resin = data.getItemType() == ItemType.ITEM_VIRTUAL && item.getItemId() == 106;
+        if (resin && !player.getResinManager().tryAddResin(item.getCount())) return null;
         try {
             this.player.getProgressManager().addItemObtainedHistory(item.getItemId(), item.getCount());
         } catch (Exception e) {
             Grasscutter.getLogger().debug("addItemObtainedHistory failed", e);
         }
 
+        if (resin) return catalogGrant ? null : item;
         if (catalogGrant) {
             // Preserve cosmetic unlocks, but never execute arbitrary test-item
             // effects or convert duplicate avatar cards during /give all.
@@ -365,7 +371,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                 return item;
             case ITEM_VIRTUAL:
                 // Handle
-                if (Set.of(101, 102, 105, 106, 107, 121, 201, 202, 203, 204).contains(item.getItemId())) {
+                if (Set.of(101, 102, 105, 107, 121, 201, 202, 203, 204).contains(item.getItemId())) {
                     this.addVirtualItem(item.getItemId(), item.getCount());
                     // Property notifications already synchronize these; they have no bag GUID.
                     return catalogGrant ? null : item;
@@ -446,8 +452,6 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                                             .getInventorySystem()
                                             .upgradeAvatarFetterLevel(
                                                     this.player, avatar, count * (this.player.isInMultiplayer() ? 2 : 1)));
-            case 106 -> // Resin
-            this.player.getResinManager().addResin(count);
             case 107 -> // Legendary Key
             this.player.addLegendaryKey(count);
             case 121 -> // Home exp
@@ -513,6 +517,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
     }
 
     public synchronized boolean payItem(int id, int count) {
+        if (id == 106) return player.getResinManager().useResin(count);
         if (this.getVirtualItemCount(id) < count) return false;
         this.payVirtualItem(id, count);
         return true;
