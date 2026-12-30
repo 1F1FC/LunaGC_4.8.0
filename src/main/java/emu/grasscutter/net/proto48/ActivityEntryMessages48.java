@@ -2,15 +2,10 @@ package emu.grasscutter.net.proto48;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
-import emu.grasscutter.data.GameData;
-import emu.grasscutter.game.avatar.Avatar;
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.player.Player;
-import emu.grasscutter.game.props.PlayerProperty;
 import emu.grasscutter.game.world.RoleCombatRoom48;
 import emu.grasscutter.net.packet.BasePacket;
-import emu.grasscutter.net.proto.AvatarInfoOuterClass.AvatarInfo;
-import emu.grasscutter.net.proto.TrialAvatarInfoOuterClass.TrialAvatarInfo;
-import emu.grasscutter.utils.helpers.ProtoHelper;
 import java.io.IOException;
 import java.time.*;
 import java.util.List;
@@ -159,62 +154,41 @@ public final class ActivityEntryMessages48 {
     }
 
     public static void sendSupportList(Player player) {
-        // No loaned avatars have been registered.
+        // Opening the selection dialog requests support even if the player has no friends.
         player.sendPacket(
-                new TheatrePacket("RoleCombatGetFriendListRsp", UnknownFieldSet.newBuilder()));
+                new TheatrePacket(
+                        "RoleCombatGetFriendListRsp", UnknownFieldSet.newBuilder().addField(4, number(0))));
+        Grasscutter.getLogger().info("[RoleCombat] Selection support list 27282 -> 1880, count=0");
     }
 
-    public static void sendTrials(Player player) throws IOException {
+    public static void sendTrials(Player player) {
         var data = UnknownFieldSet.newBuilder();
+        int result = 0;
         if (!RoleCombatRoom48.isOpen(player)) {
-            data.addField(13, number(QUEST_NOT_MET));
+            result = QUEST_NOT_MET;
         } else {
             var previews = UnknownFieldSet.Field.newBuilder();
             for (int trialId : TRIALS) {
-                var avatar = preview(player, trialId);
-                if (avatar == null) break;
-                previews.addLengthDelimited(
-                        ByteString.copyFrom(Protocol48.outbound("AvatarInfo", avatar.toByteArray())));
+                try {
+                    var avatar = RoleCombatTrialPreview48.build(player, trialId);
+                    previews.addLengthDelimited(
+                            ByteString.copyFrom(Protocol48.outbound("AvatarInfo", avatar.toByteArray())));
+                } catch (IOException | RuntimeException e) {
+                    // The client waits for this response before enabling selection. Never send a partial
+                    // roster.
+                    Grasscutter.getLogger().warn("[RoleCombat] Cannot prepare trial avatar {}", trialId, e);
+                    result = -1;
+                    break;
+                }
             }
-            var list = previews.build();
-            if (list.getLengthDelimitedList().size() == TRIALS.size()) data.addField(4, list);
-            else data.addField(13, number(-1));
+            if (result == 0) data.addField(4, previews.build());
         }
+        if (result != 0) data.addField(13, number(result));
         player.sendPacket(new TheatrePacket("RoleCombatGetTrialAvatarRsp", data));
-    }
-
-    // Preview-only. TeamManager.addTrialAvatar would modify the live party and send equip
-    // notifications.
-    private static AvatarInfo preview(Player player, int trialId) {
-        var trial = GameData.getTrialAvatarDataMap().get(trialId);
-        if (trial == null || trial.getTrialAvatarParamList().size() < 2) return null;
-        int id = trial.getTrialAvatarParamList().get(0);
-        int level = trial.getTrialAvatarParamList().get(1);
-        var avatar = GameData.getAvatarDataMap().get(id);
-        if (avatar == null) return null;
-        var depot = GameData.getAvatarSkillDepotDataMap().get(avatar.getSkillDepotId());
-        var template = GameData.getTrialAvatarTemplateDataMap().get(level);
-        var info =
-                AvatarInfo.newBuilder()
-                        .setAvatarId(id)
-                        .setAvatarType(2)
-                        .setLifeState(1)
-                        .setGuid(player.getNextGameGuid())
-                        .setSkillDepotId(avatar.getSkillDepotId())
-                        .setWearingFlycloakId(140001)
-                        .setTrialAvatarInfo(TrialAvatarInfo.newBuilder().setTrialAvatarId(trialId))
-                        .putPropMap(
-                                PlayerProperty.PROP_LEVEL.getId(),
-                                ProtoHelper.newPropValue(PlayerProperty.PROP_LEVEL, level))
-                        .putPropMap(
-                                PlayerProperty.PROP_BREAK_LEVEL.getId(),
-                                ProtoHelper.newPropValue(
-                                        PlayerProperty.PROP_BREAK_LEVEL, Avatar.getMinPromoteLevel(level)));
-        if (depot != null && template != null) {
-            depot
-                    .getSkillsAndEnergySkill()
-                    .forEach(skill -> info.putSkillLevelMap(skill, template.getTrialAvatarSkillLevel()));
-        }
-        return info.build();
+        Grasscutter.getLogger()
+                .info(
+                        "[RoleCombat] Selection trials 20463 -> 26658, result={}, count={}",
+                        result,
+                        result == 0 ? TRIALS.size() : 0);
     }
 }

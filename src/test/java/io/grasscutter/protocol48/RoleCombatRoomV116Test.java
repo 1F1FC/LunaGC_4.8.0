@@ -7,15 +7,18 @@ import com.google.gson.*;
 import com.google.protobuf.*;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.GameResource;
 import emu.grasscutter.data.excels.*;
-import emu.grasscutter.data.excels.avatar.AvatarData;
-import emu.grasscutter.data.excels.trial.TrialAvatarData;
+import emu.grasscutter.data.excels.avatar.*;
+import emu.grasscutter.data.excels.trial.*;
+import emu.grasscutter.data.excels.weapon.*;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.quest.*;
 import emu.grasscutter.game.quest.enums.QuestState;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto.AvatarInfoOuterClass.AvatarInfo;
 import emu.grasscutter.net.proto.GadgetInteractReqOuterClass.GadgetInteractReq;
 import emu.grasscutter.net.proto.GadgetInteractRspOuterClass.GadgetInteractRsp;
 import emu.grasscutter.net.proto48.*;
@@ -57,6 +60,17 @@ class RoleCombatRoomV116Test {
                 });
     }
 
+    static <T extends GameResource> void loadTable(
+            String name, Class<T> type, Map<Integer, T> map, java.util.function.IntPredicate use)
+            throws Exception {
+        for (var row : table(name + "ExcelConfigData")) {
+            var data = JSON.fromJson(row, type);
+            if (!use.test(data.getId())) continue;
+            data.onLoad();
+            put(map, data.getId(), data);
+        }
+    }
+
     @BeforeAll
     static void load() throws Exception {
         assertNotNull(Grasscutter.getConfig());
@@ -74,15 +88,38 @@ class RoleCombatRoomV116Test {
             if (GADGETS.contains(id))
                 put(GameData.getGadgetDataMap(), id, JSON.fromJson(row, GadgetData.class));
         }
-        for (var row : table("TrialAvatarExcelConfigData")) {
-            var data = JSON.fromJson(row, TrialAvatarData.class);
-            if (TRIALS.contains(data.getId())) put(GameData.getTrialAvatarDataMap(), data.getId(), data);
-        }
-        for (var row : table("AvatarExcelConfigData")) {
-            int id = row.getAsJsonObject().get("id").getAsInt();
-            if (AVATARS.contains(id))
-                put(GameData.getAvatarDataMap(), id, JSON.fromJson(row, AvatarData.class));
-        }
+        loadTable(
+                "TrialAvatar", TrialAvatarData.class, GameData.getTrialAvatarDataMap(), TRIALS::contains);
+        loadTable(
+                "TrialAvatarTemplate",
+                TrialAvatarTemplateData.class,
+                GameData.getTrialAvatarTemplateDataMap(),
+                id -> true);
+        loadTable(
+                "TrialReliquary",
+                TrialReliquaryData.class,
+                GameData.getTrialReliquaryDataMap(),
+                id -> true);
+        loadTable("AvatarCurve", AvatarCurveData.class, GameData.getAvatarCurveDataMap(), id -> true);
+        loadTable(
+                "WeaponCurve", WeaponCurveData.class, GameData.getWeaponCurveDataMap(), id -> id == 80);
+        loadTable("AvatarSkill", AvatarSkillData.class, GameData.getAvatarSkillDataMap(), id -> true);
+        loadTable(
+                "AvatarSkillDepot",
+                AvatarSkillDepotData.class,
+                GameData.getAvatarSkillDepotDataMap(),
+                id -> AVATARS.contains(10000000 + id / 100));
+        loadTable("Avatar", AvatarData.class, GameData.getAvatarDataMap(), AVATARS::contains);
+        loadTable(
+                "Weapon",
+                ItemData.class,
+                GameData.getItemDataMap(),
+                Set.of(11401, 13401, 14401, 15401)::contains);
+        loadTable(
+                "Reliquary",
+                ItemData.class,
+                GameData.getItemDataMap(),
+                Set.of(81514, 81524, 81534, 81544, 81554)::contains);
     }
 
     @AfterAll
@@ -416,6 +453,81 @@ class RoleCombatRoomV116Test {
         assertEquals(0, player.saves);
         assertEquals(1, player.packets.size());
         assertTrue(player.getAvatars().getAvatars().isEmpty());
+    }
+
+    @Test
+    void openingSelectionLoadsSixCompleteTrialAvatarsAndSupportList() throws Exception {
+        var guids = new HashSet<Long>();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            request(20463, 9, 1);
+            assertEquals(1, player.packets.size());
+            var reply = last(26658, "KJHPIPHNCHO");
+            assertEquals(0, field(reply, 13));
+            var avatars = list(reply, 4);
+            assertEquals(6, avatars.size());
+            for (int i = 0; i < avatars.size(); i++) {
+                var raw = avatars.get(i);
+                var info = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", raw.toByteArray()));
+                assertEquals(AVATARS.get(i), info.getAvatarId());
+                assertEquals(TRIALS.get(i), info.getTrialAvatarInfo().getTrialAvatarId());
+                assertEquals(2, info.getAvatarType());
+                assertTrue(info.getGuid() != 0 && guids.add(info.getGuid()));
+                var depot = GameData.getAvatarSkillDepotDataMap().get(info.getSkillDepotId());
+                depot
+                        .getSkillsAndEnergySkill()
+                        .forEach(
+                                skill -> assertEquals(6, info.getSkillLevelMap().get(skill), "skill " + skill));
+                assertTrue(info.getFightPropMap().getOrDefault(2000, 0f) > 1000f);
+                assertEquals(info.getFightPropMap().get(2000), info.getFightPropMap().get(1010));
+                assertTrue(info.getFightPropMap().getOrDefault(2001, 0f) > 0);
+                assertTrue(info.getFightPropMap().getOrDefault(2002, 0f) > 0);
+                assertTrue(info.hasFetterInfo());
+                assertEquals(0, info.getPendingPromoteRewardListCount());
+                var equips = info.getTrialAvatarInfo().getTrialEquipListList();
+                assertEquals(6, equips.size());
+                assertEquals(6, info.getEquipGuidListCount());
+                assertEquals(1, equips.stream().filter(e -> e.getEquip().hasWeapon()).count());
+                assertEquals(5, equips.stream().filter(e -> e.getEquip().hasReliquary()).count());
+                for (var item : equips) {
+                    assertTrue(item.getGuid() != 0 && guids.add(item.getGuid()));
+                    assertTrue(info.getEquipGuidListList().contains(item.getGuid()));
+                    if (item.getEquip().hasWeapon()) {
+                        assertEquals(80, item.getEquip().getWeapon().getLevel());
+                        assertEquals(
+                                GameData.getAvatarDataMap().get(info.getAvatarId()).getInitialWeapon() / 1000,
+                                item.getItemId() / 1000);
+                    } else {
+                        var relic = item.getEquip().getReliquary();
+                        assertTrue(relic.getMainPropId() > 0);
+                        assertEquals(9, relic.getAppendPropIdListCount());
+                    }
+                }
+            }
+            request(27282);
+            var support = last(1880, "PFAALNJPIPP");
+            assertEquals(0, field(support, 4));
+            assertTrue(list(support, 11).isEmpty());
+            assertTrue(player.getInventory().getItems().isEmpty());
+            assertTrue(player.getAvatars().getAvatars().isEmpty());
+            assertEquals(0, player.saves);
+        }
+    }
+
+    @Test
+    void missingTrialGearReturnsAnErrorWithoutPartialRosterAndAllowsRetry() throws Exception {
+        var items = GameData.getItemDataMap();
+        var missing = items.remove(81554);
+        try {
+            request(20463, 9, 1);
+            var reply = last(26658, "KJHPIPHNCHO");
+            assertNotEquals(0, field(reply, 13));
+            assertTrue(list(reply, 4).isEmpty());
+            assertEquals(1, player.packets.size());
+        } finally {
+            items.put(81554, missing);
+        }
+        request(20463);
+        assertEquals(6, list(last(26658, "KJHPIPHNCHO"), 4).size());
     }
 
     @Test
