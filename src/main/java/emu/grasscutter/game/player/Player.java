@@ -165,6 +165,7 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter private transient AbilityManager abilityManager;
     @Getter private transient QuestManager questManager;
     @Getter private transient TowerManager towerManager;
+    @Getter private final transient RoleCombatSession48 roleCombatSession = new RoleCombatSession48();
     @Getter private transient SotSManager sotsManager;
     @Getter private transient MapMarksManager mapMarksManager;
     @Getter private transient StaminaManager staminaManager;

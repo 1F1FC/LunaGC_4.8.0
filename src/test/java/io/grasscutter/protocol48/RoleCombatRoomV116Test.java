@@ -252,6 +252,11 @@ class RoleCombatRoomV116Test {
         router.registerPacketHandler(HandlerRoleCombatSetParamReq.class);
         router.registerPacketHandler(HandlerRoleCombatGetRecordReq.class);
         router.registerPacketHandler(HandlerRoleCombatGetFriendListReq.class);
+        router.registerPacketHandler(HandlerRoleCombatRefreshFriendListReq.class);
+        router.registerPacketHandler(HandlerRoleCombatGetFriendRentAvatarReq.class);
+        router.registerPacketHandler(HandlerRoleCombatStartReq.class);
+        router.registerPacketHandler(HandlerRoleCombatRefreshEventReq.class);
+        router.registerPacketHandler(HandlerRoleCombatSelectEventReq.class);
     }
 
     @AfterEach
@@ -549,6 +554,163 @@ class RoleCombatRoomV116Test {
         assertNotEquals(0, field(last(7215, "OFKBCPPABDF"), 5));
         assertEquals(8, player.getPlayerProgress().getRoleCombatBgm());
         assertEquals(0, new Tester().getPlayerProgress().getRoleCombatBgm());
+    }
+
+    @Test
+    void inviteRefreshAndBorrowAlwaysAnswerAndCanBeRetried() throws Exception {
+        request(27282);
+        for (int i = 0; i < 2; i++) {
+            request(24903);
+            assertEquals(1, player.packets.size());
+            var friends = last(1880, "PFAALNJPIPP");
+            assertEquals(0, field(friends, 4));
+            assertTrue(list(friends, 11).isEmpty());
+            request(66, 12, i);
+            var empty = last(22757, "OIELNOEMACC");
+            assertEquals(i == 1, field(empty, 7));
+            assertEquals(0, field(empty, 8));
+            assertTrue(list(empty, 9).isEmpty());
+        }
+        // A cached friend selection can outlive the current (empty) support list.
+        raw(66, new byte[] {0x3a, 2, 0x20, 1, 0x60, 1});
+        var stale = last(22757, "OIELNOEMACC");
+        assertEquals(true, field(stale, 7));
+        assertEquals(1623, field(stale, 8));
+        assertTrue(list(stale, 9).isEmpty());
+        raw(66, new byte[] {0x60, 1, 0x3a, 2});
+        var bad = last(22757, "OIELNOEMACC");
+        assertNotEquals(0, field(bad, 8));
+        assertEquals(true, field(bad, 7));
+        request(24903);
+        assertEquals(0, field(last(1880, "PFAALNJPIPP"), 4));
+        assertEquals(0, player.saves);
+    }
+
+    void raw(int cmd, byte[] payload) {
+        player.packets.clear();
+        router.handle(session, cmd, new byte[0], payload);
+        assertFalse(player.packets.isEmpty(), "No response for " + cmd);
+    }
+
+    static final List<Integer> BACKUP = List.of(10000073, 10000038, 10000091, 10000096);
+
+    private byte[] startPayload(int difficulty, List<Integer> trials, List<Integer> backup) {
+        var type = schema.findMessageTypeByName("PCAEPGJNNCL");
+        var request = DynamicMessage.newBuilder(type).setField(type.findFieldByNumber(12), difficulty);
+        var row = type.findFieldByNumber(13);
+        var avatar = row.getMessageType();
+        for (int trial : trials) {
+            request.addRepeatedField(
+                    row,
+                    DynamicMessage.newBuilder(avatar)
+                            .setField(avatar.findFieldByNumber(1), true)
+                            .setField(avatar.findFieldByNumber(9), trial)
+                            .build());
+        }
+        for (int id : backup) {
+            request.addRepeatedField(
+                    row,
+                    DynamicMessage.newBuilder(avatar).setField(avatar.findFieldByNumber(10), id).build());
+        }
+        return request.build().toByteArray();
+    }
+
+    private void addBackup() {
+        for (int id : BACKUP) {
+            var avatar =
+                    new emu.grasscutter.game.avatar.Avatar() {
+                        @Override
+                        public int getAvatarId() {
+                            return id;
+                        }
+                    };
+            avatar.setLevel(80);
+            avatar.setOwner(player);
+            player.getAvatars().getAvatars().put(id, avatar);
+        }
+    }
+
+    @Test
+    void startPublishesTheSameSelectionBeforeAcknowledgingAndHandlesReopen() throws Exception {
+        request(20463, 9, 1);
+        var trials = list(last(26658, "KJHPIPHNCHO"), 4);
+        var previewGuids = new ArrayList<Long>();
+        for (var row : trials) {
+            var avatar = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
+            previewGuids.add(avatar.getGuid());
+        }
+        addBackup();
+        var start = startPayload(5, TRIALS, BACKUP);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            raw(25653, start);
+            assertEquals(
+                    List.of(8638, 5954, 503), player.packets.stream().map(BasePacket::getOpcode).toList());
+            assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+            var schedule = (Message) field(decode(player.packets.get(0), 8638, "CJBHKGPJMMO"), 10);
+            assertEquals(5, field(schedule, 12));
+            var run = (Message) field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14);
+            assertEquals(2, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
+            assertEquals(100, field(run, 1));
+            assertEquals(1, field(run, 15));
+            assertEquals(previewGuids, list(run, 2).stream().map(a -> field(a, 13)).toList());
+            assertEquals(BACKUP, list(run, 11).stream().map(a -> field(a, 5)).toList());
+            var events = list((Message) field(run, 7), 8);
+            assertEquals(3, events.size());
+            for (var event : events) {
+                assertTrue(event.hasField(event.getDescriptorForType().findFieldByNumber(10)));
+                assertEquals(1, field(event, 4));
+                assertEquals(1, list(event, 12).size());
+                assertTrue((int) field(list(event, 12).get(0), 4) > 0);
+            }
+            request(23928);
+            assertEquals(run, field(last(1892, "OAOCHBHBPAP"), 14));
+        }
+        request(24024, 1, 1);
+        assertEquals(0, field(last(4990, "EOCOOGHGBLI"), 1));
+        request(21134);
+        assertEquals(142, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertEquals(48000, player.getSceneId());
+        assertEquals(0, player.saves);
+        assertEquals(4, player.getAvatars().getAvatarCount());
+        assertTrue(player.getInventory().getItems().isEmpty());
+    }
+
+    @Test
+    void invalidStartDoesNotCreateOrOverwriteAChallenge() throws Exception {
+        request(20463);
+        for (var data :
+                List.of(
+                        new byte[0],
+                        new byte[] {0x6a, 4, 1},
+                        startPayload(1, TRIALS, BACKUP),
+                        startPayload(5, TRIALS, BACKUP),
+                        startPayload(5, TRIALS, List.of()))) {
+            raw(25653, data);
+            assertEquals(1, player.packets.size());
+            assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        }
+        request(23928);
+        assertFalse(
+                last(1892, "OAOCHBHBPAP")
+                        .hasField(schema.findMessageTypeByName("OAOCHBHBPAP").findFieldByNumber(14)));
+        addBackup();
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        var before = player.packets.get(1).getData();
+        raw(25653, startPayload(5, List.of(6074, 6074, 6006, 6008, 6000, 6059), BACKUP));
+        assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        request(23928);
+        assertArrayEquals(
+                ((Message)
+                                field(
+                                        DynamicMessage.parseFrom(schema.findMessageTypeByName("LHJPFGEMAJL"), before),
+                                        14))
+                        .toByteArray(),
+                ((Message) field(last(1892, "OAOCHBHBPAP"), 14)).toByteArray());
+        player.setSceneId(3);
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        assertEquals(0, player.saves);
     }
 
     @Test
