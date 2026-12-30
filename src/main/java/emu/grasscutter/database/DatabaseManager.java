@@ -30,6 +30,9 @@ public final class DatabaseManager {
     }
 
     public static void initialize() {
+        if (Boolean.getBoolean("grasscutter.test.disableDatabase")) {
+            throw new IllegalStateException("Database initialization is disabled in unit tests.");
+        }
         // Initialize
         MongoClient gameMongoClient = MongoClients.create(DATABASE.game.connectionUri);
 

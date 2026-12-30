@@ -142,6 +142,8 @@ public class PlayerCodex {
 
     @Deprecated // Maybe remove this if we ever stop caring about older dbs
     private void fixReliquaries() {
+        // Player's PostLoad calls this while decoding BSON. Keep migration in memory
+        // so reading a partial document cannot replace the stored player record.
         // Migrate older database entries which were using non-canonical forms of itemIds
         val newReliquaries = new HashSet<Integer>();
         this.unlockedReliquary.forEach(i -> newReliquaries.add((i / 10) * 10));
@@ -151,6 +153,5 @@ public class PlayerCodex {
                 .filter(x -> !this.getUnlockedReliquarySuitCodex().contains(x.getId()))
                 .filter(x -> this.getUnlockedReliquary().containsAll(x.getIds()))
                 .forEach(x -> this.getUnlockedReliquarySuitCodex().add(x.getId()));
-        this.player.save();
     }
 }

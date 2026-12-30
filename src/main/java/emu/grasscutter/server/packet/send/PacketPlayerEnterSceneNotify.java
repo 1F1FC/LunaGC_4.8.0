@@ -4,6 +4,7 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.player.Player.SceneLoadState;
 import emu.grasscutter.game.props.EnterReason;
 import emu.grasscutter.game.world.Position;
+import emu.grasscutter.game.world.RoleCombatRoom48;
 import emu.grasscutter.game.world.data.TeleportProperties;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.EnterTypeOuterClass.EnterType;
@@ -45,7 +46,7 @@ public class PacketPlayerEnterSceneNotify extends BasePacket {
                 player.getScene() != null && player.getScene().getDungeonManager() != null
                         ? player.getScene().getDungeonManager().getDungeonData().getId()
                         : 0;
-        if (dungeonId == 0 && player.getSceneId() == 48000) dungeonId = 156;
+        if (dungeonId == 0) dungeonId = RoleCombatRoom48.dungeonId(player.getSceneId());
         if (dungeonId != 0) addDungeonId(proto, dungeonId);
         this.setData(proto);
     }

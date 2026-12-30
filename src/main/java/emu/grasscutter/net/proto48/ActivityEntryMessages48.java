@@ -94,17 +94,42 @@ public final class ActivityEntryMessages48 {
                 "RoleCombatDataNotify", UnknownFieldSet.newBuilder().addField(10, schedule(player, now)));
     }
 
+    public static RoleCombatSession48.Run currentRun(Player player) {
+        return player.getRoleCombatSession().current(period(Instant.now()));
+    }
+
+    private static RoleCombatSession48.Run resume(Player player, Instant now) {
+        var month = period(now);
+        var session = player.getRoleCombatSession();
+        var run = session.current(month);
+        if (run != null) return run;
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        if (saved == null || !saved.matches(month)) return null;
+        if (!session.hasPreviews() && sendTrials(player, true) != 0) return null;
+        int result = session.restore(player, month, saved);
+        Grasscutter.getLogger().info("[RoleCombat] Restore saved lineup, result={}", result);
+        return session.current(month);
+    }
+
     public static void sendSchedule(Player player) {
-        if (RoleCombatRoom48.isOpen(player)) player.sendPacket(snapshot(player, Instant.now()));
+        if (!RoleCombatRoom48.isOpen(player)) return;
+        var now = Instant.now();
+        var run = resume(player, now);
+        player.sendPacket(snapshot(player, now));
+        // A reconnect can retain the old run on the client. Refresh it at login and
+        // on book interaction even if the client never asks for 23928.
+        sendRun(player, run);
+        Grasscutter.getLogger().info("[RoleCombat] Sync 8638 + 5954, active={}", run != null);
     }
 
     public static void sendInfo(Player player) {
         var data = UnknownFieldSet.newBuilder();
         if (RoleCombatRoom48.isOpen(player)) {
             var now = Instant.now();
+            var run = resume(player, now);
             data.addField(7, schedule(player, now));
-            var run = player.getRoleCombatSession().current(period(now));
-            if (run != null) data.addField(14, runInfo(run));
+            data.addField(14, runInfo(run));
+            Grasscutter.getLogger().info("[RoleCombat] Info 23928 -> 1892, active={}", run != null);
         } else data.addField(11, number(QUEST_NOT_MET));
         player.sendPacket(new TheatrePacket("RoleCombatGetInfoRsp", data));
     }
@@ -162,7 +187,7 @@ public final class ActivityEntryMessages48 {
         } else result.addField(5, number(-1));
         if (update) {
             player.save();
-            sendSchedule(player);
+            player.sendPacket(snapshot(player, Instant.now()));
         }
         player.sendPacket(new TheatrePacket("RoleCombatSetParamRsp", result));
     }
@@ -239,8 +264,11 @@ public final class ActivityEntryMessages48 {
             return QUEST_NOT_MET;
         if (payload.length > 4096) return -1;
         var request = UnknownFieldSet.parseFrom(payload);
+        int difficulty = scalar(request, 12);
+        int reserves = RoleCombatSession48.reserveCount(difficulty);
+        if (reserves < 0) return RoleCombatSession48.SCHEDULE_NOT_MET;
         var entries = request.getField(13).getLengthDelimitedList();
-        if (entries.isEmpty() || entries.size() > 18) return -1;
+        if (entries.size() != TRIALS.size() + reserves) return -1;
         var choices = new ArrayList<RoleCombatSession48.Choice>();
         for (var entry : entries) {
             var row = UnknownFieldSet.parseFrom(entry);
@@ -252,10 +280,31 @@ public final class ActivityEntryMessages48 {
             if (id <= 0 || (opening != 0 && opening != 1)) return -1;
             choices.add(new RoleCombatSession48.Choice(id, trial, opening == 1));
         }
-        return player.getRoleCombatSession().start(player, period(now), scalar(request, 12), choices);
+        var session = player.getRoleCombatSession();
+        // On reconnect the client can reuse its selection and skip 20463. Reissue all
+        // six AvatarInfos before the run refers to GUIDs from this login.
+        if (!session.hasPreviews()) {
+            if (choices.stream().filter(RoleCombatSession48.Choice::opening).count() != TRIALS.size()
+                    || choices.stream()
+                            .anyMatch(c -> c.trial() && (!c.opening() || !TRIALS.contains(c.id())))) return -1;
+            if (sendTrials(player, true) != 0) return -1;
+        }
+        return session.start(player, period(now), difficulty, choices);
+    }
+
+    private static UnknownFieldSet.Field fightCard(int level) {
+        return message(UnknownFieldSet.newBuilder().addField(15, number(1)).addField(4, number(level)));
     }
 
     private static UnknownFieldSet.Field runInfo(RoleCombatSession48.Run run) {
+        if (run == null) {
+            // A missing run submessage is ignored. NONE with an unselected, empty
+            // event page clears the previous login's Continue button and card data.
+            return message(
+                    UnknownFieldSet.newBuilder()
+                            .addField(7, message(UnknownFieldSet.newBuilder().addField(7, number(-1))))
+                            .addField(8, number(0)));
+        }
         var openings = UnknownFieldSet.Field.newBuilder();
         for (var member : run.opening()) {
             openings.addLengthDelimited(
@@ -275,29 +324,39 @@ public final class ActivityEntryMessages48 {
                             .build()
                             .toByteString());
         }
-        // 4.8 RoleCombatLevel rows 121–125 share tag 21. Supply the nested fight and
-        // effect objects that the event panel reads even for a zero-cost encounter.
+        // The event panel reads both nested objects even for a zero-cost encounter.
         var events = UnknownFieldSet.Field.newBuilder();
-        for (int level : run.refreshed() ? new int[] {124, 125, 121} : new int[] {121, 122, 123}) {
-            var fight = UnknownFieldSet.newBuilder().addField(15, number(1)).addField(4, number(level));
+        for (int level : run.levels()) {
             events.addLengthDelimited(
                     UnknownFieldSet.newBuilder()
                             .addField(1, number(1))
                             .addField(4, number(1))
                             .addField(10, message(UnknownFieldSet.newBuilder()))
-                            .addField(12, message(fight))
+                            .addField(12, fightCard(level))
                             .build()
                             .toByteString());
         }
-        var eventInfo = UnknownFieldSet.newBuilder().addField(8, events.build());
-        return message(
+        // IFKAIDIDFHA field 7 is signed. The client treats zero as a choice of the first
+        // event, so an unselected page must explicitly carry -1, including on reopen.
+        var eventInfo =
+                UnknownFieldSet.newBuilder()
+                        .addField(5, number(run.canRefresh() ? 1 : 0))
+                        .addField(7, number(run.selectedIndex()))
+                        .addField(8, events.build());
+        var info =
                 UnknownFieldSet.newBuilder()
                         .addField(1, number(100))
                         .addField(2, openings.build())
-                        .addField(7, message(eventInfo))
-                        .addField(8, number(2)) // READY_SELECT_CARD
                         .addField(11, reserves.build())
-                        .addField(15, number(1)));
+                        .addField(15, number(1));
+        if (run.hasSelection()) {
+            int level = run.levels().get(run.selectedIndex());
+            eventInfo.addField(3, fightCard(level));
+            info.addField(6, number(level)).addField(8, number(3)); // READY_ENTER_FIGHT
+        } else {
+            info.addField(8, number(2)); // READY_SELECT_CARD
+        }
+        return message(info.addField(7, message(eventInfo)));
     }
 
     private static void sendRun(Player player, RoleCombatSession48.Run run) {
@@ -326,16 +385,29 @@ public final class ActivityEntryMessages48 {
         Grasscutter.getLogger().info("[RoleCombat] Start 25653 -> 503, result={}", result);
     }
 
+    // These requests each have one proto3 scalar. An empty payload selects index
+    // zero or requests the current offer. Malformed data must never choose a card.
+    private static int eventValue(byte[] payload, int field) throws IOException {
+        if (payload.length == 0) return 0;
+        var input = CodedInputStream.newInstance(payload);
+        if (input.readTag() != (field << 3)) throw new IOException("Unexpected event field");
+        int value = Math.toIntExact(input.readUInt64());
+        if (!input.isAtEnd()) throw new IOException("Multiple event fields");
+        return value;
+    }
+
     public static void refreshEvents(Player player, byte[] payload) {
         var month = period(Instant.now());
         var session = player.getRoleCombatSession();
         int result;
         try {
-            boolean reroll = scalar(UnknownFieldSet.parseFrom(payload), 1) != 0;
+            int value = eventValue(payload, 1);
+            if (value != 0 && value != 1) throw new IOException("Invalid refresh flag");
+            boolean reroll = value == 1;
             result =
                     !RoleCombatRoom48.isOpen(player) || player.getSceneId() != RoleCombatRoom48.SCENE
                             ? QUEST_NOT_MET
-                            : session.refresh(month, reroll);
+                            : session.refresh(player, month, reroll);
             if (result == 0) sendRun(player, session.current(month));
         } catch (IOException | RuntimeException e) {
             result = -1;
@@ -345,26 +417,49 @@ public final class ActivityEntryMessages48 {
                         "RoleCombatRefreshEventRsp", UnknownFieldSet.newBuilder().addField(1, number(result))));
     }
 
+    // PostEnterSceneRsp completes the current handshake. Only then can an unfulfilled
+    // confirmation from v121 initiate one new transfer without replacing the login token.
+    public static void resumePendingStage(Player player) {
+        if (!RoleCombatRoom48.isOpen(player)) return;
+        var month = period(Instant.now());
+        var session = player.getRoleCombatSession();
+        if (session.resumePendingStage(player, month)) {
+            sendRun(player, session.current(month));
+            Grasscutter.getLogger()
+                    .info("[RoleCombat] Resumed pending stage in scene {}", player.getSceneId());
+        }
+    }
+
     public static void selectEvent(Player player, byte[] payload) {
-        // The installed scenes lack their fight groups. Acknowledge the click without
-        // transferring the player to an empty dungeon or charging theatre currency.
+        var month = period(Instant.now());
+        var session = player.getRoleCombatSession();
         int result = RoleCombatSession48.SCHEDULE_NOT_MET;
+        int index = -1;
         if (RoleCombatRoom48.isOpen(player)
-                && player.getSceneId() == RoleCombatRoom48.SCENE
-                && player.getRoleCombatSession().current(period(Instant.now())) != null) {
+                && (player.getSceneId() == RoleCombatRoom48.SCENE
+                        || RoleCombatRoom48.isStage(player.getSceneId()))) {
             try {
-                int index = scalar(UnknownFieldSet.parseFrom(payload), 12);
-                result = index >= 0 && index < 3 ? 142 : -1;
-            } catch (IOException | RuntimeException e) {
+                index = eventValue(payload, 12);
+                result = session.selectEvent(player, month, index);
+            } catch (IOException | ArithmeticException e) {
                 result = -1;
             }
+            // The stage handshake has started. Publish the selected fight before
+            // acknowledging so the team editor sees the current encounter.
+            if (result == 0) sendRun(player, session.current(month));
         }
         player.sendPacket(
                 new TheatrePacket(
                         "RoleCombatSelectEventRsp", UnknownFieldSet.newBuilder().addField(4, number(result))));
+        Grasscutter.getLogger()
+                .info("[RoleCombat] Select event 21134 -> 2904, index={}, result={}", index, result);
     }
 
     public static void sendTrials(Player player) {
+        sendTrials(player, false);
+    }
+
+    private static int sendTrials(Player player, boolean recovery) {
         var data = UnknownFieldSet.newBuilder();
         int result = 0;
         if (!RoleCombatRoom48.isOpen(player)) {
@@ -378,7 +473,7 @@ public final class ActivityEntryMessages48 {
                     members.put(
                             trialId,
                             new RoleCombatSession48.Member(
-                                    avatar.getAvatarId(), avatar.getGuid(), avatar.getCostumeId(), true));
+                                    avatar.getAvatarId(), avatar.getGuid(), avatar.getCostumeId(), trialId));
                     previews.addLengthDelimited(
                             ByteString.copyFrom(Protocol48.outbound("AvatarInfo", avatar.toByteArray())));
                 } catch (IOException | RuntimeException e) {
@@ -395,11 +490,14 @@ public final class ActivityEntryMessages48 {
             }
         }
         if (result != 0) data.addField(13, number(result));
-        player.sendPacket(new TheatrePacket("RoleCombatGetTrialAvatarRsp", data));
+        if (!recovery || result == 0)
+            player.sendPacket(new TheatrePacket("RoleCombatGetTrialAvatarRsp", data));
         Grasscutter.getLogger()
                 .info(
-                        "[RoleCombat] Selection trials 20463 -> 26658, result={}, count={}",
+                        "[RoleCombat] Selection trials {} -> 26658, result={}, count={}",
+                        recovery ? "reconnect" : "20463",
                         result,
                         result == 0 ? TRIALS.size() : 0);
+        return result;
     }
 }

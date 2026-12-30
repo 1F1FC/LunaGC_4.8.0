@@ -40,6 +40,7 @@ public class PlayerProgress {
     @Setter private long roleCombatFortuneDay;
     @Setter private int roleCombatBgm;
     @Setter private boolean roleCombatShowCard;
+    @Setter private emu.grasscutter.game.world.RoleCombatSession48.SavedRun roleCombatRun;
     @Setter private int fontaineOfferingLevel;
     @Setter private boolean fontaineOfferingInteracted;
     private java.util.Set<Integer> fontaineOfferingRewards;

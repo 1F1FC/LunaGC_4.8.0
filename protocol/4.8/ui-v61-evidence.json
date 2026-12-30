@@ -20,11 +20,12 @@
   "daily_task_info": {
     "raw": "LIINDPHHHJF",
     "task_id": 2,
-    "reward_id": 10,
-    "finish_progress": 9,
+    "reward_id": 9,
+    "finish_progress": 10,
     "progress": 11,
     "is_finished": 13,
-    "evidence": "BFDGGCMHBKJ.AGDHCOEHKKP 0x3c60034 uses native +0x2c (tag 2) as DailyTask Excel key; +0x1c reward and +0x28 required progress go into AMFFLCOIMCG"
+    "evidence": "ARM64 BFDGGCMHBKJ.AGDHCOEHKKP 0x3c60034 uses native +0x2c (tag 2) as DailyTask Excel key. Loads at 0x3c60078/7c and stores at 0x3c60108/0c place +0x28 (tag 9) into AMFFLCOIMCG+0x10, +0x1c (tag 10) into +0x14 and +0x24 (tag 11) into +0x18.",
+    "v115_correction": "The original v61 labels for tags 9 and 10 were reversed. DLJIHKFILLP is the reward ID in NNJPOOJLBHE (tag 7) and DHBNPNGLODL (tag 4). NGLBKAGMCDP is the finish target paired with BDHEBLBJNOB progress in MMHAMGMIPIJ and AEANAFECANP. See docs/FIXES_v115_zh-CN.md."
   },
   "daily_data": {
     "raw": "IPHPCMJJIIN",

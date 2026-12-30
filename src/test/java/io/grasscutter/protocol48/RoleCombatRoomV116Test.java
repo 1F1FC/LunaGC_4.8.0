@@ -40,6 +40,14 @@ class RoleCombatRoomV116Test {
     static final List<Integer> TRIALS = List.of(6074, 6009, 6006, 6008, 6000, 6059);
     static final List<Integer> AVATARS =
             List.of(10000089, 10000014, 10000002, 10000039, 10000026, 10000076);
+    // Client selections in order, with trial config IDs for the opening slots.
+    static final List<Integer> OPENING = List.of(6000, 6006, 6074, 6059, 6008, 6009);
+    static final List<Integer> NORMAL =
+            List.of(10000093, 10000063, 10000062, 10000051, 10000099, 10000073, 10000079, 10000023);
+    static final List<Integer> HARD =
+            List.of(
+                    10000093, 10000075, 10000047, 10000022, 10000003, 10000086, 10000063, 10000062, 10000099,
+                    10000073, 10000079, 10000023);
     static final Gson JSON = new Gson();
     static final List<Runnable> RESTORE = new ArrayList<>();
     static Unsafe memory;
@@ -85,8 +93,32 @@ class RoleCombatRoomV116Test {
                         new Descriptors.FileDescriptor[0]);
         for (var row : table("GadgetExcelConfigData")) {
             int id = row.getAsJsonObject().get("id").getAsInt();
-            if (GADGETS.contains(id))
+            if (GADGETS.contains(id) || id == 70350507)
                 put(GameData.getGadgetDataMap(), id, JSON.fromJson(row, GadgetData.class));
+        }
+        for (var row : table("DungeonExcelConfigData")) {
+            int id = row.getAsJsonObject().get("id").getAsInt();
+            if (!Set.of(149, 150, 151, 156).contains(id)) continue;
+            var data = JSON.fromJson(row, RoleCombatEntryProtocolTest.TestDungeon.class);
+            int scene = data.getSceneId();
+            var lua =
+                    Files.readString(Path.of("resources/Scripts/Scene/" + scene + "/scene" + scene + ".lua"));
+            data.pos = RoleCombatEntryProtocolTest.vector(lua, "born_pos");
+            data.rot = RoleCombatEntryProtocolTest.vector(lua, "born_rot");
+            put(GameData.getDungeonDataMap(), id, data);
+        }
+        for (var row : table("SceneExcelConfigData")) {
+            int id = row.getAsJsonObject().get("id").getAsInt();
+            if (id >= 48000 && id <= 48003)
+                put(
+                        GameData.getSceneDataMap(),
+                        id,
+                        JSON.fromJson(row, emu.grasscutter.data.excels.scene.SceneData.class));
+        }
+        for (var row : table("DungeonPassExcelConfigData")) {
+            var pass =
+                    JSON.fromJson(row, emu.grasscutter.data.excels.dungeon.DungeonPassConfigData.class);
+            if (pass.getId() == 173) put(GameData.getDungeonPassConfigDataMap(), 173, pass);
         }
         loadTable(
                 "TrialAvatar", TrialAvatarData.class, GameData.getTrialAvatarDataMap(), TRIALS::contains);
@@ -104,12 +136,17 @@ class RoleCombatRoomV116Test {
         loadTable(
                 "WeaponCurve", WeaponCurveData.class, GameData.getWeaponCurveDataMap(), id -> id == 80);
         loadTable("AvatarSkill", AvatarSkillData.class, GameData.getAvatarSkillDataMap(), id -> true);
+        var loadedAvatars = new HashSet<>(AVATARS);
+        loadedAvatars.addAll(NORMAL);
+        loadedAvatars.addAll(HARD);
+        loadedAvatars.addAll(List.of(10000037, 10000035, 10000095));
+        loadedAvatars.add(10000016); // Diluc is neither seasonal nor invited.
         loadTable(
                 "AvatarSkillDepot",
                 AvatarSkillDepotData.class,
                 GameData.getAvatarSkillDepotDataMap(),
-                id -> AVATARS.contains(10000000 + id / 100));
-        loadTable("Avatar", AvatarData.class, GameData.getAvatarDataMap(), AVATARS::contains);
+                id -> loadedAvatars.contains(10000000 + id / 100));
+        loadTable("Avatar", AvatarData.class, GameData.getAvatarDataMap(), loadedAvatars::contains);
         loadTable(
                 "Weapon",
                 ItemData.class,
@@ -130,6 +167,12 @@ class RoleCombatRoomV116Test {
     static class Tester extends Player {
         final List<BasePacket> packets = new ArrayList<>();
         int saves;
+        final TeamManager teams = new TeamManager(this);
+
+        @Override
+        public TeamManager getTeamManager() {
+            return teams;
+        }
 
         @Override
         public void sendPacket(BasePacket p) {
@@ -176,13 +219,41 @@ class RoleCombatRoomV116Test {
         }
 
         @Override
+        public emu.grasscutter.scripts.data.SceneConfig getConfig() {
+            return null;
+        }
+
+        @Override
         public Future<?> callEvent(ScriptArgs args) {
             return null;
         }
     }
 
+    static class StageWorld extends World {
+        Map<Integer, Room> rooms;
+        boolean reject;
+        int transfers;
+
+        StageWorld() {
+            super(null);
+        }
+
+        @Override
+        public Scene getSceneById(int id) {
+            return rooms.get(id);
+        }
+
+        @Override
+        public boolean transferPlayerToScene(
+                Player p, emu.grasscutter.game.world.data.TeleportProperties props) {
+            transfers++;
+            return !reject && super.transferPlayerToScene(p, props);
+        }
+    }
+
     static class Room extends Scene {
-        World world;
+        StageWorld world;
+        int id;
         Scripts scripts;
         Map<Integer, GameEntity> fixtures;
         List<BasePacket> sent;
@@ -198,7 +269,23 @@ class RoleCombatRoomV116Test {
 
         @Override
         public int getId() {
-            return 48000;
+            return id;
+        }
+
+        @Override
+        public emu.grasscutter.data.excels.scene.SceneData getSceneData() {
+            return GameData.getSceneDataMap().get(id);
+        }
+
+        @Override
+        public void addPlayer(Player player) {
+            player.setScene(this);
+            player.setSceneId(id);
+        }
+
+        @Override
+        public void removePlayer(Player player) {
+            player.setScene(null);
         }
 
         @Override
@@ -229,15 +316,22 @@ class RoleCombatRoomV116Test {
         GAME_OPTIONS.questing.enabled = false;
         player = new Tester();
         player.setUid(1234);
-        room = (Room) memory.allocateInstance(Room.class);
-        room.world = (World) memory.allocateInstance(World.class);
+        var world = (StageWorld) memory.allocateInstance(StageWorld.class);
+        world.rooms = new HashMap<>();
+        for (int id = 48000; id <= 48003; id++) {
+            var scene = (Room) memory.allocateInstance(Room.class);
+            scene.id = id;
+            scene.world = world;
+            scene.scripts = (Scripts) memory.allocateInstance(Scripts.class);
+            scene.sent = new ArrayList<>();
+            scene.fixtures = new HashMap<>();
+            world.rooms.put(id, scene);
+        }
+        room = world.rooms.get(48000);
         var host = World.class.getDeclaredField("host");
         host.setAccessible(true);
         host.set(room.world, player);
         player.setWorld(room.world);
-        room.scripts = (Scripts) memory.allocateInstance(Scripts.class);
-        room.sent = new ArrayList<>();
-        room.fixtures = new HashMap<>();
         player.setScene(room);
         player.setSceneId(48000);
         session = (Session) memory.allocateInstance(Session.class);
@@ -439,7 +533,7 @@ class RoleCombatRoomV116Test {
         var rsp = last(1892, "OAOCHBHBPAP");
         assertEquals(0, field(rsp, 11));
         assertEquals(4, field((Message) field(rsp, 7), 3));
-        assertFalse(rsp.hasField(rsp.getDescriptorForType().findFieldByNumber(14)));
+        assertIdleRun(rsp);
     }
 
     @Test
@@ -594,17 +688,17 @@ class RoleCombatRoomV116Test {
 
     static final List<Integer> BACKUP = List.of(10000073, 10000038, 10000091, 10000096);
 
-    private byte[] startPayload(int difficulty, List<Integer> trials, List<Integer> backup) {
+    private byte[] startPayload(int difficulty, List<Integer> opening, List<Integer> backup) {
         var type = schema.findMessageTypeByName("PCAEPGJNNCL");
         var request = DynamicMessage.newBuilder(type).setField(type.findFieldByNumber(12), difficulty);
         var row = type.findFieldByNumber(13);
         var avatar = row.getMessageType();
-        for (int trial : trials) {
+        for (int id : opening) {
             request.addRepeatedField(
                     row,
                     DynamicMessage.newBuilder(avatar)
                             .setField(avatar.findFieldByNumber(1), true)
-                            .setField(avatar.findFieldByNumber(9), trial)
+                            .setField(avatar.findFieldByNumber(AVATARS.contains(id) ? 10 : 9), id)
                             .build());
         }
         for (int id : backup) {
@@ -628,6 +722,109 @@ class RoleCombatRoomV116Test {
             avatar.setOwner(player);
             player.getAvatars().getAvatars().put(id, avatar);
         }
+    }
+
+    private void addOwned(List<Integer> ids) {
+        for (int id : ids) {
+            var avatar = new emu.grasscutter.game.avatar.Avatar(id);
+            avatar.setLevel(80);
+            avatar.setOwner(player);
+            player.getAvatars().getAvatars().put(id, avatar);
+        }
+    }
+
+    @Test
+    void reconnectCanStartWithoutASecondTrialRequest() throws Exception {
+        // A reconnected client went straight from support prefetch to Start, with no 20463.
+        addOwned(HARD);
+        request(27282);
+        byte[] start = startPayload(7, OPENING, HARD);
+        raw(25653, start);
+        assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        assertEquals(
+                List.of(26658, 8638, 5954, 503),
+                player.packets.stream().map(BasePacket::getOpcode).toList());
+        var trials = list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4);
+        var guids = new HashMap<Integer, Long>();
+        for (var row : trials) {
+            var info = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
+            guids.put(info.getTrialAvatarInfo().getTrialAvatarId(), info.getGuid());
+        }
+        var run = (Message) field(decode(player.packets.get(2), 5954, "LHJPFGEMAJL"), 14);
+        assertEquals(
+                OPENING.stream().map(guids::get).toList(),
+                list(run, 2).stream().map(a -> field(a, 13)).toList());
+        assertEquals(HARD, list(run, 11).stream().map(a -> field(a, 5)).toList());
+        raw(25653, start);
+        assertEquals(
+                List.of(8638, 5954, 503), player.packets.stream().map(BasePacket::getOpcode).toList());
+        assertEquals(run, field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14));
+        assertEquals(HARD.size(), player.getAvatars().getAvatarCount());
+        assertTrue(player.getInventory().getItems().isEmpty());
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void reconnectPreservesOwnedOpeningGuidsAndReserveOrder() throws Exception {
+        var owned = List.of(10000026, 10000002, 10000089, 10000076, 10000039, 10000014);
+        var reserves = new ArrayList<>(HARD.subList(0, 8));
+        reserves.addAll(List.of(10000051, 10000037, 10000035, 10000095));
+        addOwned(owned);
+        addOwned(reserves);
+        raw(25653, startPayload(7, owned, reserves));
+        assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        request(23928);
+        var run = (Message) field(last(1892, "OAOCHBHBPAP"), 14);
+        assertEquals(
+                owned.stream().map(id -> player.getAvatars().getAvatarById(id).getGuid()).toList(),
+                list(run, 2).stream().map(a -> field(a, 13)).toList());
+        assertEquals(reserves, list(run, 11).stream().map(a -> field(a, 5)).toList());
+        assertEquals(18, player.getAvatars().getAvatarCount());
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void invalidReconnectDoesNotPublishTrialsOrStartARun() throws Exception {
+        addOwned(HARD);
+        for (var payload :
+                List.of(
+                        startPayload(7, List.of(9999, 6006, 6074, 6059, 6008, 6009), HARD),
+                        startPayload(6, OPENING, HARD),
+                        startPayload(1, OPENING, HARD))) {
+            raw(25653, payload);
+            assertEquals(1, player.packets.size());
+            assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        }
+        request(23928);
+        assertIdleRun(last(1892, "OAOCHBHBPAP"));
+    }
+
+    @Test
+    void currentGuestsAreAcceptedWithExistingTrialsAtEveryDifficulty() throws Exception {
+        request(20463);
+        addOwned(HARD);
+        addOwned(List.of(10000051));
+        for (var reserves : List.of(NORMAL.subList(4, 8), NORMAL, HARD)) {
+            int difficulty = 4 + reserves.size() / 4;
+            raw(25653, startPayload(difficulty, OPENING, reserves));
+            assertEquals(0, field(last(503, "PPILHCDBENO"), 3), "difficulty " + difficulty);
+            assertEquals(
+                    List.of(8638, 5954, 503), player.packets.stream().map(BasePacket::getOpcode).toList());
+            var run = (Message) field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14);
+            assertEquals(reserves, list(run, 11).stream().map(a -> field(a, 5)).toList());
+        }
+    }
+
+    @Test
+    void uninvitedOrUnderlevelledReservesRemainIneligible() throws Exception {
+        request(20463);
+        addOwned(List.of(10000016, 10000099, 10000073, 10000079, 10000023));
+        raw(25653, startPayload(5, OPENING, List.of(10000016, 10000073, 10000079, 10000023)));
+        assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        player.getAvatars().getAvatarById(10000099).setLevel(59);
+        raw(25653, startPayload(5, OPENING, NORMAL.subList(4, 8)));
+        assertEquals(1604, field(last(503, "PPILHCDBENO"), 3));
+        assertEquals(0, player.saves);
     }
 
     @Test
@@ -654,6 +851,7 @@ class RoleCombatRoomV116Test {
             assertEquals(1, field(run, 15));
             assertEquals(previewGuids, list(run, 2).stream().map(a -> field(a, 13)).toList());
             assertEquals(BACKUP, list(run, 11).stream().map(a -> field(a, 5)).toList());
+            assertEventPage(run, List.of(121, 122, 123), 1);
             var events = list((Message) field(run, 7), 8);
             assertEquals(3, events.size());
             for (var event : events) {
@@ -667,12 +865,383 @@ class RoleCombatRoomV116Test {
         }
         request(24024, 1, 1);
         assertEquals(0, field(last(4990, "EOCOOGHGBLI"), 1));
+        assertEventPage(notifiedRun(), List.of(124, 125, 121), 0);
         request(21134);
-        assertEquals(142, field(last(2904, "OJKPPCAKMHO"), 4));
-        assertEquals(48000, player.getSceneId());
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertSelectedFight(notifiedRun(), 0, 124);
+        assertEquals(48001, player.getSceneId());
         assertEquals(0, player.saves);
         assertEquals(4, player.getAvatars().getAvatarCount());
         assertTrue(player.getInventory().getItems().isEmpty());
+    }
+
+    private static void assertIdleRun(Message envelope) {
+        assertTrue(envelope.hasField(envelope.getDescriptorForType().findFieldByNumber(14)));
+        var run = (Message) field(envelope, 14);
+        assertEquals(0, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
+        assertEquals(-1, field((Message) field(run, 7), 7));
+        assertTrue(list((Message) field(run, 7), 8).isEmpty());
+        assertTrue(list(run, 2).isEmpty());
+    }
+
+    @Test
+    void legacyLoginAndBookClearStaleContinueStateWithoutAFormerLineup() throws Exception {
+        ActivityEntryMessages48.sendSchedule(player);
+        assertEquals(List.of(8638, 5954), player.packets.stream().map(BasePacket::getOpcode).toList());
+        assertIdleRun(last(5954, "LHJPFGEMAJL"));
+        RoleCombatRoom48.enter(player);
+        var book =
+                (EntityGadget)
+                        room.fixtures.values().stream()
+                                .filter(e -> ((EntityGadget) e).getGadgetId() == 70350506)
+                                .findFirst()
+                                .orElseThrow();
+        player.getPosition().set(book.getPosition());
+        player.packets.clear();
+        book.onInteract(player, GadgetInteractReq.newBuilder().setGadgetId(70350506).build());
+        assertIdleRun(last(5954, "LHJPFGEMAJL"));
+        request(23928);
+        assertIdleRun(last(1892, "OAOCHBHBPAP"));
+        assertEquals(0, player.saves);
+    }
+
+    private void reconnectWith(RoleCombatSession48.SavedRun saved, List<Integer> owned) {
+        player = new Tester();
+        player.setUid(1234);
+        player.setWorld(room.world);
+        room.addPlayer(player);
+        player.getPlayerProgress().setRoleCombatRun(saved);
+        session.player = player;
+        addOwned(owned);
+    }
+
+    @Test
+    void savedRunRestoresTheCurrentOfferWithFreshGuidsAndRetainsConfirmedChoice() throws Exception {
+        addOwned(HARD);
+        raw(25653, startPayload(7, OPENING, HARD));
+        request(24024, 1, 1);
+        var before = notifiedRun();
+        assertEventPage(before, List.of(124, 125, 121), 0);
+        // Exercise the same BSON codec as normal logout, with no live database.
+        try (var client =
+                com.mongodb.client.MongoClients.create(
+                        "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100&connectTimeoutMS=100")) {
+            var mapper =
+                    dev.morphia.Morphia.createDatastore(
+                                    client,
+                                    "theatre_reconnect_test",
+                                    dev.morphia.mapping.MapperOptions.builder()
+                                            .storeEmpties(true)
+                                            .storeNulls(false)
+                                            .build())
+                            .getMapper();
+            mapper.map(PlayerProgress.class, RoleCombatSession48.SavedRun.class);
+            var document = mapper.toDocument(player.getPlayerProgress());
+            var saved = document.get("roleCombatRun", org.bson.Document.class);
+            assertEquals(OPENING, saved.get("opening"));
+            assertEquals(HARD, saved.get("backup"));
+            assertFalse(saved.toJson().toLowerCase(Locale.ROOT).contains("guid"));
+            reconnectWith(mapper.fromDocument(PlayerProgress.class, document).getRoleCombatRun(), HARD);
+            // Move the allocator forward so reusing any prior login's IDs cannot pass.
+            player.getNextGameGuid();
+            ActivityEntryMessages48.sendSchedule(player);
+            assertEquals(
+                    List.of(26658, 8638, 5954), player.packets.stream().map(BasePacket::getOpcode).toList());
+            var previews = list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4);
+            var ids = new HashMap<Integer, Long>();
+            for (var row : previews) {
+                var info = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
+                ids.put(info.getTrialAvatarInfo().getTrialAvatarId(), info.getGuid());
+            }
+            var run = (Message) field(last(5954, "LHJPFGEMAJL"), 14);
+            assertEventPage(run, List.of(124, 125, 121), 0);
+            assertEquals(
+                    OPENING.stream().map(ids::get).toList(),
+                    list(run, 2).stream().map(a -> field(a, 13)).toList());
+            assertNotEquals(list(before, 2), list(run, 2));
+            request(21134, 12, 1);
+            assertSelectedFight(notifiedRun(), 1, 125);
+            var confirmed = mapper.toDocument(player.getPlayerProgress());
+            reconnectWith(mapper.fromDocument(PlayerProgress.class, confirmed).getRoleCombatRun(), HARD);
+            request(23928);
+            assertSelectedFight((Message) field(last(1892, "OAOCHBHBPAP"), 14), 1, 125);
+            request(24024, 1, 1);
+            assertEquals(1619, field(last(4990, "EOCOOGHGBLI"), 1));
+            assertTrue(player.getInventory().getItems().isEmpty());
+            assertEquals(12, player.getAvatars().getAvatarCount());
+            assertEquals(0, player.saves);
+        }
+    }
+
+    @Test
+    void expiredOrUnusableLineupCannotAdvertiseContinue() throws Exception {
+        addOwned(HARD);
+        raw(25653, startPayload(7, OPENING, HARD));
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        reconnectWith(saved, HARD.subList(1, HARD.size()));
+        ActivityEntryMessages48.sendSchedule(player);
+        assertIdleRun(last(5954, "LHJPFGEMAJL"));
+        var stale = JSON.toJsonTree(saved).getAsJsonObject();
+        stale.addProperty("period", "2000-01");
+        reconnectWith(JSON.fromJson(stale, RoleCombatSession48.SavedRun.class), HARD);
+        ActivityEntryMessages48.sendSchedule(player);
+        assertEquals(List.of(8638, 5954), player.packets.stream().map(BasePacket::getOpcode).toList());
+        assertIdleRun(last(5954, "LHJPFGEMAJL"));
+        raw(25653, startPayload(7, OPENING, HARD));
+        assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+    }
+
+    private Message notifiedRun() throws Exception {
+        var packet =
+                player.packets.stream().filter(p -> p.getOpcode() == 5954).findFirst().orElseThrow();
+        return (Message) field(decode(packet, 5954, "LHJPFGEMAJL"), 14);
+    }
+
+    private static void assertEventPage(Message run, List<Integer> levels, int refreshes) {
+        var info = (Message) field(run, 7);
+        assertEquals(
+                -1, field(info, 7), "An omitted int32 is the first choice, not an unselected page");
+        assertEquals(2, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
+        assertEquals(0, field(run, 6));
+        assertEquals(refreshes, field(info, 5));
+        assertTrue(list(info, 3).isEmpty());
+        assertEquals(levels, list(info, 8).stream().map(e -> field(list(e, 12).get(0), 4)).toList());
+    }
+
+    private static void assertSelectedFight(Message run, int index, int level) {
+        var info = (Message) field(run, 7);
+        assertEquals(3, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
+        assertEquals(index, field(info, 7));
+        assertEquals(level, field(run, 6));
+        assertEquals(0, field(info, 5));
+        assertEquals(list(list(info, 8).get(index), 12), list(info, 3));
+        assertEquals(100, field(run, 1));
+    }
+
+    @Test
+    void choosingAnEventPublishesItsLevelBeforeReplyAndSurvivesReopen() throws Exception {
+        addBackup();
+        var start = startPayload(5, TRIALS, BACKUP);
+        raw(25653, start);
+        request(21134, 12, 2);
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        var order = new ArrayList<Integer>();
+        for (var p : player.packets) order.add(Protocol48.outbound(p).getOpcode());
+        assertEquals(List.of(4684, 5954, 2904), order);
+        var selected = notifiedRun();
+        assertSelectedFight(selected, 2, 123);
+        request(21134, 12, 2);
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertEquals(selected, notifiedRun());
+        request(21134, 12, 1);
+        assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertEquals(1, room.world.transfers);
+        assertEquals(48001, player.getSceneId());
+        quitStage();
+        assertEquals(48000, player.getSceneId());
+        assertEquals(156, player.getScene().getDungeonManager().getDungeonData().getId());
+        assertEquals(1004, player.getScene().getPrevScene());
+        assertEquals(2, player.getScene().getPrevScenePoint());
+        request(24024, 1, 1);
+        assertNotEquals(0, field(last(4990, "EOCOOGHGBLI"), 1));
+        request(24024);
+        assertEquals(selected, notifiedRun());
+        raw(25653, start);
+        assertEquals(selected, field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14));
+        request(23928);
+        assertEquals(selected, field(last(1892, "OAOCHBHBPAP"), 14));
+        assertEquals(48000, player.getSceneId());
+        assertEquals(0, player.saves);
+    }
+
+    private void quitStage() throws Exception {
+        var system =
+                (emu.grasscutter.game.dungeons.DungeonSystem)
+                        memory.allocateInstance(emu.grasscutter.game.dungeons.DungeonSystem.class);
+        system.exitDungeon(player);
+    }
+
+    @Test
+    void secondCardEntersStageOnceAndSpawnsInteractiveTeamEditor() throws Exception {
+        addOwned(NORMAL);
+        raw(25653, startPayload(6, OPENING, NORMAL));
+        request(21134, 12, 1);
+        assertEquals(48002, player.getSceneId());
+        var stage = (Room) player.getScene();
+        assertEquals(48000, stage.getPrevScene());
+        assertEquals(150, stage.getDungeonManager().getDungeonData().getId());
+        var notice = decode(player.packets.get(0), 4684, "PlayerEnterSceneNotify");
+        assertEquals(48002, field(notice, 4));
+        assertEquals(150, field(notice, 5));
+        assertTrue(
+                player.getPosition().equal3d(GameData.getDungeonDataMap().get(150).getStartPosition()));
+        assertSelectedFight(notifiedRun(), 1, 122);
+        int token = player.getEnterSceneToken();
+        for (int n = 0; n < 4; n++) {
+            request(21134, 12, 1);
+            assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+            assertEquals(token, player.getEnterSceneToken());
+        }
+        assertEquals(1, room.world.transfers);
+        player.setSceneLoadState(Player.SceneLoadState.LOADED);
+        RoleCombatRoom48.enter(player);
+        RoleCombatRoom48.enter(player);
+        assertEquals(1, stage.fixtures.size());
+        assertEquals(1, stage.sent.size());
+        var appear = decode(stage.sent.get(0), 21014, "LHNIPONJCPF");
+        var fixture = (Message) field(list(appear, 8).get(0), 13);
+        assertEquals(70350507, field(fixture, 1));
+        assertEquals(true, field(fixture, 10));
+        var editor = (EntityGadget) stage.fixtures.values().iterator().next();
+        assertTrue(player.getPosition().computeDistance(editor.getPosition()) <= 2.5);
+        player.packets.clear();
+        editor.onInteract(player, GadgetInteractReq.newBuilder().setGadgetId(70350507).build());
+        var response = GadgetInteractRsp.parseFrom(player.packets.get(0).getData());
+        assertEquals(0, response.getRetcode());
+        assertEquals(15, response.getInteractTypeValue());
+        assertEquals(editor.getId(), response.getGadgetEntityId());
+        player.getPosition().addZ(50);
+        player.packets.clear();
+        editor.onInteract(player, GadgetInteractReq.getDefaultInstance());
+        assertNotEquals(0, GadgetInteractRsp.parseFrom(player.packets.get(0).getData()).getRetcode());
+        assertEquals(1, stage.fixtures.size());
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void rejectedTransferAndMissingStageResourcesLeaveCardsRetryable() throws Exception {
+        addBackup();
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        var before = player.getPlayerProgress().getRoleCombatRun();
+        var data = (RoleCombatEntryProtocolTest.TestDungeon) GameData.getDungeonDataMap().get(149);
+        data.missing = true;
+        try {
+            request(21134);
+            assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+            assertEquals(0, room.world.transfers);
+        } finally {
+            data.missing = false;
+        }
+        var editor = GameData.getGadgetDataMap().remove(70350507);
+        try {
+            request(21134);
+            assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+            assertEquals(0, room.world.transfers);
+        } finally {
+            GameData.getGadgetDataMap().put(70350507, editor);
+        }
+        room.world.reject = true;
+        request(21134);
+        assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertEquals(48000, player.getSceneId());
+        assertSame(before, player.getPlayerProgress().getRoleCombatRun());
+        request(23928);
+        assertEventPage((Message) field(last(1892, "OAOCHBHBPAP"), 14), List.of(121, 122, 123), 1);
+        room.world.reject = false;
+        request(21134, 12, 2);
+        assertEquals(48001, player.getSceneId());
+        assertSelectedFight(notifiedRun(), 2, 123);
+    }
+
+    @Test
+    void legacyConfirmedCardResumesOnlyOnceAfterTheRoomHandshake() throws Exception {
+        addOwned(NORMAL);
+        raw(25653, startPayload(6, OPENING, NORMAL));
+        var legacy = JSON.toJsonTree(player.getPlayerProgress().getRoleCombatRun()).getAsJsonObject();
+        legacy.addProperty("selectedIndex", 1);
+        legacy.remove("enteredStage");
+        reconnectWith(JSON.fromJson(legacy, RoleCombatSession48.SavedRun.class), NORMAL);
+        ActivityEntryMessages48.sendSchedule(player);
+        assertEquals(48000, player.getSceneId());
+        assertEquals(0, room.world.transfers);
+        player.packets.clear();
+        ActivityEntryMessages48.resumePendingStage(player);
+        ActivityEntryMessages48.resumePendingStage(player);
+        assertEquals(1, room.world.transfers);
+        assertEquals(48002, player.getSceneId());
+        assertSelectedFight(notifiedRun(), 1, 122);
+        quitStage();
+        ActivityEntryMessages48.resumePendingStage(player);
+        assertEquals(48000, player.getSceneId());
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        reconnectWith(saved, NORMAL);
+        ActivityEntryMessages48.sendSchedule(player);
+        ActivityEntryMessages48.resumePendingStage(player);
+        assertEquals(48000, player.getSceneId());
+        assertEquals(2, room.world.transfers);
+    }
+
+    @Test
+    void savedSecondCardCanReenterFromRestRoomAndReconnectInsideStage() throws Exception {
+        addOwned(HARD);
+        raw(25653, startPayload(7, OPENING, HARD));
+        request(21134, 12, 1);
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        reconnectWith(saved, HARD);
+        ActivityEntryMessages48.sendSchedule(player);
+        assertEquals(48000, player.getSceneId());
+        request(21134, 12, 1);
+        assertEquals(48003, player.getSceneId());
+        assertSelectedFight(notifiedRun(), 1, 122);
+        var stage = (Room) player.getScene();
+        stage.setDungeonManager(null);
+        reconnectWith(saved, HARD);
+        stage.addPlayer(player);
+        ActivityEntryMessages48.sendSchedule(player);
+        var login = decode(new PacketPlayerEnterSceneNotify(player), 4684, "PlayerEnterSceneNotify");
+        assertEquals(151, field(login, 5));
+        RoleCombatRoom48.enter(player);
+        assertEquals(151, stage.getDungeonManager().getDungeonData().getId());
+        assertEquals(1, stage.fixtures.size());
+        quitStage();
+        assertEquals(48000, player.getSceneId());
+    }
+
+    @Test
+    void refreshPreservesUnselectedIndexAndUsesTheNewOffer() throws Exception {
+        addBackup();
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        request(24024);
+        assertEventPage(notifiedRun(), List.of(121, 122, 123), 1);
+        request(24024, 1, 1);
+        assertEquals(0, field(last(4990, "EOCOOGHGBLI"), 1));
+        var refreshed = notifiedRun();
+        assertEventPage(refreshed, List.of(124, 125, 121), 0);
+        request(24024, 1, 1);
+        assertEquals(1619, field(last(4990, "EOCOOGHGBLI"), 1));
+        request(23928);
+        assertEquals(refreshed, field(last(1892, "OAOCHBHBPAP"), 14));
+        request(21134, 12, 1);
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertSelectedFight(notifiedRun(), 1, 125);
+    }
+
+    @Test
+    void invalidEventRequestsCannotSelectTheFirstCardOrChangeTheOffer() throws Exception {
+        request(21134);
+        assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        addBackup();
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        for (var payload :
+                List.of(
+                        new byte[] {0x60, 3},
+                        new byte[] {0x60},
+                        new byte[] {0x62, 0},
+                        new byte[] {0x60, 0, 0x60, 1},
+                        new byte[] {8, 1})) {
+            raw(21134, payload);
+            assertEquals(1, player.packets.size());
+            assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        }
+        player.setSceneId(3);
+        request(21134);
+        assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        player.setSceneId(48000);
+        request(23928);
+        assertEventPage((Message) field(last(1892, "OAOCHBHBPAP"), 14), List.of(121, 122, 123), 1);
+        raw(21134, new byte[] {0x60, 0});
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        assertSelectedFight(notifiedRun(), 0, 121);
     }
 
     @Test
@@ -690,9 +1259,7 @@ class RoleCombatRoomV116Test {
             assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
         }
         request(23928);
-        assertFalse(
-                last(1892, "OAOCHBHBPAP")
-                        .hasField(schema.findMessageTypeByName("OAOCHBHBPAP").findFieldByNumber(14)));
+        assertIdleRun(last(1892, "OAOCHBHBPAP"));
         addBackup();
         raw(25653, startPayload(5, TRIALS, BACKUP));
         assertEquals(0, field(last(503, "PPILHCDBENO"), 3));

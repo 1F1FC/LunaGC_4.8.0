@@ -175,6 +175,13 @@ public final class DungeonSystem extends BaseGameSystem {
             return;
         }
 
+        // Combat rooms have no waypoint in the lounge. Restore its actual spawn,
+        // dungeon ID and headquarters exit without settling an unstarted fight.
+        if (RoleCombatRoom48.isStage(scene.getId())) {
+            RoleCombatRoom48.enterRestRoom(player);
+            return;
+        }
+
         // Get previous scene
         int prevScene =
                 scene.getId() == 48000 ? 1004 : scene.getPrevScene() > 0 ? scene.getPrevScene() : 3;
