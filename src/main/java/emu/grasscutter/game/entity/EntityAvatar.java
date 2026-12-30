@@ -398,6 +398,7 @@ public class EntityAvatar extends GameEntity {
                         .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
             }
         }
+        getPlayer().getTeamManager().getFishing().addAvatarAbilities(this, abilityControlBlock);
         return abilityControlBlock.build();
     }
 

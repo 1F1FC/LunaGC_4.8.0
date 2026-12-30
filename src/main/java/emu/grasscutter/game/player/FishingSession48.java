@@ -1,31 +1,58 @@
 package emu.grasscutter.game.player;
 
+import emu.grasscutter.GameConstants;
 import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.entity.EntityAvatar;
 import emu.grasscutter.game.entity.gadget.GadgetFishPool;
 import emu.grasscutter.game.world.*;
+import emu.grasscutter.net.proto.AbilityControlBlockOuterClass.AbilityControlBlock;
+import emu.grasscutter.net.proto.AbilityEmbryoOuterClass.AbilityEmbryo;
 import emu.grasscutter.net.proto.MotionStateOuterClass.MotionState;
 import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.server.event.entity.EntityCreationEvent;
 import emu.grasscutter.server.event.player.PlayerSwitchAvatarEvent;
 import emu.grasscutter.server.packet.send.*;
+import emu.grasscutter.utils.Utils;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
 
 /**
  * A fishing visit changes scene entities only. Never edit saved parties or borrow the tower team.
  */
 public final class FishingSession48 {
+    // Dynamic avatar entries from 4.8 ConfigAbility_Fishing. The rod, cork and cast
+    // projectile have their own entities. Only the recovery modifier belongs to the team.
+    private static final List<String> AVATAR_ABILITIES =
+            List.of(
+                    "Avatar_Common_Fishing",
+                    "Avatar_Common_Fishing_Cast",
+                    "Avatar_Common_Fishing_CreateAnchor",
+                    "Avatar_Common_Fishing_SelectBait",
+                    "Avatar_Common_Fishing_Waiting",
+                    "Avatar_Common_Fishing_Delay",
+                    "Avatar_Common_Fishing_Battle",
+                    "Avatar_Common_Fishing_QteSuccess",
+                    "Avatar_Common_Fishing_QteFail",
+                    "Avatar_Common_Fishing_RequestQuit",
+                    "Avatar_Common_Fishing_Quit",
+                    "Avatar_Common_FishingRod_Manager",
+                    "Avatar_Common_FishingLine_Manager");
+
     private final TeamManager team;
     private volatile Visit visit;
-    private boolean entered;
-    private boolean started;
 
-    private record Visit(
-            GadgetFishPool pool,
-            EntityAvatar previous,
-            EntityAvatar traveler,
-            boolean temporary,
-            long openedAt) {}
+    // Ability blocks can be rebuilt without the team lock, e.g. on a scene team refresh.
+    @RequiredArgsConstructor
+    private static final class Visit {
+        final GadgetFishPool pool;
+        final EntityAvatar previous;
+        final EntityAvatar traveler;
+        final boolean temporary;
+        final long openedAt = System.nanoTime();
+        boolean entered;
+        volatile boolean started;
+    }
 
     FishingSession48(TeamManager team) {
         this.team = team;
@@ -37,8 +64,9 @@ public final class FishingSession48 {
         synchronized (team) {
             var player = team.getPlayer();
             if (pool == null || !pool.canUse(player)) return false;
-            if (visit != null) {
-                if (visit.pool == pool && valid(visit)) return true;
+            var active = visit;
+            if (active != null) {
+                if (active.pool == pool && valid(active)) return true;
                 exit();
             }
 
@@ -66,8 +94,7 @@ public final class FishingSession48 {
                 team.changeAvatar(main.getGuid());
                 if (team.getCurrentAvatarEntity() != traveler) return false;
             }
-            entered = started = false;
-            visit = new Visit(pool, current, traveler, temporary, System.nanoTime());
+            visit = new Visit(pool, current, traveler, temporary);
             return true;
         }
     }
@@ -78,7 +105,9 @@ public final class FishingSession48 {
                 exit();
                 return false;
             }
-            entered = true;
+            var active = visit;
+            if (active == null) return false;
+            active.entered = true;
             return true;
         }
     }
@@ -97,15 +126,43 @@ public final class FishingSession48 {
                 exit();
                 return false;
             }
-            started = true;
+            if (!active.started) {
+                // Install the skill switches before the client handles StartFishingRsp.
+                active.started = true;
+                team.syncTeamAbilities();
+                team.getPlayer().sendPacket(new PacketAbilityChangeNotify(active.traveler));
+            }
             return true;
         }
+    }
+
+    public void addAvatarAbilities(EntityAvatar avatar, AbilityControlBlock.Builder block) {
+        var active = visit;
+        if (active == null || !active.started || active.traveler != avatar) return;
+        for (var name : AVATAR_ABILITIES) addAbility(block, name);
+    }
+
+    void addTeamAbility(AbilityControlBlock.Builder block) {
+        var active = visit;
+        if (active != null && active.started) addAbility(block, "Avatar_Common_Fishing_OnTeam");
+    }
+
+    private static void addAbility(AbilityControlBlock.Builder block, String name) {
+        int hash = Utils.abilityHash(name);
+        for (var existing : block.getAbilityEmbryoListList()) {
+            if (existing.getAbilityNameHash() == hash) return;
+        }
+        block.addAbilityEmbryoList(
+                AbilityEmbryo.newBuilder()
+                        .setAbilityId(block.getAbilityEmbryoListCount() + 1)
+                        .setAbilityNameHash(hash)
+                        .setAbilityOverrideNameHash(GameConstants.DEFAULT_ABILITY_NAME));
     }
 
     public Retcode cast(Position target) {
         synchronized (team) {
             var active = visit;
-            if (active == null || !started) return Retcode.RET_NOT_IN_FISHING;
+            if (active == null || !active.started) return Retcode.RET_NOT_IN_FISHING;
             if (!valid(active)) {
                 exit();
                 return Retcode.RET_FISH_STATE_ERROR;
@@ -130,8 +187,8 @@ public final class FishingSession48 {
             if (active == null) return;
             // The client can abort before opening the dialog, e.g. when missing equipment.
             boolean abandoned =
-                    !entered
-                            && !started
+                    !active.entered
+                            && !active.started
                             && System.nanoTime() - active.openedAt > TimeUnit.SECONDS.toNanos(15);
             if (abandoned || !valid(active)) exit();
         }
@@ -143,8 +200,13 @@ public final class FishingSession48 {
             var active = visit;
             if (active == null) return;
             visit = null;
-            if (active.previous == active.traveler
-                    || team.getPlayer().getScene() != active.traveler.getScene()) return;
+            if (team.getPlayer().getScene() != active.traveler.getScene()) return;
+            if (active.started) {
+                // Remove the skill switches while the temporary actor still exists.
+                team.getPlayer().sendPacket(new PacketAbilityChangeNotify(active.traveler));
+                team.syncTeamAbilities();
+            }
+            if (active.previous == active.traveler) return;
             if (active.temporary) {
                 replaceSlot(active.traveler, active.previous);
             } else if (team.getCurrentAvatarEntity() == active.traveler
