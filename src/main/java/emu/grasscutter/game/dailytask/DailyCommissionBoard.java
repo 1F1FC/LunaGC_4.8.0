@@ -5,6 +5,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.game.entity.EntityMonster;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.InventoryCapacity50;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.world.*;
@@ -28,6 +29,7 @@ public class DailyCommissionBoard {
     private boolean scoreRewardTaken;
     private List<Task> tasks = new ArrayList<>();
     private transient boolean titlesChecked;
+    private transient boolean claimingScoreReward;
     private static final Map<Integer, Optional<Position>> SUPPORTED = new ConcurrentHashMap<>();
 
     public static long day(Instant instant) {
@@ -251,12 +253,37 @@ public class DailyCommissionBoard {
                 || gameDay != day(Instant.now())
                 || finishedCount() != 4
                 || scoreRewardTaken
+                || claimingScoreReward
                 || !hasReward(scoreRewardId)) return false;
-        scoreRewardTaken = true;
-        player.save();
-        grant(player, scoreRewardId, ActionReason.DailyTaskScore);
+
+        // The saved preview fixes the day's tier even if the player leveled up. Its zero-count
+        // chest is a display placeholder. The score drop rolls the actual ascension material.
+        int dropId =
+                GameData.getDailyTaskLevelDataMap().values().stream()
+                        .filter(level -> level.getScorePreviewRewardId() == scoreRewardId)
+                        .mapToInt(DailyTaskLevelData::getScoreDropId)
+                        .findFirst()
+                        .orElse(0);
+        if (dropId <= 0) return false;
+        var items = player.getServer().getDropSystem().rollRewardDrop(dropId);
+        if (items.isEmpty() || !InventoryCapacity50.canReceive(player.getInventory(), items))
+            return false;
+
+        // Inventory callbacks may re-enter the claim on the same thread.
+        claimingScoreReward = true;
+        try {
+            player.getInventory().addItems(items, ActionReason.DailyTaskScore);
+            scoreRewardTaken = true;
+            player.save();
+        } finally {
+            claimingScoreReward = false;
+        }
         sync(player);
         return true;
+    }
+
+    public synchronized boolean isScoreRewardTakenToday() {
+        return scoreRewardTaken && gameDay == day(Instant.now());
     }
 
     private static void grant(Player player, int rewardId, ActionReason reason) {

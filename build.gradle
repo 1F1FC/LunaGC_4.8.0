@@ -181,6 +181,10 @@ jar {
     destinationDirectory = file('.')
 }
 
+tasks.withType(Test).configureEach {
+    systemProperty 'grasscutter.test.disableDatabase', 'true'
+}
+
 test {
     useJUnitPlatform()
     setMaxHeapSize('4G')

@@ -9,6 +9,7 @@ public class DailyTaskLevelData extends GameResource {
     private int ID;
     private int minPlayerLevel;
     private int maxPlayerLevel;
+    private int scoreDropId;
     private int scorePreviewRewardId;
 
     @Override

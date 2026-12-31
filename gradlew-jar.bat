@@ -7,7 +7,7 @@ if errorlevel 1 (
     exit /b 1
 )
 for %%J in ("%GC_JAVA_EXE%") do for %%H in ("%%~dpJ..") do set "JAVA_HOME=%%~fH"
-call "%~dp0gradlew.bat" jar -PjarFilename=grasscutter-login48-v117 -PbuildGitHash=v117-local %*
+call "%~dp0gradlew.bat" jar -PjarFilename=grasscutter-login48-v130 -PbuildGitHash=v130-local %*
 set "GC_BUILD_EXIT_CODE=%ERRORLEVEL%"
 if not defined GC_NO_PAUSE pause
 popd

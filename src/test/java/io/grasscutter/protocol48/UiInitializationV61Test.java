@@ -9,18 +9,28 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.game.battlepass.BattlePassManager;
 import emu.grasscutter.game.dailytask.DailyCommissionBoard;
+import emu.grasscutter.game.drop.DropSystem;
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.home.*;
 import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
+import emu.grasscutter.game.quest.QuestManager;
+import emu.grasscutter.game.shop.ShopSystem;
+import emu.grasscutter.game.systems.InventorySystem;
+import emu.grasscutter.game.talk.TalkManager;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.DailyTaskInfoOuterClass.DailyTaskInfo;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.scripts.ScriptLoader;
 import emu.grasscutter.scripts.data.SceneMonster;
+import emu.grasscutter.scripts.data.SceneNPC;
+import emu.grasscutter.server.game.*;
+import emu.grasscutter.server.packet.recv.*;
 import emu.grasscutter.server.packet.send.*;
+import emu.grasscutter.utils.JsonUtils;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -50,7 +60,8 @@ class UiInitializationV61Test {
         TestInventory inventory;
         TestBattlePass battlePass;
         Position position;
-        int dailyCount;
+        int dailyCount, savedPrimogems;
+        Map<PlayerProperty, Integer> values;
 
         @Override
         public Inventory getInventory() {
@@ -69,12 +80,15 @@ class UiInitializationV61Test {
 
         @Override
         public int getProperty(PlayerProperty prop) {
-            return prop == PlayerProperty.PROP_PLAYER_LEGENDARY_DAILY_TASK_NUM ? dailyCount : 0;
+            return prop == PlayerProperty.PROP_PLAYER_LEGENDARY_DAILY_TASK_NUM
+                    ? dailyCount
+                    : values.getOrDefault(prop, 0);
         }
 
         @Override
         public boolean setProperty(PlayerProperty prop, int value) {
             if (prop == PlayerProperty.PROP_PLAYER_LEGENDARY_DAILY_TASK_NUM) dailyCount = value;
+            else values.put(prop, value);
             return true;
         }
 
@@ -85,6 +99,7 @@ class UiInitializationV61Test {
 
         @Override
         public void save() {
+            savedPrimogems = getPrimogems();
             saves++;
         }
 
@@ -98,14 +113,15 @@ class UiInitializationV61Test {
         int grants;
         List<Integer> lastItems;
 
-        TestInventory() {
-            super(null);
+        TestInventory(Player player) {
+            super(player);
         }
 
         @Override
         public void addItems(Collection<GameItem> items, ActionReason reason) {
             grants++;
             lastItems = items.stream().map(GameItem::getItemId).toList();
+            if (reason == ActionReason.DailyTaskScore) super.addItems(items, reason);
         }
     }
 
@@ -123,6 +139,13 @@ class UiInitializationV61Test {
     }
 
     public static class TestScene extends Scene {
+        GameEntity npc;
+
+        @Override
+        public GameEntity getEntityById(int id) {
+            return npc != null && npc.getId() == id ? npc : null;
+        }
+
         TestScene() {
             super(null, null);
         }
@@ -133,6 +156,7 @@ class UiInitializationV61Test {
         }
     }
 
+    Map<Integer, DropTableData> drops;
     Map<Integer, DailyTaskData> taskData;
     Map<Integer, DailyTaskLevelData> levels;
     Map<Integer, DailyTaskRewardData> rewards;
@@ -166,16 +190,21 @@ class UiInitializationV61Test {
         player = allocate(TestPlayer.class);
         player.setUid(3333);
         player.rank = 60;
+        player.values = new EnumMap<>(PlayerProperty.class);
         player.packets = new ArrayList<>();
         set(player, Player.class, "playerProgress", new PlayerProgress());
         player.getPlayerProgress().setDailyTaskCitiesUnlocked(true);
-        player.inventory = allocate(TestInventory.class);
+        player.inventory = new TestInventory(player);
         player.battlePass = allocate(TestBattlePass.class);
         player.position = new Position();
     }
 
     @AfterEach
     void restore() {
+        if (drops != null) {
+            GameData.getDropTableDataMap().clear();
+            GameData.getDropTableDataMap().putAll(drops);
+        }
         GameData.getDailyTaskDataMap().clear();
         GameData.getDailyTaskDataMap().putAll(taskData);
         GameData.getDailyTaskLevelDataMap().clear();
@@ -250,9 +279,268 @@ class UiInitializationV61Test {
         assertEquals(1, player.dailyCount);
     }
 
+    private static final Set<Integer> SHARDS =
+            Set.of(104111, 104121, 104131, 104141, 104151, 104161, 104171);
+
+    private void scoreResources() throws Exception {
+        resources();
+        drops = new HashMap<>(GameData.getDropTableDataMap());
+        for (var row :
+                JsonUtils.loadToList(
+                        Path.of("resources/Server/DropTableExcelConfigData.json"), DropTableData.class)) {
+            if (row.getSourceType() == 29) GameData.getDropTableDataMap().put(row.getId(), row);
+        }
+        for (var row :
+                JsonUtils.loadToList(
+                        Path.of("resources/ExcelBinOutput/MaterialExcelConfigData.json"), ItemData.class)) {
+            if (SHARDS.contains(row.getId())
+                    || Set.of(201, 102, 202, 105, 107004).contains(row.getId())) {
+                row.onLoad();
+                GameData.getItemDataMap().put(row.getId(), row);
+            }
+        }
+        var server = allocate(GameServer.class);
+        set(server, GameServer.class, "dropSystem", new DropSystem(server));
+        set(server, GameServer.class, "inventorySystem", new InventorySystem(server));
+        var shop = allocate(ShopSystem.class);
+        set(shop, ShopSystem.class, "shopChestData", new Int2ObjectOpenHashMap<>());
+        set(server, GameServer.class, "shopSystem", shop);
+        var session =
+                new GameSession(server) {
+                    @Override
+                    public void send(BasePacket packet) {
+                        getPlayer().sendPacket(packet);
+                    }
+                };
+        session.setPlayer(player);
+        session.setState(GameSession.SessionState.ACTIVE);
+        set(player, Player.class, "teamManager", new TeamManager(player));
+        set(player, Player.class, "talkManager", new TalkManager(player));
+        set(player, Player.class, "questManager", new QuestManager(player));
+        player.setScene(allocate(TestScene.class));
+        // Ownerless, pre-existing stacks exercise Inventory.addItems without any database writes.
+        var tab = player.inventory.getInventoryTab(ItemType.ITEM_MATERIAL);
+        for (var id : SHARDS) tab.onAddItem(new GameItem(id, 1));
+    }
+
+    private DailyCommissionBoard board(int rewardId, int finished) throws Exception {
+        var tasks = new JsonArray();
+        for (int i = 0; i < 4; i++) {
+            var task = new JsonObject();
+            task.addProperty("finished", i < finished);
+            tasks.add(task);
+        }
+        var saved = new JsonObject();
+        saved.addProperty("gameDay", DailyCommissionBoard.day(Instant.now()));
+        saved.addProperty("scoreRewardId", rewardId);
+        saved.add("tasks", tasks);
+        var board = JSON.fromJson(saved, DailyCommissionBoard.class);
+        set(player.getPlayerProgress(), PlayerProgress.class, "dailyCommissionBoard", board);
+        return board;
+    }
+
+    private GameServerPacketHandler handler() throws Exception {
+        var handler = allocate(GameServerPacketHandler.class);
+        set(handler, GameServerPacketHandler.class, "handlers", new Int2ObjectOpenHashMap<>());
+        handler.registerPacketHandler(HandlerNpcTalkReq.class);
+        handler.registerPacketHandler(HandlerDailyTaskRewardReq.class);
+        return handler;
+    }
+
+    private void talk(GameServerPacketHandler handler, int id, int entity) throws Exception {
+        talk(handler, id, entity, 0);
+    }
+
+    private void talk(GameServerPacketHandler handler, int id, int entity, int npc) throws Exception {
+        int start = player.packets.size();
+        var req = message("features-4.8.pb", "HLNCMAGGBIG", 7, entity, 8, id, 13, npc);
+        handler.handle(player.getSession(), 4726, new byte[0], req.build().toByteArray());
+        var reply =
+                player.packets.stream()
+                        .skip(start)
+                        .filter(PacketNpcTalkRsp.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+        var wire = Protocol48.outbound(reply);
+        assertEquals(5675, wire.getOpcode());
+        assertEquals(id, field(parse("features-4.8.pb", "HPMNJEDHAHL", wire.getData()), 3));
+    }
+
+    @Test
+    void katheryneTalkAlonePaysOnceAndAcknowledgesALaterRewardRequest() throws Exception {
+        scoreResources();
+        var handler = handler();
+        var talks = GameData.getTalkConfigDataMap();
+        var original = new HashMap<>(talks);
+        try {
+            for (var row :
+                    JsonUtils.loadToList(
+                            Path.of("resources/ExcelBinOutput/TalkExcelConfigData.json"), TalkConfigData.class)) {
+                if (row.getId() >= 2010136 && row.getId() <= 2010142 || row.getId() == 6151201) {
+                    row.onLoad();
+                    talks.put(row.getId(), row);
+                }
+            }
+            assertEquals(List.of(1512, 2078, 3004, 4019, 5031, 6004), talks.get(2010137).getNpcId());
+            int localEntity = 0x37800487;
+            var incomplete = board(2012, 3);
+            talk(handler, 2010137, localEntity);
+            assertFalse(incomplete.isScoreRewardTaken());
+            var board = board(2012, 4);
+            for (var id : List.of(6151201, 2010136, 2010138, 2010140, 2010141, 2010142)) {
+                talk(handler, id, localEntity);
+            }
+            assertEquals(0, player.inventory.grants);
+            assertFalse(board.isScoreRewardTaken());
+            talk(handler, 2010137, localEntity);
+            assertTrue(board.isScoreRewardTaken());
+            assertEquals(20, player.getPrimogems());
+            assertEquals(13175, player.getMora());
+            assertEquals(500, player.getExp());
+            assertEquals(8, SHARDS.stream().mapToInt(player.inventory::getItemCountById).sum());
+            assertEquals(20, player.savedPrimogems);
+            assertEquals(1, player.saves);
+            var hint =
+                    Protocol48.outbound(
+                            player.packets.stream()
+                                    .filter(PacketItemAddHintNotify.class::isInstance)
+                                    .findFirst()
+                                    .orElseThrow());
+            assertEquals(22337, hint.getOpcode());
+            var fields = UnknownFieldSet.parseFrom(hint.getData());
+            assertEquals(List.of(26L), fields.getField(4).getVarintList());
+            var received = new HashMap<Long, Long>();
+            for (var raw : fields.getField(7).getLengthDelimitedList()) {
+                var item = UnknownFieldSet.parseFrom(raw);
+                received.put(
+                        item.getField(2).getVarintList().get(0), item.getField(1).getVarintList().get(0));
+            }
+            assertEquals(5, received.size());
+            assertEquals(20L, received.get(201L));
+            assertEquals(100L, received.get(105L));
+            assertFalse(received.containsKey(107004L));
+            var update =
+                    player.packets.stream()
+                            .filter(PacketDailyTaskDataNotify.class::isInstance)
+                            .findFirst()
+                            .orElseThrow();
+            var state = parse(SCHEMA, "IPHPCMJJIIN", Protocol48.outbound(update).getData());
+            assertEquals(true, field(state, 15));
+            assertEquals(4, field(state, 9));
+            talk(handler, 2010137, localEntity);
+            handler.handle(player.getSession(), 5590, new byte[0], new byte[0]);
+            var rsp = Protocol48.outbound(player.packets.get(player.packets.size() - 1));
+            assertEquals(328, rsp.getOpcode());
+            assertEquals(
+                    0L,
+                    UnknownFieldSet.parseFrom(rsp.getData()).getField(15).getVarintList().stream()
+                            .findFirst()
+                            .orElse(0L));
+            assertEquals(1, player.inventory.grants);
+            assertEquals(20, player.getPrimogems());
+        } finally {
+            talks.clear();
+            talks.putAll(original);
+        }
+    }
+
+    @Test
+    void fourIssuedCommissionsCanBeClaimedAtASpawnedKatheryne() throws Exception {
+        scoreResources();
+        var board = player.getPlayerProgress().getDailyCommissionBoard();
+        assertTrue(board.ensure(player, Instant.now()));
+        for (var task : board.getTasks()) {
+            for (int i = 1; i <= task.getFinishProgress(); i++) {
+                board.monsterDied(player, monster(task.getGroupId(), i, player.position));
+            }
+        }
+        assertEquals(4, board.finishedCount());
+        assertEquals(4, player.inventory.grants);
+        assertFalse(board.isScoreRewardTaken());
+        var handler = handler();
+        int entityId = 0x03000001;
+        var npc = allocate(EntityNPC.class);
+        var meta = new SceneNPC();
+        set(npc, EntityNPC.class, "metaNpc", meta);
+        set(npc, GameEntity.class, "id", entityId);
+        npc.setConfigId(1001);
+        ((TestScene) player.getScene()).npc = npc;
+        var talk = new TalkConfigData();
+        talk.setId(2010137);
+        talk.setNpcId(List.of(2078));
+        talk.onLoad();
+        var talks = GameData.getTalkConfigDataMap();
+        var previous = talks.put(2010137, talk);
+        try {
+            meta.npc_id = 123;
+            talk(handler, 2010137, 0x37800487, entityId);
+            assertFalse(board.isScoreRewardTaken());
+            meta.npc_id = 2078;
+            talk(handler, 2010137, 0x37800487, entityId);
+            assertTrue(board.isScoreRewardTaken());
+            assertEquals(5, player.inventory.grants);
+            assertEquals(20, player.getPrimogems());
+        } finally {
+            if (previous == null) talks.remove(2010137);
+            else talks.put(2010137, previous);
+        }
+    }
+
+    @Test
+    void explicitRewardRequestPaysTheSavedTierAndRejectsAnIncompleteBoard() throws Exception {
+        scoreResources();
+        var handler = handler();
+        var incomplete = board(2012, 3);
+        handler.handle(player.getSession(), 5590, new byte[0], new byte[0]);
+        assertFalse(incomplete.isScoreRewardTaken());
+        assertEquals(0, player.getPrimogems());
+        var reply = Protocol48.outbound(player.packets.get(player.packets.size() - 1));
+        assertEquals(328, reply.getOpcode());
+        assertNotEquals(
+                0L, UnknownFieldSet.parseFrom(reply.getData()).getField(15).getVarintList().get(0));
+        for (int tier = 2001; tier <= 2012; tier++) {
+            var board = board(tier, 4);
+            int before = player.getMora();
+            handler.handle(player.getSession(), 5590, new byte[0], new byte[0]);
+            assertTrue(board.isScoreRewardTaken(), "tier " + tier);
+            assertEquals(20 * (tier - 2000), player.getPrimogems());
+            assertEquals(player.getPrimogems(), player.savedPrimogems);
+            var preview = GameData.getRewardPreviewDataMap().get(tier).getPreviewItems();
+            var mora =
+                    Arrays.stream(preview).filter(item -> item.getId() == 202).findFirst().orElseThrow();
+            assertEquals(mora.getCount(), player.getMora() - before);
+            assertEquals(
+                    7 + tier - 2000, SHARDS.stream().mapToInt(player.inventory::getItemCountById).sum());
+            assertFalse(board.claimScoreReward(player));
+        }
+    }
+
+    @Test
+    void failedRewardPreparationDoesNotConsumeClaim() throws Exception {
+        scoreResources();
+        var board = board(2012, 4);
+        var tables = GameData.getDropTableDataMap();
+        var table = tables.remove(203001500);
+        assertFalse(board.claimScoreReward(player));
+        assertFalse(board.isScoreRewardTaken());
+        tables.put(203001500, table);
+        var tab = player.inventory.getInventoryTab(ItemType.ITEM_MATERIAL);
+        for (var id : SHARDS) {
+            var item = tab.getItemById(id);
+            item.setCount(item.getItemData().getInventoryStackLimit());
+        }
+        assertFalse(board.claimScoreReward(player));
+        assertFalse(board.isScoreRewardTaken());
+        assertEquals(0, player.saves);
+        assertEquals(0, player.getPrimogems());
+        for (var id : SHARDS) tab.getItemById(id).setCount(1);
+        assertTrue(board.claimScoreReward(player));
+        assertEquals(20, player.getPrimogems());
+    }
+
     @Test
     void bonusIsGrantedOnceAcrossRepeatRequestsAndSerialization() throws Exception {
-        resources();
+        scoreResources();
         var board =
                 JSON.fromJson(
                         "{\"gameDay\":"

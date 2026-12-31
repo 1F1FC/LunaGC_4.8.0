@@ -30,6 +30,10 @@ public class HandlerPostEnterSceneReq extends PacketHandler {
 
         session.send(new PacketPostEnterSceneRsp(session.getPlayer()));
         session.resendGameSpeed();
+        if (scene.getId() == emu.grasscutter.game.world.RoleCombatRoom48.SCENE
+                || emu.grasscutter.game.world.RoleCombatRoom48.isStage(scene.getId())) {
+            emu.grasscutter.net.proto48.ActivityEntryMessages48.resumePendingStage(player);
+        }
         // HomeGetArrangementInfoRsp is ignored while the client's home level is absent.
         // INIT is too early on 4.8; POST confirms the client has constructed that level.
         if (player.getWorld() instanceof emu.grasscutter.game.home.HomeWorld homeWorld) {

@@ -257,6 +257,12 @@ public class Scene {
             player.sendPacket(new PacketDungeonChallengeFinishNotify(this.getChallenge()));
         }
 
+        // Restore the normal team only after a transfer is accepted, including logout.
+        if (RoleCombatRoom48.isStage(getId())) {
+            if (challenge instanceof RoleCombatBattle48 battle) battle.leave(player);
+            player.getTeamManager().clearRoleCombatTeam();
+        }
+
         // Remove player from scene
         getPlayers().remove(player);
         player.setScene(null);

@@ -119,7 +119,9 @@ class ProfileProtocolTest {
             p.avatars.getAvatars().put(id, new ProfileAvatar(id));
         p.inventory = new Inventory(p);
         p.quests = new QuestManager(p);
-        p.friends = new FriendsList(p);
+        p.friends = new FriendsList(p) {
+            @Override protected List<Friendship> getStoredFriendships() { return List.of(); }
+        };
         p.server = (GameServer) MEMORY.allocateInstance(GameServer.class);
         var players = GameServer.class.getDeclaredField("players");
         players.setAccessible(true);

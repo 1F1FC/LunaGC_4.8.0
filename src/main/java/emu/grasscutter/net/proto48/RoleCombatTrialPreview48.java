@@ -15,7 +15,34 @@ import java.util.Objects;
 final class RoleCombatTrialPreview48 {
     private RoleCombatTrialPreview48() {}
 
-    static AvatarInfo build(Player player, int trialId) {
+    // Combat can call Avatar.save() for HP, energy and logout. These mirrors
+    // never belong to the persistent avatar collection, even for an owned character.
+    private static final class Trial extends Avatar {
+        Trial(int avatarId) {
+            super(avatarId);
+        }
+
+        @Override
+        public void save() {}
+    }
+
+    static AvatarInfo snapshot(Avatar avatar) {
+        return avatar.toProto().toBuilder()
+                .clearPendingPromoteRewardList()
+                .setTrialAvatarInfo(avatar.toTrialInfo())
+                .build();
+    }
+
+    // Once the preview has been serialized, reassign both the avatar and equipment
+    // GUIDs. Retain the actual combat object with the same GUIDs published by 920.
+    static AvatarInfo mirror(Player player, Avatar avatar) {
+        avatar.setAvatarType(3);
+        avatar.setOwner(player);
+        avatar.getEquips().values().forEach(item -> item.setOwner(player));
+        return snapshot(avatar);
+    }
+
+    static Avatar build(Player player, int trialId) {
         var trial =
                 Objects.requireNonNull(GameData.getTrialAvatarDataMap().get(trialId), "Trial missing");
         var params = trial.getTrialAvatarParamList();
@@ -33,7 +60,7 @@ final class RoleCombatTrialPreview48 {
 
         // Avoid setTrialAvatarInfo/equipTrialItems. Those paths save skill changes, spawn entities
         // or send equipment updates. Calculate stats before assigning the temporary GUIDs.
-        var avatar = new Avatar(data);
+        var avatar = new Trial(data.getId());
         avatar.setAvatarType(2);
         avatar.setTrialAvatarId(trialId);
         avatar.setLevel(level);
@@ -70,17 +97,13 @@ final class RoleCombatTrialPreview48 {
             throw new IllegalStateException("Trial avatar has no HP");
         }
 
-        avatar.setOwner(player);
-        avatar.getEquips().values().forEach(item -> item.setOwner(player));
-        var info =
-                avatar.toProto().toBuilder()
-                        .clearPendingPromoteRewardList()
-                        .setTrialAvatarInfo(avatar.toTrialInfo());
         avatar
                 .getSkillDepot()
                 .getSkillsAndEnergySkill()
-                .forEach(skill -> info.putSkillLevelMap(skill, template.getTrialAvatarSkillLevel()));
-        return info.build();
+                .forEach(skill -> avatar.setSkillLevel(skill, template.getTrialAvatarSkillLevel()));
+        avatar.setOwner(player);
+        avatar.getEquips().values().forEach(item -> item.setOwner(player));
+        return avatar;
     }
 
     // The bundled trial rows specify only avatar ID and level. Use matching weapons that can

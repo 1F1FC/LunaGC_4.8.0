@@ -31,6 +31,9 @@ public final class GrasscutterTest {
 
     @BeforeAll
     public static void entry() {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                Boolean.getBoolean("grasscutter.test.disableDatabase"),
+                "Server startup needs an isolated integration environment.");
         try {
             // Start Grasscutter.
             Grasscutter.main(new String[] {"-test"});
