@@ -186,6 +186,30 @@ class ActivityReadStateProtocolTest {
         if (id == 2032) assertTrue(updated.hasField(updated.getDescriptorForType().findFieldByNumber(1128)));
     }
 
+    @Test void rechargeLevelBuildsSurviveLoginQueryAndPageViewRefresh() throws Exception {
+        activity(5202, 4803);
+        var reply = Protocol48.outbound(new PacketGetActivityInfoRsp(Set.of(5202), player.activities));
+        assertEquals(3006, reply.getOpcode());
+        var info = UnknownFieldSet.parseFrom(reply.getData()).getField(1).getLengthDelimitedList().get(0);
+        var details = UnknownFieldSet.parseFrom(info).getField(2025).getLengthDelimitedList();
+        assertEquals(1, details.size());
+        var levels = UnknownFieldSet.parseFrom(details.get(0)).getField(6).getLengthDelimitedList();
+        assertEquals(6, levels.size());
+        for (var level : levels) {
+            assertEquals(List.of(ByteString.EMPTY),
+                    UnknownFieldSet.parseFrom(level).getField(15).getLengthDelimitedList(),
+                    "Each unplayed level must carry one explicit empty build");
+        }
+        assertTrue(writes.isEmpty());
+
+        view(5202);
+        saved();
+        var notify = Protocol48.outbound(player.packets.get(0));
+        assertEquals(29870, notify.getOpcode());
+        var update = UnknownFieldSet.parseFrom(notify.getData()).getField(11).getLengthDelimitedList().get(0);
+        assertEquals(details, UnknownFieldSet.parseFrom(update).getField(2025).getLengthDelimitedList());
+    }
+
     @Test void savedReadStateIsReturnedAfterRelog() throws Exception {
         activity(2032, 4802);
         var document = mapper.toDocument(data.get(2032));
