@@ -1,5 +1,6 @@
 package emu.grasscutter.game.world;
 
+import com.google.protobuf.ByteString;
 import dev.morphia.annotations.Entity;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.player.Player;
@@ -18,7 +19,7 @@ public final class RoleCombatSession48 {
     public static final int RENT_NOT_FOUND = 1623;
     public static final int SCHEDULE_NOT_MET = 1606;
 
-    public record Member(int avatarId, long guid, int costume, int trialId) {
+    public record Member(int avatarId, long guid, int costume, int trialId, ByteString mirrorInfo) {
         public boolean trial() {
             return trialId != 0;
         }
@@ -94,27 +95,23 @@ public final class RoleCombatSession48 {
         }
     }
 
-    private Map<Integer, Member> previews = Map.of();
+    private Map<Integer, Member> trialMirrors = Map.of();
+    private List<Long> publishedMirrors = List.of();
     private Run active;
 
-    public synchronized void setPreviews(Map<Integer, Member> trials) {
-        previews = Map.copyOf(trials);
-        if (active != null) {
-            var opening =
-                    active.opening().stream().map(m -> m.trial() ? previews.get(m.trialId()) : m).toList();
-            active =
-                    new Run(
-                            active.period(),
-                            active.difficulty(),
-                            opening,
-                            active.backup(),
-                            active.refreshed(),
-                            active.selectedIndex());
-        }
+    public synchronized void setTrialMirrors(Map<Integer, Member> trials) {
+        // Reopening selection may replace its own previews, never the live run's GUIDs.
+        if (trialMirrors.isEmpty()) trialMirrors = Map.copyOf(trials);
     }
 
-    public synchronized boolean hasPreviews() {
-        return !previews.isEmpty();
+    public synchronized boolean hasTrialMirrors() {
+        return !trialMirrors.isEmpty();
+    }
+
+    public synchronized List<Long> replacePublishedMirrors(List<Long> guids) {
+        var previous = publishedMirrors;
+        publishedMirrors = List.copyOf(guids);
+        return previous;
     }
 
     public synchronized Run current(YearMonth period) {
@@ -132,7 +129,7 @@ public final class RoleCombatSession48 {
         if (current(month) != null) return 0;
         if (!saved.matches(month)) return SCHEDULE_NOT_MET;
         var choices = new ArrayList<Choice>();
-        for (int id : saved.opening) choices.add(new Choice(id, previews.containsKey(id), true));
+        for (int id : saved.opening) choices.add(new Choice(id, trialMirrors.containsKey(id), true));
         for (int id : saved.backup) choices.add(new Choice(id, false, false));
         return start(player, month, saved.difficulty, choices, saved);
     }
@@ -161,7 +158,7 @@ public final class RoleCombatSession48 {
         int reserves = reserveCount(difficulty);
         if (reserves < 0) return SCHEDULE_NOT_MET;
         if (choices.size() != 6 + reserves) return reject("roster size");
-        if (previews.size() != 6) return reject("incomplete trials");
+        if (trialMirrors.size() != 6) return reject("incomplete trials");
 
         var opening = new ArrayList<Member>();
         var backup = new ArrayList<Member>();
@@ -169,20 +166,23 @@ public final class RoleCombatSession48 {
         for (var choice : choices) {
             Member member;
             if (choice.trial()) {
-                member = previews.get(choice.id());
+                member = trialMirrors.get(choice.id());
                 if (member == null || !choice.opening()) return reject("invalid opening trial");
             } else {
                 var owned = player.getAvatars().getAvatarById(choice.id());
                 if (owned == null || owned.getGuid() == 0) return reject("owned avatar unavailable");
                 if (owned.getLevel() < (difficulty == 7 ? 70 : 60)) return 1604;
-                boolean isOpening = previews.values().stream().anyMatch(m -> m.avatarId() == choice.id());
+                boolean isOpening =
+                        trialMirrors.values().stream().anyMatch(m -> m.avatarId() == choice.id());
                 if (isOpening != choice.opening()) return reject("opening slot mismatch");
                 if (!isOpening
                         && !GUESTS.contains(choice.id())
                         && (owned.getSkillDepot() == null
                                 || !ELEMENTS.contains(owned.getSkillDepot().getElementType())))
                     return reject("ineligible reserve");
-                member = new Member(owned.getAvatarId(), owned.getGuid(), owned.getCostume(), 0);
+                member =
+                        new Member(
+                                owned.getAvatarId(), owned.getGuid(), owned.getCostume(), 0, ByteString.EMPTY);
             }
             if (member.guid() == 0 || !ids.add(member.avatarId()))
                 return reject("duplicate or invalid member");
@@ -203,7 +203,14 @@ public final class RoleCombatSession48 {
                         saved != null && saved.refreshed,
                         saved == null ? NO_SELECTION : saved.selectedIndex);
         if (saved == null) publish(player, run);
-        else active = run; // Rebuild login GUIDs without marking a legacy transfer as completed.
+        else {
+            active = run;
+            // v122-v124 kept enteredStage after exiting. A v121 confirmation without
+            // that marker is still pending and must be handled after the room handshake.
+            if (saved.enteredStage && !RoleCombatRoom48.isStage(player.getSceneId())) {
+                returnToEvents(player, period);
+            }
+        }
         return 0;
     }
 
@@ -217,6 +224,18 @@ public final class RoleCombatSession48 {
                     new Run(period, run.difficulty(), run.opening(), run.backup(), true, NO_SELECTION));
         }
         return 0;
+    }
+
+    public synchronized boolean returnToEvents(Player player, YearMonth period) {
+        var run = current(period);
+        if (run == null || !run.hasSelection() || RoleCombatRoom48.isStage(player.getSceneId()))
+            return false;
+        // Leaving an unstarted fight cancels that choice, not the cast or the reroll.
+        publish(
+                player,
+                new Run(
+                        period, run.difficulty(), run.opening(), run.backup(), run.refreshed(), NO_SELECTION));
+        return true;
     }
 
     public synchronized boolean resumePendingStage(Player player, YearMonth period) {

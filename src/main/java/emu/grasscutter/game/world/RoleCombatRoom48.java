@@ -58,7 +58,10 @@ public final class RoleCombatRoom48 {
 
     public static boolean enterRestRoom(Player player) {
         if (player.getSceneId() == SCENE) return true;
-        return transfer(player, SCENE);
+        boolean leavingStage = isStage(player.getSceneId());
+        if (!transfer(player, SCENE)) return false;
+        if (leavingStage) ActivityEntryMessages48.onStageExit(player);
+        return true;
     }
 
     static boolean enterStage(Player player, int difficulty) {

@@ -733,6 +733,121 @@ class RoleCombatRoomV116Test {
         }
     }
 
+    private void assertTrialMirrors(Message run, List<Message> previews, List<Integer> trials)
+            throws Exception {
+        var packet =
+                player.packets.stream().filter(p -> p.getOpcode() == 920).findFirst().orElseThrow();
+        var mirrors = list(decode(packet, 920, "NIPEOHLOLEE"), 6);
+        assertEquals(trials.size(), mirrors.size());
+        var guids = new HashSet<Long>();
+        for (var row : previews) {
+            var preview = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
+            guids.add(preview.getGuid());
+            guids.addAll(preview.getEquipGuidListList());
+        }
+        var slots =
+                list(run, 2).stream()
+                        .filter(slot -> ((Descriptors.EnumValueDescriptor) field(slot, 5)).getNumber() == 2)
+                        .toList();
+        assertEquals(trials.size(), slots.size());
+        for (int i = 0; i < trials.size(); i++) {
+            var mirror =
+                    AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", mirrors.get(i).toByteArray()));
+            assertEquals(3, mirror.getAvatarType());
+            assertEquals(trials.get(i), mirror.getTrialAvatarInfo().getTrialAvatarId());
+            assertEquals(AVATARS.get(TRIALS.indexOf(trials.get(i))), mirror.getAvatarId());
+            assertEquals(mirror.getGuid(), field(slots.get(i), 13));
+            assertEquals(0, field(slots.get(i), 3), "No vigor spent before the first fight");
+            assertTrue(
+                    mirror.getGuid() != 0 && guids.add(mirror.getGuid()),
+                    "Preview GUIDs are discarded on close");
+            assertTrue(mirror.getFightPropMap().getOrDefault(2000, 0f) > 1000f);
+            assertEquals(6, mirror.getTrialAvatarInfo().getTrialEquipListCount());
+            assertEquals(6, mirror.getEquipGuidListCount());
+            for (var item : mirror.getTrialAvatarInfo().getTrialEquipListList()) {
+                assertTrue(item.getGuid() != 0 && guids.add(item.getGuid()));
+                assertTrue(mirror.getEquipGuidListList().contains(item.getGuid()));
+            }
+        }
+    }
+
+    @Test
+    void mixedCastSurvivesClosingAndReloadingPreviewsWithoutTouchingOwnedAvatars() throws Exception {
+        addOwned(AVATARS);
+        addBackup();
+        request(20463);
+        var previews = list(last(26658, "KJHPIPHNCHO"), 4);
+        var opening = new ArrayList<>(TRIALS);
+        opening.set(0, AVATARS.get(0));
+        var start = startPayload(5, opening, BACKUP);
+        raw(25653, start);
+        var run = notifiedRun();
+        assertTrialMirrors(run, previews, TRIALS.subList(1, 6));
+        var owned = player.getAvatars().getAvatarById(AVATARS.get(0)).getGuid();
+        assertEquals(owned, field(list(run, 2).get(0), 13));
+        request(20463);
+        request(23928);
+        assertEquals(run, field(last(1892, "OAOCHBHBPAP"), 14));
+        raw(25653, startPayload(5, AVATARS, BACKUP));
+        assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
+        var deletion =
+                player.packets.stream()
+                        .filter(PacketAvatarDelNotify.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(
+                list(run, 2).subList(1, 6).stream().map(m -> field(m, 13)).toList(),
+                field(decode(deletion, 629, "MPMLHJNGJPA"), 7));
+        assertTrue(player.packets.stream().noneMatch(p -> p.getOpcode() == 920));
+        assertEquals(10, player.getAvatars().getAvatarCount());
+        assertTrue(player.getInventory().getItems().isEmpty());
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void openingAndRerolledCardsShowConfiguredFlowerRewardEvenOnReopen() throws Exception {
+        addBackup();
+        raw(25653, startPayload(5, TRIALS, BACKUP));
+        assertEventPage(notifiedRun(), List.of(121, 122, 123), 1);
+        request(24024, 1, 1);
+        assertEventPage(notifiedRun(), List.of(124, 125, 121), 0);
+        request(23928);
+        assertEventPage((Message) field(last(1892, "OAOCHBHBPAP"), 14), List.of(124, 125, 121), 0);
+    }
+
+    @Test
+    void cancelledExitKeepsFightAndSuccessfulExitKeepsRerollSpentAcrossLogin() throws Exception {
+        addOwned(HARD);
+        raw(25653, startPayload(7, OPENING, HARD));
+        request(24024, 1, 1);
+        request(21134, 12, 1);
+        var selected = notifiedRun();
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        room.world.reject = true;
+        player.packets.clear();
+        quitStage();
+        assertEquals(48003, player.getSceneId());
+        assertSame(saved, player.getPlayerProgress().getRoleCombatRun());
+        assertTrue(player.packets.isEmpty());
+        request(23928);
+        assertEquals(selected, field(last(1892, "OAOCHBHBPAP"), 14));
+        room.world.reject = false;
+        player.packets.clear();
+        assertTrue(RoleCombatRoom48.enterRestRoom(player));
+        assertEquals(48000, player.getSceneId());
+        assertEventPage(notifiedRun(), List.of(124, 125, 121), 0);
+        reconnectWith(player.getPlayerProgress().getRoleCombatRun(), HARD);
+        ActivityEntryMessages48.sendSchedule(player);
+        ActivityEntryMessages48.resumePendingStage(player);
+        assertEquals(48000, player.getSceneId());
+        assertEventPage(notifiedRun(), List.of(124, 125, 121), 0);
+        request(24024, 1, 1);
+        assertEquals(1619, field(last(4990, "EOCOOGHGBLI"), 1));
+        request(21134, 12, 2);
+        assertSelectedFight(notifiedRun(), 2, 121);
+        assertEquals(48003, player.getSceneId());
+    }
+
     @Test
     void reconnectCanStartWithoutASecondTrialRequest() throws Exception {
         // A reconnected client went straight from support prefetch to Start, with no 20463.
@@ -742,18 +857,11 @@ class RoleCombatRoomV116Test {
         raw(25653, start);
         assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
         assertEquals(
-                List.of(26658, 8638, 5954, 503),
+                List.of(26658, 8638, 920, 5954, 503),
                 player.packets.stream().map(BasePacket::getOpcode).toList());
-        var trials = list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4);
-        var guids = new HashMap<Integer, Long>();
-        for (var row : trials) {
-            var info = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
-            guids.put(info.getTrialAvatarInfo().getTrialAvatarId(), info.getGuid());
-        }
-        var run = (Message) field(decode(player.packets.get(2), 5954, "LHJPFGEMAJL"), 14);
-        assertEquals(
-                OPENING.stream().map(guids::get).toList(),
-                list(run, 2).stream().map(a -> field(a, 13)).toList());
+        var previews = list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4);
+        var run = notifiedRun();
+        assertTrialMirrors(run, previews, OPENING);
         assertEquals(HARD, list(run, 11).stream().map(a -> field(a, 5)).toList());
         raw(25653, start);
         assertEquals(
@@ -809,8 +917,9 @@ class RoleCombatRoomV116Test {
             raw(25653, startPayload(difficulty, OPENING, reserves));
             assertEquals(0, field(last(503, "PPILHCDBENO"), 3), "difficulty " + difficulty);
             assertEquals(
-                    List.of(8638, 5954, 503), player.packets.stream().map(BasePacket::getOpcode).toList());
-            var run = (Message) field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14);
+                    difficulty == 5 ? List.of(8638, 920, 5954, 503) : List.of(8638, 5954, 503),
+                    player.packets.stream().map(BasePacket::getOpcode).toList());
+            var run = notifiedRun();
             assertEquals(reserves, list(run, 11).stream().map(a -> field(a, 5)).toList());
         }
     }
@@ -831,25 +940,21 @@ class RoleCombatRoomV116Test {
     void startPublishesTheSameSelectionBeforeAcknowledgingAndHandlesReopen() throws Exception {
         request(20463, 9, 1);
         var trials = list(last(26658, "KJHPIPHNCHO"), 4);
-        var previewGuids = new ArrayList<Long>();
-        for (var row : trials) {
-            var avatar = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
-            previewGuids.add(avatar.getGuid());
-        }
         addBackup();
         var start = startPayload(5, TRIALS, BACKUP);
         for (int attempt = 0; attempt < 2; attempt++) {
             raw(25653, start);
             assertEquals(
-                    List.of(8638, 5954, 503), player.packets.stream().map(BasePacket::getOpcode).toList());
+                    attempt == 0 ? List.of(8638, 920, 5954, 503) : List.of(8638, 5954, 503),
+                    player.packets.stream().map(BasePacket::getOpcode).toList());
             assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
             var schedule = (Message) field(decode(player.packets.get(0), 8638, "CJBHKGPJMMO"), 10);
             assertEquals(5, field(schedule, 12));
-            var run = (Message) field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14);
+            var run = notifiedRun();
             assertEquals(2, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
             assertEquals(100, field(run, 1));
             assertEquals(1, field(run, 15));
-            assertEquals(previewGuids, list(run, 2).stream().map(a -> field(a, 13)).toList());
+            if (attempt == 0) assertTrialMirrors(run, trials, TRIALS);
             assertEquals(BACKUP, list(run, 11).stream().map(a -> field(a, 5)).toList());
             assertEventPage(run, List.of(121, 122, 123), 1);
             var events = list((Message) field(run, 7), 8);
@@ -946,25 +1051,23 @@ class RoleCombatRoomV116Test {
             player.getNextGameGuid();
             ActivityEntryMessages48.sendSchedule(player);
             assertEquals(
-                    List.of(26658, 8638, 5954), player.packets.stream().map(BasePacket::getOpcode).toList());
+                    List.of(26658, 8638, 920, 5954),
+                    player.packets.stream().map(BasePacket::getOpcode).toList());
             var previews = list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4);
-            var ids = new HashMap<Integer, Long>();
-            for (var row : previews) {
-                var info = AvatarInfo.parseFrom(Protocol48.inbound("AvatarInfo", row.toByteArray()));
-                ids.put(info.getTrialAvatarInfo().getTrialAvatarId(), info.getGuid());
-            }
             var run = (Message) field(last(5954, "LHJPFGEMAJL"), 14);
             assertEventPage(run, List.of(124, 125, 121), 0);
-            assertEquals(
-                    OPENING.stream().map(ids::get).toList(),
-                    list(run, 2).stream().map(a -> field(a, 13)).toList());
+            assertTrialMirrors(run, previews, OPENING);
             assertNotEquals(list(before, 2), list(run, 2));
             request(21134, 12, 1);
             assertSelectedFight(notifiedRun(), 1, 125);
             var confirmed = mapper.toDocument(player.getPlayerProgress());
             reconnectWith(mapper.fromDocument(PlayerProgress.class, confirmed).getRoleCombatRun(), HARD);
             request(23928);
-            assertSelectedFight((Message) field(last(1892, "OAOCHBHBPAP"), 14), 1, 125);
+            // v122-v124 saved the selection even after leaving the stage. A query can precede login sync.
+            var returned = (Message) field(last(1892, "OAOCHBHBPAP"), 14);
+            assertEventPage(returned, List.of(124, 125, 121), 0);
+            assertTrialMirrors(
+                    returned, list(decode(player.packets.get(0), 26658, "KJHPIPHNCHO"), 4), OPENING);
             request(24024, 1, 1);
             assertEquals(1619, field(last(4990, "EOCOOGHGBLI"), 1));
             assertTrue(player.getInventory().getItems().isEmpty());
@@ -1006,6 +1109,11 @@ class RoleCombatRoomV116Test {
         assertEquals(refreshes, field(info, 5));
         assertTrue(list(info, 3).isEmpty());
         assertEquals(levels, list(info, 8).stream().map(e -> field(list(e, 12).get(0), 4)).toList());
+        for (var event : list(info, 8)) {
+            assertEquals(80, field((Message) field(event, 10), 14), "Opening encounter flowers");
+            assertEquals(0, field(event, 6), "An opening fight costs no flowers");
+        }
+        assertEquals(100, field(run, 1), "Previewing a reward must not grant it");
     }
 
     private static void assertSelectedFight(Message run, int index, int level) {
@@ -1019,7 +1127,7 @@ class RoleCombatRoomV116Test {
     }
 
     @Test
-    void choosingAnEventPublishesItsLevelBeforeReplyAndSurvivesReopen() throws Exception {
+    void choiceIsLockedInsideStageAndExitRepublishesTheSameOfferBeforeReopen() throws Exception {
         addBackup();
         var start = startPayload(5, TRIALS, BACKUP);
         raw(25653, start);
@@ -1037,19 +1145,22 @@ class RoleCombatRoomV116Test {
         assertNotEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
         assertEquals(1, room.world.transfers);
         assertEquals(48001, player.getSceneId());
+        player.packets.clear();
         quitStage();
         assertEquals(48000, player.getSceneId());
         assertEquals(156, player.getScene().getDungeonManager().getDungeonData().getId());
         assertEquals(1004, player.getScene().getPrevScene());
         assertEquals(2, player.getScene().getPrevScenePoint());
-        request(24024, 1, 1);
-        assertNotEquals(0, field(last(4990, "EOCOOGHGBLI"), 1));
+        var returned = notifiedRun();
+        assertEventPage(returned, List.of(121, 122, 123), 1);
+        assertEquals(list(selected, 2), list(returned, 2));
+        assertEquals(list(selected, 11), list(returned, 11));
         request(24024);
-        assertEquals(selected, notifiedRun());
+        assertEquals(returned, notifiedRun());
         raw(25653, start);
-        assertEquals(selected, field(decode(player.packets.get(1), 5954, "LHJPFGEMAJL"), 14));
+        assertEquals(returned, notifiedRun());
         request(23928);
-        assertEquals(selected, field(last(1892, "OAOCHBHBPAP"), 14));
+        assertEquals(returned, field(last(1892, "OAOCHBHBPAP"), 14));
         assertEquals(48000, player.getSceneId());
         assertEquals(0, player.saves);
     }
@@ -1263,17 +1374,11 @@ class RoleCombatRoomV116Test {
         addBackup();
         raw(25653, startPayload(5, TRIALS, BACKUP));
         assertEquals(0, field(last(503, "PPILHCDBENO"), 3));
-        var before = player.packets.get(1).getData();
+        var before = notifiedRun();
         raw(25653, startPayload(5, List.of(6074, 6074, 6006, 6008, 6000, 6059), BACKUP));
         assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
         request(23928);
-        assertArrayEquals(
-                ((Message)
-                                field(
-                                        DynamicMessage.parseFrom(schema.findMessageTypeByName("LHJPFGEMAJL"), before),
-                                        14))
-                        .toByteArray(),
-                ((Message) field(last(1892, "OAOCHBHBPAP"), 14)).toByteArray());
+        assertEquals(before, field(last(1892, "OAOCHBHBPAP"), 14));
         player.setSceneId(3);
         raw(25653, startPayload(5, TRIALS, BACKUP));
         assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));

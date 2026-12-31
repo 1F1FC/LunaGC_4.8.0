@@ -8,6 +8,7 @@ import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.world.RoleCombatRoom48;
 import emu.grasscutter.game.world.RoleCombatSession48;
 import emu.grasscutter.net.packet.BasePacket;
+import emu.grasscutter.server.packet.send.PacketAvatarDelNotify;
 import java.io.IOException;
 import java.time.*;
 import java.util.ArrayList;
@@ -19,6 +20,8 @@ public final class ActivityEntryMessages48 {
     private ActivityEntryMessages48() {}
 
     private static final int SCHEDULE = 4;
+    // RoleCombatLevel.BKEILGBFBNI for all five opening levels (121-125, tag 21).
+    private static final int OPENING_FLOWERS = 80;
     private static final int QUEST_NOT_MET = 1620;
     private static final ZoneOffset SERVER_OFFSET = ZoneOffset.ofHours(8);
     // RoleCombatSchedule 4 -> avatarConfigId 2 -> TrialAvatarExcelConfigData.
@@ -40,6 +43,7 @@ public final class ActivityEntryMessages48 {
             case "RoleCombatSelectEventReq" -> 21134;
             case "RoleCombatGetFriendRentAvatarRsp" -> 22757;
             case "RoleCombatStartRsp" -> 503;
+            case "MirrorAvatarDataNotify" -> 920;
             case "RoleCombatRunNotify" -> 5954;
             case "RoleCombatRefreshEventRsp" -> 4990;
             case "RoleCombatSelectEventRsp" -> 2904;
@@ -105,7 +109,7 @@ public final class ActivityEntryMessages48 {
         if (run != null) return run;
         var saved = player.getPlayerProgress().getRoleCombatRun();
         if (saved == null || !saved.matches(month)) return null;
-        if (!session.hasPreviews() && sendTrials(player, true) != 0) return null;
+        if (!session.hasTrialMirrors() && sendTrials(player, true) != 0) return null;
         int result = session.restore(player, month, saved);
         Grasscutter.getLogger().info("[RoleCombat] Restore saved lineup, result={}", result);
         return session.current(month);
@@ -127,6 +131,7 @@ public final class ActivityEntryMessages48 {
         if (RoleCombatRoom48.isOpen(player)) {
             var now = Instant.now();
             var run = resume(player, now);
+            syncMirrors(player, run);
             data.addField(7, schedule(player, now));
             data.addField(14, runInfo(run));
             Grasscutter.getLogger().info("[RoleCombat] Info 23928 -> 1892, active={}", run != null);
@@ -282,8 +287,8 @@ public final class ActivityEntryMessages48 {
         }
         var session = player.getRoleCombatSession();
         // On reconnect the client can reuse its selection and skip 20463. Reissue all
-        // six AvatarInfos before the run refers to GUIDs from this login.
-        if (!session.hasPreviews()) {
+        // six previews and build independent mirrors for this login.
+        if (!session.hasTrialMirrors()) {
             if (choices.stream().filter(RoleCombatSession48.Choice::opening).count() != TRIALS.size()
                     || choices.stream()
                             .anyMatch(c -> c.trial() && (!c.opening() || !TRIALS.contains(c.id())))) return -1;
@@ -331,7 +336,10 @@ public final class ActivityEntryMessages48 {
                     UnknownFieldSet.newBuilder()
                             .addField(1, number(1))
                             .addField(4, number(1))
-                            .addField(10, message(UnknownFieldSet.newBuilder()))
+                            // PLABAFFMIEI.10 -> BAFJFNHGGPJ.14 overrides the level's base
+                            // reward in both card and detail views. Event field 6 is the cost.
+                            .addField(
+                                    10, message(UnknownFieldSet.newBuilder().addField(14, number(OPENING_FLOWERS))))
                             .addField(12, fightCard(level))
                             .build()
                             .toByteString());
@@ -359,7 +367,32 @@ public final class ActivityEntryMessages48 {
         return message(info.addField(7, message(eventInfo)));
     }
 
+    // NIPEOHLOLEE registers type-3 AvatarInfos by GUID. Formal characters are
+    // already registered by AvatarDataNotify. Never replace or delete their GUIDs.
+    private static void syncMirrors(Player player, RoleCombatSession48.Run run) {
+        var trials =
+                run == null
+                        ? List.<RoleCombatSession48.Member>of()
+                        : run.opening().stream().filter(RoleCombatSession48.Member::trial).toList();
+        var current = trials.stream().map(RoleCombatSession48.Member::guid).toList();
+        var previous = player.getRoleCombatSession().replacePublishedMirrors(current);
+        if (previous.equals(current)) return;
+        var removed = previous.stream().filter(guid -> !current.contains(guid)).toList();
+        if (!removed.isEmpty()) player.sendPacket(new PacketAvatarDelNotify(removed));
+        var added = UnknownFieldSet.Field.newBuilder();
+        for (var trial : trials) {
+            if (!previous.contains(trial.guid())) added.addLengthDelimited(trial.mirrorInfo());
+        }
+        var avatars = added.build();
+        if (!avatars.getLengthDelimitedList().isEmpty()) {
+            player.sendPacket(
+                    new TheatrePacket(
+                            "MirrorAvatarDataNotify", UnknownFieldSet.newBuilder().addField(6, avatars)));
+        }
+    }
+
     private static void sendRun(Player player, RoleCombatSession48.Run run) {
+        syncMirrors(player, run);
         player.sendPacket(
                 new TheatrePacket(
                         "RoleCombatRunNotify", UnknownFieldSet.newBuilder().addField(14, runInfo(run))));
@@ -417,6 +450,16 @@ public final class ActivityEntryMessages48 {
                         "RoleCombatRefreshEventRsp", UnknownFieldSet.newBuilder().addField(1, number(result))));
     }
 
+    // Return to Performance can open locally without requesting info or touching the book.
+    public static void onStageExit(Player player) {
+        var month = period(Instant.now());
+        var session = player.getRoleCombatSession();
+        if (session.returnToEvents(player, month)) {
+            sendRun(player, session.current(month));
+            Grasscutter.getLogger().info("[RoleCombat] Restored event page after stage exit");
+        }
+    }
+
     // PostEnterSceneRsp completes the current handshake. Only then can an unfulfilled
     // confirmation from v121 initiate one new transfer without replacing the login token.
     public static void resumePendingStage(Player player) {
@@ -466,14 +509,23 @@ public final class ActivityEntryMessages48 {
             result = QUEST_NOT_MET;
         } else {
             var previews = UnknownFieldSet.Field.newBuilder();
+            var session = player.getRoleCombatSession();
+            boolean buildMirrors = !session.hasTrialMirrors();
             var members = new HashMap<Integer, RoleCombatSession48.Member>();
             for (int trialId : TRIALS) {
                 try {
                     var avatar = RoleCombatTrialPreview48.build(player, trialId);
-                    members.put(
-                            trialId,
-                            new RoleCombatSession48.Member(
-                                    avatar.getAvatarId(), avatar.getGuid(), avatar.getCostumeId(), trialId));
+                    if (buildMirrors) {
+                        var mirror = RoleCombatTrialPreview48.mirror(player, avatar);
+                        members.put(
+                                trialId,
+                                new RoleCombatSession48.Member(
+                                        mirror.getAvatarId(),
+                                        mirror.getGuid(),
+                                        mirror.getCostumeId(),
+                                        trialId,
+                                        ByteString.copyFrom(Protocol48.outbound("AvatarInfo", mirror.toByteArray()))));
+                    }
                     previews.addLengthDelimited(
                             ByteString.copyFrom(Protocol48.outbound("AvatarInfo", avatar.toByteArray())));
                 } catch (IOException | RuntimeException e) {
@@ -486,7 +538,7 @@ public final class ActivityEntryMessages48 {
             }
             if (result == 0) {
                 data.addField(4, previews.build());
-                player.getRoleCombatSession().setPreviews(members);
+                if (buildMirrors) session.setTrialMirrors(members);
             }
         }
         if (result != 0) data.addField(13, number(result));

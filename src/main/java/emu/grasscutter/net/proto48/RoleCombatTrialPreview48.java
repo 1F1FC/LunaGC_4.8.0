@@ -15,6 +15,20 @@ import java.util.Objects;
 final class RoleCombatTrialPreview48 {
     private RoleCombatTrialPreview48() {}
 
+    // The selection dialog removes its preview GUIDs when it closes. A type-3 mirror
+    // lives in the client GUID table for the run and owns a distinct set of equipment.
+    static AvatarInfo mirror(Player player, AvatarInfo preview) {
+        var mirror =
+                preview.toBuilder().setAvatarType(3).setGuid(player.getNextGameGuid()).clearEquipGuidList();
+        var trial = mirror.getTrialAvatarInfoBuilder();
+        for (int i = 0; i < trial.getTrialEquipListCount(); i++) {
+            long guid = player.getNextGameGuid();
+            trial.getTrialEquipListBuilder(i).setGuid(guid);
+            mirror.addEquipGuidList(guid);
+        }
+        return mirror.build();
+    }
+
     static AvatarInfo build(Player player, int trialId) {
         var trial =
                 Objects.requireNonNull(GameData.getTrialAvatarDataMap().get(trialId), "Trial missing");
