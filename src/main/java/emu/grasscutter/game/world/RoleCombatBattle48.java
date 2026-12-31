@@ -7,6 +7,7 @@ import emu.grasscutter.game.dungeons.challenge.WorldChallenge;
 import emu.grasscutter.game.dungeons.challenge.trigger.KillMonsterCountTrigger;
 import emu.grasscutter.game.entity.EntityMonster;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.props.FightProperty;
 import emu.grasscutter.net.proto.VisionTypeOuterClass.VisionType;
 import emu.grasscutter.net.proto48.ActivityEntryMessages48;
 import emu.grasscutter.scripts.data.SceneGroup;
@@ -39,6 +40,54 @@ public final class RoleCombatBattle48 extends WorldChallenge {
                 && scene.getDungeonManager() != null
                 && !scene.getWorld().isMultiplayer()
                 && scene.getPlayers().contains(player);
+    }
+
+    public static boolean replay(Player player, boolean afterFinish) {
+        var scene = player.getScene();
+        var run = ActivityEntryMessages48.currentRun(player);
+        if (scene == null || !RoleCombatRoom48.isStage(scene.getId())) return false;
+        synchronized (scene) {
+            if (!ready(player, scene, run) || player.getTeamManager().getRoleCombatTeam() == null)
+                return false;
+            var challenge = scene.getChallenge();
+            if (challenge != null && !(challenge instanceof RoleCombatBattle48)) return false;
+            if (afterFinish && challenge != null && challenge.inProgress()) return false;
+            // No changes until the teleport event accepts the transfer. Scene.removePlayer
+            // ends the old attempt, without converting a retry into a failed settlement.
+            if (!RoleCombatRoom48.reloadStage(player, scene)) return false;
+            if (challenge instanceof RoleCombatBattle48 battle) battle.restoreLineup();
+            return true;
+        }
+    }
+
+    private record StartStats(Avatar avatar, float hp, float energy) {
+        static StartStats capture(Avatar avatar) {
+            var depot = avatar.getSkillDepot();
+            float energy =
+                    depot == null || depot.getElementType() == null
+                            ? 0
+                            : avatar.getFightProperty(depot.getElementType().getCurEnergyProp());
+            return new StartStats(
+                    avatar, avatar.getFightProperty(FightProperty.FIGHT_PROP_CUR_HP), energy);
+        }
+
+        void restore() {
+            avatar.setCurrentHp(hp);
+            avatar.setFightProperty(FightProperty.FIGHT_PROP_CUR_HP, hp);
+            // EntityAvatar reloads the stored value when the player selects this actor again.
+            var depot = avatar.getSkillDepot();
+            if (depot == null || depot.getElementType() == null) return;
+            var prop = depot.getElementType().getCurEnergyProp();
+            if (prop != null && avatar.getFightProperty(prop) != energy) {
+                avatar.setCurrentEnergy(prop, energy);
+            }
+        }
+    }
+
+    private final List<StartStats> lineup;
+
+    private void restoreLineup() {
+        lineup.forEach(StartStats::restore);
     }
 
     public static int changeTeam(Player player, List<Integer> ids) {
@@ -121,7 +170,7 @@ public final class RoleCombatBattle48 extends WorldChallenge {
                 enemies.add(enemy);
             }
 
-            var battle = new RoleCombatBattle48(scene, group, enemies);
+            var battle = new RoleCombatBattle48(scene, group, enemies, player);
             scene.setChallenge(battle);
             scene.removeEntities(props, VisionType.VISION_TYPE_REMOVE);
             ActivityEntryMessages48.galleryStarted(player, galleryId(scene));
@@ -142,7 +191,8 @@ public final class RoleCombatBattle48 extends WorldChallenge {
         return 72001 + scene.getId() - 48001;
     }
 
-    private RoleCombatBattle48(Scene scene, SceneGroup group, List<EntityMonster> enemies) {
+    private RoleCombatBattle48(
+            Scene scene, SceneGroup group, List<EntityMonster> enemies, Player player) {
         super(
                 scene,
                 group,
@@ -166,21 +216,37 @@ public final class RoleCombatBattle48 extends WorldChallenge {
                             public void onFinish(WorldChallenge challenge) {
                                 synchronized (scene) {
                                     if (scene.getChallenge() != challenge) return;
-                                    for (var p : scene.getPlayers())
-                                        ActivityEntryMessages48.galleryStopped(
-                                                p, galleryId(scene), challenge.isSuccess() ? 3 : 4);
-                                    if (!challenge.isSuccess()) {
-                                        scene.setChallenge(null);
-                                        RoleCombatRoom48.spawnStageProps(scene);
-                                    }
+                                    ((RoleCombatBattle48) challenge).settle();
                                 }
                             }
                         }));
+        lineup =
+                player.getTeamManager().getActiveTeam().stream()
+                        .map(entity -> StartStats.capture(entity.getAvatar()))
+                        .toList();
+    }
+
+    private void settle() {
+        var scene = getScene();
+        var guids = lineup.stream().map(s -> s.avatar().getGuid()).toList();
+        for (var p : scene.getPlayers()) {
+            ActivityEntryMessages48.galleryStopped(p, galleryId(scene), isSuccess() ? 3 : 4);
+            ActivityEntryMessages48.settleStage(p, isSuccess(), getFinishedTime(), guids);
+        }
+        if (!isSuccess()) {
+            restoreLineup();
+            scene.setChallenge(null);
+            RoleCombatRoom48.spawnStageProps(scene);
+        }
     }
 
     void leave(Player player) {
-        if (!inProgress()) return;
-        setProgress(false);
-        ActivityEntryMessages48.galleryStopped(player, galleryId(getScene()), 5);
+        var scene = getScene();
+        if (inProgress()) {
+            setProgress(false);
+            ActivityEntryMessages48.galleryStopped(player, galleryId(scene), 5);
+            scene.getScriptManager().removeMonstersInGroup(getGroup());
+        }
+        if (scene.getChallenge() == this) scene.setChallenge(null);
     }
 }

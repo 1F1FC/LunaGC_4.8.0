@@ -30,6 +30,9 @@ public final class ActivityEntryMessages48 {
 
     public static int opcode(String name) {
         return switch (name) {
+            case "RoleCombatSurrenderReq" -> 8895;
+            case "RoleCombatSurrenderRsp" -> 3116;
+            case "CharMasterInfoNotify" -> 859;
             case "RoleCombatEnterRestRoomReq" -> 6994;
             case "RoleCombatGetInfoReq" -> 23928;
             case "RoleCombatGetTrialAvatarReq" -> 20463;
@@ -46,6 +49,9 @@ public final class ActivityEntryMessages48 {
             case "RoleCombatChangeTeamRsp" -> 27291;
             case "RoleCombatStartGalleryReq" -> 23525;
             case "RoleCombatStartGalleryRsp" -> 27938;
+            case "RoleCombatResetStageReq" -> 5270;
+            case "RoleCombatAgainReq" -> 20780;
+            case "RoleCombatStageSettleNotify" -> 1764;
             case "RoleCombatGalleryStartNotify" -> 29611;
             case "RoleCombatGalleryStopNotify" -> 988;
             case "RoleCombatGetFriendRentAvatarRsp" -> 22757;
@@ -90,6 +96,9 @@ public final class ActivityEntryMessages48 {
                         .addField(1076, number(bgm >= 1 && bgm <= 10 ? bgm : 1));
         var run = player.getRoleCombatSession().current(period(now));
         if (run != null) info.addField(12, number(run.difficulty()));
+        // The client checks the all-time round threshold independently of open state 4805.
+        // Advertise access only, without changing this season's progress or claiming rewards.
+        if (RoleCombatRoom48.echoesOpen(player)) info.addField(1366, number(6));
         if (progress.isRoleCombatShowCard()) info.addField(1568, number(1));
         // The daily fortune is local to the player and does not confer items or combat progress.
         if (progress.getRoleCombatFortuneDay() == day.toEpochDay()) {
@@ -127,10 +136,57 @@ public final class ActivityEntryMessages48 {
         var now = Instant.now();
         var run = resume(player, now);
         player.sendPacket(snapshot(player, now));
+        sendEchoes(player);
         // A reconnect can retain the old run on the client. Refresh it at login and
         // on book interaction even if the client never asks for 23928.
         sendRun(player, run);
-        Grasscutter.getLogger().info("[RoleCombat] Sync 8638 + 5954, active={}", run != null);
+        Grasscutter.getLogger().info("[RoleCombat] Sync 8638 + 859 + 5954, active={}", run != null);
+    }
+
+    /** 4.8 has one seasonal key objective and five Envisaged Echoes levels. */
+    public static void sendEchoes(Player player) {
+        if (!RoleCombatRoom48.isOpen(player)) return;
+        var data = UnknownFieldSet.newBuilder();
+        // An unfinished, unclaimed key is still part of the season's denominator.
+        data.addField(3, message(UnknownFieldSet.newBuilder().addField(14, number(1))));
+        var levels = UnknownFieldSet.Field.newBuilder();
+        for (int level = 1; level <= 5; level++) {
+            levels.addLengthDelimited(
+                    UnknownFieldSet.newBuilder().addField(5, number(level)).build().toByteString());
+        }
+        data.addField(6, levels.build());
+        // The initial two keys are a balance, not two claims against the monthly limit.
+        data.addField(8, number(RoleCombatRoom48.echoesOpen(player) ? 2 : 0));
+        player.sendPacket(new TheatrePacket("CharMasterInfoNotify", data));
+    }
+
+    public static void surrender(Player player, byte[] payload) {
+        var now = Instant.now();
+        int difficulty = 0;
+        int result;
+        if (payload.length != 0) result = -1;
+        else if (!RoleCombatRoom48.isOpen(player)) result = QUEST_NOT_MET;
+        else {
+            difficulty = player.getRoleCombatSession().surrender(player, period(now));
+            result = difficulty > 0 ? 0 : RoleCombatSession48.SCHEDULE_NOT_MET;
+        }
+        var reply = UnknownFieldSet.newBuilder().addField(1, number(result));
+        if (result == 0) {
+            // An opening encounter alone does not establish a completed act or award stars.
+            reply.addField(7, number(difficulty)).addField(10, number(0));
+            player.save();
+        }
+        player.sendPacket(new TheatrePacket("RoleCombatSurrenderRsp", reply));
+        if (result == 0) {
+            player.sendPacket(snapshot(player, now));
+            sendRun(player, null);
+        }
+        Grasscutter.getLogger()
+                .info(
+                        "[RoleCombat] Surrender 8895 -> 3116, result={}, difficulty={}, scene={}",
+                        result,
+                        difficulty,
+                        player.getSceneId());
     }
 
     public static void sendInfo(Player player) {
@@ -525,6 +581,56 @@ public final class ActivityEntryMessages48 {
                         UnknownFieldSet.newBuilder()
                                 .addField(12, number(reason))
                                 .addField(15, number(gallery))));
+    }
+
+    /** Native 4.8 DungeonSettleNotify. The generic translator drops the theatre oneof. */
+    public static void settleStage(Player player, boolean success, int elapsed, List<Long> team) {
+        int dungeonId = RoleCombatRoom48.dungeonId(player.getSceneId());
+        var dungeon = emu.grasscutter.data.GameData.getDungeonDataMap().get(dungeonId);
+        int countdown =
+                success ? dungeon.getSettleCountdownTime() : dungeon.getFailSettleCountdownTime();
+        if (countdown <= 1) countdown = success ? 999 : 30;
+        long closeTime = Instant.now().getEpochSecond() + countdown;
+        var guids = UnknownFieldSet.Field.newBuilder();
+        team.forEach(guids::addVarint);
+        // JMLEHFNNJGK.2 is the four combatants in slot order. Field 9 is for
+        // optional companion offers. Leave the final-performance flags unset.
+        var detail =
+                UnknownFieldSet.newBuilder()
+                        .addField(2, guids.build())
+                        .addField(7, number(success ? OPENING_FLOWERS : 0))
+                        .addField(13, number(elapsed));
+        if (success) detail.addField(6, number(2)); // CHANCE_FORBIDDEN: no recruitment draw
+        var envelope =
+                UnknownFieldSet.newBuilder()
+                        .addField(2, number(elapsed))
+                        .addField(3, number(dungeonId))
+                        .addField(5, number(success ? 1 : 0))
+                        .addField(6, number(closeTime))
+                        .addField(10, number(success ? 1 : 0))
+                        .addField(1864, message(detail));
+        player.sendPacket(new TheatrePacket("RoleCombatStageSettleNotify", envelope));
+        Grasscutter.getLogger()
+                .info(
+                        "[RoleCombat] Stage settle 1764, dungeon={}, success={}, elapsed={}, members={}",
+                        dungeonId,
+                        success,
+                        elapsed,
+                        team.size());
+    }
+
+    public static void replayStage(Player player, byte[] payload, boolean afterFinish) {
+        // The reset and again buttons both send empty messages. A new scene
+        // token closes the old page and starts the ordinary dungeon handshake.
+        int cmd = afterFinish ? 20780 : 5270;
+        if (payload.length != 0 || !RoleCombatBattle48.replay(player, afterFinish)) {
+            Grasscutter.getLogger()
+                    .debug("[RoleCombat] Ignored replay {} in scene {}", cmd, player.getSceneId());
+            return;
+        }
+        sendRun(player, currentRun(player));
+        Grasscutter.getLogger()
+                .info("[RoleCombat] Replay {} -> 4684 + 5954 in scene {}", cmd, player.getSceneId());
     }
 
     // Return to Performance can open locally without requesting info or touching the book.

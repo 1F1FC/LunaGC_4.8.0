@@ -29,6 +29,8 @@ public final class RoleCombatRoom48 {
     public static final int SCENE = 48000;
     public static final int OPEN_STATE = 4700;
     private static final int GROUP = 248000001;
+    private static final int PAINTING = 70291287;
+    private static final int ECHOES_OPEN_STATE = 4805;
     private static final int BOOK = 70350506;
     private static final int EDITOR = 70350507;
     private static final int KEY = 70350513;
@@ -112,6 +114,32 @@ public final class RoleCombatRoom48 {
             return null;
         }
         return data;
+    }
+
+    static boolean returnAfterSurrender(Player player) {
+        var scene = player.getScene();
+        if (scene == null
+                || scene.getId() != player.getSceneId()
+                || player.getWorld() == null
+                || player.getWorld().isMultiplayer()
+                || player.getSceneLoadState() != Player.SceneLoadState.LOADED) return false;
+        // 3116 queues the surrender page for LevelLoadFinish. Even from the book the
+        // client needs a fresh entry token. Do not restore the old event page on exit.
+        if (scene.getId() == SCENE) return reloadStage(player, scene);
+        return isStage(scene.getId()) && transfer(player, SCENE);
+    }
+
+    static boolean reloadStage(Player player, Scene scene) {
+        // A same-scene INTERNAL transfer preserves this Scene through removePlayer.
+        // Restore its original lifetime so subsequent exits can unload it normally.
+        boolean keep = scene.isDontDestroyWhenEmpty();
+        try {
+            if (!transfer(player, scene.getId())) return false;
+            scene.setKilledMonsterCount(0);
+            return true;
+        } finally {
+            scene.setDontDestroyWhenEmpty(keep);
+        }
     }
 
     private static boolean transfer(Player player, int target) {
@@ -214,6 +242,13 @@ public final class RoleCombatRoom48 {
         return !GAME_OPTIONS.questing.enabled || player.getOpenStates().getOrDefault(OPEN_STATE, 0) > 0;
     }
 
+    public static boolean echoesOpen(Player player) {
+        return isOpen(player)
+                && player.getLevel() >= 35
+                && (!GAME_OPTIONS.questing.enabled
+                        || player.getOpenStates().getOrDefault(ECHOES_OPEN_STATE, 0) > 0);
+    }
+
     // SceneNpcBornNoGroup is client-side. 7067803=3 selects Wolf (9500) instead of
     // investigation 1728. Leave 7067701 unset so the other investigation points stay visible.
     public static List<Quest> missingStory(Player player) {
@@ -245,16 +280,15 @@ public final class RoleCombatRoom48 {
         }
     }
 
-    // Book and painting follow the client's map markers. The chest indicator is mapInstId 1002.
-    // The missing Lua has no transform data for the three side props. Keep them on the room floor,
-    // away from the spawn, the exit and the client-side NPCs.
+    // Point 4 marks the painting on the map, above a chair. Use the actual transform
+    // of config 1012 from scene3_group248000001.lua instead.
     private static final List<Fixture> FIXTURES =
             List.of(
                     new Fixture(1001, BOOK, 3, 40.0622f, 1.065f, 23.6196f, 0),
                     new Fixture(1002, 70350503, 0, 43.35f, 0.24f, 22.5f, -20),
                     new Fixture(1003, 70350504, 0, 32.3f, 0.49f, 37.8f, 90),
                     new Fixture(1004, 70350505, 0, 48.96f, 0.49f, 37.8f, -90),
-                    new Fixture(1005, 70291287, 4, 47.2103f, 1.29f, 44.2785f, -110));
+                    new Fixture(1012, PAINTING, 0, 48.110001f, 0.452f, 43.605999f, 302.411f));
 
     public static void enter(Player player) {
         int sceneId = player.getSceneId();
@@ -288,6 +322,10 @@ public final class RoleCombatRoom48 {
                         new EntityGadget(scene, id, fixture.position(), new Position(0, fixture.yaw(), 0));
                 gadget.setGroupId(GROUP);
                 gadget.setConfigId(fixture.configId());
+                // Only InteractState enables extra button 1 (UI_CHAR_MASTER_TITLE).
+                if (id == PAINTING && echoesOpen(player)) {
+                    gadget.setState(emu.grasscutter.scripts.constants.ScriptGadgetState.GearStart);
+                }
                 gadget.buildContent();
                 added.add(gadget);
             }
@@ -317,6 +355,7 @@ public final class RoleCombatRoom48 {
             if (gadget.getGadgetId() == KEY
                     || player.getScene() != gadget.getScene()
                     || !isOpen(player)
+                    || (gadget.getGadgetId() == PAINTING && !echoesOpen(player))
                     || (gadget.getGadgetId() == EDITOR && !hasSelectedStage(player))
                     || (request.getGadgetId() != 0 && request.getGadgetId() != gadget.getGadgetId())
                     || !(player.getPosition().computeDistance(gadget.getPosition()) <= 8)) {
@@ -326,6 +365,7 @@ public final class RoleCombatRoom48 {
             player.sendPacket(
                     new PacketGadgetInteractRsp(
                             gadget, InteractType.INTERACT_TYPE_UI_INTERACT, request.getOpType()));
+            if (gadget.getGadgetId() == PAINTING) ActivityEntryMessages48.sendEchoes(player);
             if (gadget.getGadgetId() == BOOK) ActivityEntryMessages48.sendSchedule(player);
             if (gadget.getGadgetId() == EDITOR)
                 Grasscutter.getLogger()
@@ -335,6 +375,10 @@ public final class RoleCombatRoom48 {
 
         @Override
         public void onBuildProto(SceneGadgetInfo.Builder info) {
+            if (getGadget().getGadgetId() == PAINTING)
+                info.setIsEnableInteract(
+                        getGadget().getState()
+                                == emu.grasscutter.scripts.constants.ScriptGadgetState.GearStart);
             if (getGadget().getGadgetId() == KEY) info.setIsEnableInteract(false);
         }
     }

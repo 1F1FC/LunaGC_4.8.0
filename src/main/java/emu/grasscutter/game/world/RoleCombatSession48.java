@@ -226,6 +226,21 @@ public final class RoleCombatSession48 {
         return 0;
     }
 
+    /** Returns the ended difficulty. A refused room transfer leaves both copies intact. */
+    public synchronized int surrender(Player player, YearMonth period) {
+        var run = current(period);
+        var progress = player.getPlayerProgress();
+        var saved = progress.getRoleCombatRun();
+        if (run == null && (saved == null || !saved.matches(period))) return 0;
+        int difficulty = run != null ? run.difficulty() : saved.difficulty;
+        if (!RoleCombatRoom48.returnAfterSurrender(player)) return 0;
+        active = null;
+        progress.setRoleCombatRun(null);
+        trialMirrors = Map.of();
+        // Keep publishedMirrors until the empty run notification removes those GUIDs.
+        return difficulty;
+    }
+
     public synchronized int refresh(Player player, YearMonth period, boolean reroll) {
         var run = current(period);
         if (run == null) return SCHEDULE_NOT_MET;
