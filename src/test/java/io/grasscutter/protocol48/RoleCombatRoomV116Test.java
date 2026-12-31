@@ -133,6 +133,20 @@ class RoleCombatRoomV116Test {
                 TrialReliquaryData.class,
                 GameData.getTrialReliquaryDataMap(),
                 id -> true);
+        loadTable(
+                "Reward",
+                RewardData.class,
+                GameData.getRewardDataMap(),
+                id -> id >= 700001 && id <= 700113);
+        var items =
+                Set.of(
+                        201, 202, 206, 104003, 104338, 104339, 104341, 104342, 104344, 104345, 105003, 107009,
+                        115040);
+        for (var row : table("MaterialExcelConfigData")) {
+            int id = row.getAsJsonObject().get("id").getAsInt();
+            if (items.contains(id))
+                put(GameData.getItemDataMap(), id, JSON.fromJson(row, ItemData.class));
+        }
         var oldCombat = GameData.getConfigGlobalCombat();
         RESTORE.add(() -> GameData.setConfigGlobalCombat(oldCombat));
         GameData.setConfigGlobalCombat(
@@ -417,6 +431,8 @@ class RoleCombatRoomV116Test {
         h.setAccessible(true);
         h.set(router, new Int2ObjectOpenHashMap<PacketHandler>());
         router.registerPacketHandler(HandlerRoleCombatGetInfoReq.class);
+        router.registerPacketHandler(HandlerRoleCombatTakeRewardReq.class);
+        router.registerPacketHandler(HandlerRoleCombatTakeOneoffRewardReq.class);
         router.registerPacketHandler(HandlerRoleCombatGetTrialAvatarReq.class);
         router.registerPacketHandler(HandlerRoleCombatGetFortuneReq.class);
         router.registerPacketHandler(HandlerRoleCombatSetParamReq.class);
@@ -496,7 +512,7 @@ class RoleCombatRoomV116Test {
     void paintingUsesFloorTransformAndSynchronizesTheKeyObjective() throws Exception {
         ActivityEntryMessages48.sendSchedule(player);
         var brief = (Message) field(findPacket(8638, "CJBHKGPJMMO"), 10);
-        assertEquals(6, field(brief, 1366));
+        assertEquals(0, field(brief, 1366)); // Echoes access must not fabricate first clears.
         assertEchoes(true);
         RoleCombatRoom48.enter(player);
         var appear = decode(room.sent.get(0), 21014, "LHNIPONJCPF");
@@ -1664,7 +1680,7 @@ class RoleCombatRoomV116Test {
         assertEquals(List.of(10000014, 10000089), original.getAvatars());
         assertTrue(teams.getTeamResonances().isEmpty());
         assertSame(first.getAvatar(), player.getAvatars().getAvatarById(10000014));
-        assertEquals(0, player.saves);
+        assertEquals(1, player.saves);
     }
 
     private void assertSettlement(Room stage, boolean success, int elapsed) throws Exception {
@@ -1992,6 +2008,9 @@ class RoleCombatRoomV116Test {
         assertEquals(2, resumed.act());
         assertEquals(List.of(130, 131, 127), resumed.levels());
         assertEquals(180, resumed.flowers());
+        var brief = (Message) field(last(1892, "OAOCHBHBPAP"), 7);
+        assertEquals(1, field(brief, 6));
+        assertEquals(1, field(brief, 1366));
         assertEquals(1, resumed.uses(AVATARS.get(0)));
         assertEquals(next.recruited(), resumed.recruited());
     }
@@ -2047,6 +2066,10 @@ class RoleCombatRoomV116Test {
             }
             request(6994);
             assertEquals(48000, player.getSceneId());
+            var schedule = (Message) field(findPacket(8638, "CJBHKGPJMMO"), 10);
+            assertEquals(act, field(schedule, 6));
+            assertEquals(act, field(schedule, 1366));
+            assertEquals(0, player.getPrimogems());
             if (act < count) {
                 assertEquals(act + 1, field(notifiedRun(), 15));
                 assertEquals(balance, field(notifiedRun(), 1));
@@ -2280,6 +2303,218 @@ class RoleCombatRoomV116Test {
         raw(25653, startPayload(5, TRIALS, BACKUP));
         assertNotEquals(0, field(last(503, "PPILHCDBENO"), 3));
         assertEquals(0, player.saves);
+    }
+
+    private RoleCombatRewards48 earned(int act) {
+        // UID zero keeps GameItem.save offline while using the normal inventory and hint packets.
+        player.setUid(0);
+        var rewards = player.getPlayerProgress().getRoleCombatRewards();
+        rewards.recordClear(thisMonth(), act);
+        return rewards;
+    }
+
+    private static java.time.YearMonth thisMonth() {
+        return java.time.YearMonth.from(
+                Instant.now().atOffset(java.time.ZoneOffset.ofHours(8)).minusHours(4));
+    }
+
+    private void assertRewardHint(int reason, int gems, int mora) throws Exception {
+        var hint =
+                decode(
+                        player.packets.stream()
+                                .filter(PacketItemAddHintNotify.class::isInstance)
+                                .findFirst()
+                                .orElseThrow(),
+                        22337,
+                        "ItemAddHintNotify");
+        assertEquals(reason, field(hint, 4));
+        var totals = new HashMap<Integer, Integer>();
+        for (var row : list(hint, 7)) totals.put((int) field(row, 2), (int) field(row, 1));
+        assertEquals(gems, totals.get(201));
+        assertEquals(mora, totals.get(202));
+    }
+
+    @Test
+    void bothRewardTabsGrantRealItemsAndPersistAfterFinale() throws Exception {
+        var rewards = earned(8);
+        var acts = List.of(1, 2, 3, 4, 5, 6, 7, 8);
+        raw(23195, new byte[] {0x32, 8, 1, 2, 3, 4, 5, 6, 7, 8});
+        var season = last(20853, "JENCFDDOCLM");
+        assertEquals(0, field(season, 9));
+        assertEquals(acts, field(season, 3));
+        assertRewardHint(117, 620, 400000);
+        assertEquals(620, player.getPrimogems());
+        assertEquals(400000, player.getMora());
+        var bag = player.getInventory();
+        assertEquals(3, bag.getItemCountById(206));
+        assertEquals(15, bag.getItemCountById(105003));
+        assertEquals(12, bag.getItemCountById(104338));
+        assertEquals(6, bag.getItemCountById(104339));
+        assertEquals(6, bag.getItemCountById(104344));
+        var sync = (Message) field(findPacket(8638, "CJBHKGPJMMO"), 10);
+        assertEquals(acts, field(sync, 7));
+        assertTrue(list(sync, 1720).isEmpty());
+
+        raw(730, new byte[] {0x5a, 8, 1, 2, 3, 4, 5, 6, 7, 8});
+        var first = last(25526, "MHPLINFCJMI");
+        assertEquals(0, field(first, 1));
+        assertEquals(acts, field(first, 9));
+        assertRewardHint(118, 1100, 640000);
+        assertEquals(1720, player.getPrimogems());
+        assertEquals(1040000, player.getMora());
+        assertEquals(40, bag.getItemCountById(104003));
+        assertEquals(4, bag.getItemCountById(107009));
+        assertEquals(1, bag.getItemCountById(115040));
+        request(23928);
+        var brief = (Message) field(last(1892, "OAOCHBHBPAP"), 7);
+        assertEquals(acts, field(brief, 7));
+        assertEquals(acts, list(brief, 1720).stream().map(pair -> field(pair, 1)).toList());
+        int savesAfterClaims = player.saves;
+        assertTrue(savesAfterClaims >= 2); // Item history can also schedule a player save.
+        request(730, 11, 3);
+        assertNotEquals(0, field(last(25526, "MHPLINFCJMI"), 1));
+        request(23195, 6, 8);
+        assertNotEquals(0, field(last(20853, "JENCFDDOCLM"), 9));
+        assertEquals(1720, player.getPrimogems());
+        assertEquals(savesAfterClaims, player.saves);
+
+        try (var client =
+                com.mongodb.client.MongoClients.create(
+                        "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100")) {
+            var mapper = dev.morphia.Morphia.createDatastore(client, "theatre_test").getMapper();
+            mapper.map(PlayerProgress.class, RoleCombatRewards48.class);
+            var document = mapper.toDocument(player.getPlayerProgress());
+            var restored = mapper.fromDocument(PlayerProgress.class, document).getRoleCombatRewards();
+            assertEquals(rewards.snapshot(thisMonth()), restored.snapshot(thisMonth()));
+            assertNotEquals(0, restored.claim(player, thisMonth(), true, acts).result());
+            assertNotEquals(0, restored.claim(player, thisMonth(), false, acts).result());
+        }
+    }
+
+    @Test
+    void duplicateAndOverlappingUnpackedBatchesOnlyGrantNewActs() throws Exception {
+        earned(3);
+        request(23195, 6, 1, 6, 1, 6, 2);
+        assertEquals(List.of(1, 2), field(last(20853, "JENCFDDOCLM"), 3));
+        request(23195, 6, 2, 6, 3);
+        assertEquals(List.of(3), field(last(20853, "JENCFDDOCLM"), 3));
+        assertEquals(220, player.getPrimogems());
+        request(730, 11, 3);
+        assertEquals(List.of(3), field(last(25526, "MHPLINFCJMI"), 9));
+        assertEquals(420, player.getPrimogems());
+    }
+
+    @Test
+    void simultaneousClaimsGrantOnlyOneCopy() throws Exception {
+        var rewards = earned(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> claim =
+                    () -> rewards.claim(player, thisMonth(), false, List.of(1)).result();
+            var results = pool.invokeAll(List.of(claim, claim));
+            assertNotEquals(results.get(0).get() == 0, results.get(1).get() == 0);
+            assertEquals(60, player.getPrimogems());
+            assertEquals(50000, player.getMora());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void invalidOrUnearnedRequestsNeverPartiallyGrant() throws Exception {
+        request(730, 11, 1);
+        assertNotEquals(0, field(last(25526, "MHPLINFCJMI"), 1));
+        var rewards = earned(2);
+        for (byte[] invalid :
+                List.of(
+                        new byte[0],
+                        new byte[] {48, 0},
+                        new byte[] {48, 1, 48, 3},
+                        new byte[] {50, 2, 1},
+                        new byte[] {88, 1},
+                        new byte[] {48, 9},
+                        new byte[129])) {
+            raw(23195, invalid);
+            assertNotEquals(0, field(last(20853, "JENCFDDOCLM"), 9));
+        }
+        GAME_OPTIONS.questing.enabled = true;
+        request(730, 11, 2);
+        assertEquals(1620, field(last(25526, "MHPLINFCJMI"), 1));
+        assertTrue(rewards.snapshot(thisMonth()).seasonClaimed().isEmpty());
+        assertEquals(0, player.saves);
+        assertEquals(0, player.getPrimogems());
+    }
+
+    @Test
+    void currencyOverflowLeavesBothTracksClaimable() {
+        var rewards = earned(1);
+        player.setMora(Integer.MAX_VALUE);
+        request(23195, 6, 1);
+        assertEquals(0, player.getPrimogems());
+        assertTrue(rewards.snapshot(thisMonth()).seasonClaimed().isEmpty());
+        player.setMora(0);
+        player.setPrimogems(Integer.MAX_VALUE);
+        request(730, 11, 1);
+        assertEquals(0, player.getMora());
+        assertTrue(rewards.snapshot(thisMonth()).firstClaimed().isEmpty());
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void missingRowsAndInsufficientMedalSpaceAllowRetry() throws Exception {
+        var rewards = earned(3);
+        var table = GameData.getRewardDataMap();
+        var row = table.remove(700111);
+        try {
+            request(23195, 6, 1, 6, 3);
+            assertNotEquals(0, field(last(20853, "JENCFDDOCLM"), 9));
+        } finally {
+            table.put(700111, row);
+        }
+        var bag = player.getInventory();
+        var tab = emu.grasscutter.game.inventory.ItemType.ITEM_MATERIAL;
+        bag.createInventoryTab(tab, new emu.grasscutter.game.inventory.MaterialInventoryTab(1));
+        request(23195, 6, 3);
+        assertNotEquals(0, field(last(20853, "JENCFDDOCLM"), 9));
+        assertTrue(rewards.snapshot(thisMonth()).seasonClaimed().isEmpty());
+        assertEquals(0, player.getPrimogems());
+        assertEquals(0, player.saves);
+        bag.createInventoryTab(tab, new emu.grasscutter.game.inventory.MaterialInventoryTab(2));
+        request(23195, 6, 3);
+        assertEquals(0, field(last(20853, "JENCFDDOCLM"), 9));
+        assertEquals(100, player.getPrimogems());
+    }
+
+    @Test
+    void monthlyResetKeepsFirstClearsAndDoesNotReopenOldSeason() throws Exception {
+        var rewards = earned(6);
+        request(23195, 6, 1);
+        request(730, 11, 1);
+        var next = thisMonth().plusMonths(1);
+        var reset = next.atDay(1).atTime(4, 0).toInstant(java.time.ZoneOffset.ofHours(8));
+        var before =
+                (Message)
+                        field(
+                                decode(
+                                        ActivityEntryMessages48.snapshot(player, reset.minusSeconds(1)),
+                                        8638,
+                                        "CJBHKGPJMMO"),
+                                10);
+        var after =
+                (Message)
+                        field(decode(ActivityEntryMessages48.snapshot(player, reset), 8638, "CJBHKGPJMMO"), 10);
+        assertEquals(6, field(before, 6));
+        assertEquals(0, field(after, 6));
+        assertEquals(6, field(after, 1366));
+        assertEquals(List.of(), field(after, 7));
+        assertEquals(1, list(after, 1720).size());
+        assertNotEquals(0, rewards.claim(player, next, false, List.of(1)).result());
+        rewards.recordClear(next, 2);
+        rewards.recordClear(thisMonth(), 6);
+        assertEquals(2, rewards.snapshot(next).seasonBest());
+        assertEquals(0, rewards.claim(player, next, false, List.of(1)).result());
+        assertNotEquals(0, rewards.claim(player, next, true, List.of(1)).result());
+        assertEquals(0, rewards.claim(player, next, true, List.of(6)).result());
     }
 
     @Test

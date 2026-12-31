@@ -9,10 +9,11 @@ public final class InventoryCapacity50 {
         var counts=new HashMap<Integer,Long>();var slots=new HashMap<InventoryTab,Integer>();
         for(var item:items) {
             if(item==null||item.getItemData()==null||item.getCount()<=0)return false;
-            if(item.getItemType()==ItemType.ITEM_VIRTUAL)continue;
+            // Theatre medals (206) are virtual in Excel but occupy a stack in the material tab.
+            if(item.getItemType()==ItemType.ITEM_VIRTUAL && item.getItemId()!=206)continue;
             var tab=inventory.getInventoryTab(item.getItemType());if(tab==null)return false;
             long count=counts.merge(item.getItemId(),(long)item.getCount(),Long::sum);
-            if(item.getItemType()==ItemType.ITEM_MATERIAL || item.getItemType()==ItemType.ITEM_FURNITURE) {
+            if(item.getItemType()==ItemType.ITEM_MATERIAL || item.getItemType()==ItemType.ITEM_FURNITURE || item.getItemId()==206) {
                 if(count+tab.getItemCountById(item.getItemId())>item.getItemData().getInventoryStackLimit())return false;
                 if(count==item.getCount()&&tab.getItemById(item.getItemId())==null)slots.merge(tab,1,Integer::sum);
             } else slots.merge(tab,item.getCount(),Integer::sum);

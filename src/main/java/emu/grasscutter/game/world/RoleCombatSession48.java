@@ -380,6 +380,11 @@ public final class RoleCombatSession48 {
                             && run.candidates().stream().noneMatch(m -> m.avatarId() == run.pickedId())))
                 return SCHEDULE_NOT_MET;
             active = run;
+            // A validated v129 save may already contain cleared acts but no reward history.
+            player
+                    .getPlayerProgress()
+                    .getRoleCombatRewards()
+                    .recordClear(period, run.won() ? run.act() : run.act() - 1);
             // v122-v124 kept enteredStage after exiting. A v121 confirmation without
             // that marker is still pending and must be handled after the room handshake.
             if (saved.enteredStage && !RoleCombatRoom48.isStage(player.getSceneId())) {
@@ -433,6 +438,7 @@ public final class RoleCombatSession48 {
             ids.add(member.avatarId());
         }
         publish(player, run.result(List.copyOf(ids), 0));
+        player.getPlayerProgress().getRoleCombatRewards().recordClear(period, run.act());
         return active;
     }
 

@@ -6,6 +6,7 @@ import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.world.RoleCombatBattle48;
+import emu.grasscutter.game.world.RoleCombatRewards48;
 import emu.grasscutter.game.world.RoleCombatRoom48;
 import emu.grasscutter.game.world.RoleCombatSession48;
 import emu.grasscutter.net.packet.BasePacket;
@@ -28,6 +29,10 @@ public final class ActivityEntryMessages48 {
 
     public static int opcode(String name) {
         return switch (name) {
+            case "RoleCombatTakeRewardReq" -> 23195;
+            case "RoleCombatTakeRewardRsp" -> 20853;
+            case "RoleCombatTakeOneoffRewardReq" -> 730;
+            case "RoleCombatTakeOneoffRewardRsp" -> 25526;
             case "RoleCombatSurrenderReq" -> 8895;
             case "RoleCombatSurrenderRsp" -> 3116;
             case "CharMasterInfoNotify" -> 859;
@@ -96,9 +101,15 @@ public final class ActivityEntryMessages48 {
                         .addField(1076, number(bgm >= 1 && bgm <= 10 ? bgm : 1));
         var run = player.getRoleCombatSession().current(period(now));
         if (run != null) info.addField(12, number(run.difficulty()));
-        // The client checks the all-time round threshold independently of open state 4805.
-        // Advertise access only, without changing this season's progress or claiming rewards.
-        if (RoleCombatRoom48.echoesOpen(player)) info.addField(1366, number(6));
+        // Field 1366 also gates Envisaged Echoes. A synthetic six would enable unearned claims.
+        var rewards = progress.getRoleCombatRewards().snapshot(period(now));
+        if (rewards.seasonBest() > 0) info.addField(6, number(rewards.seasonBest()));
+        if (rewards.best() > 0) info.addField(1366, number(rewards.best()));
+        for (int act : rewards.seasonClaimed()) info.mergeVarintField(7, act);
+        for (int act : rewards.firstClaimed()) {
+            var pair = UnknownFieldSet.newBuilder().addField(1, number(act)).build();
+            info.mergeLengthDelimitedField(1720, pair.toByteString());
+        }
         if (progress.isRoleCombatShowCard()) info.addField(1568, number(1));
         // The daily fortune is local to the player and does not confer items or combat progress.
         if (progress.getRoleCombatFortuneDay() == day.toEpochDay()) {
@@ -134,6 +145,7 @@ public final class ActivityEntryMessages48 {
     public static void sendSchedule(Player player) {
         if (!RoleCombatRoom48.isOpen(player)) return;
         var now = Instant.now();
+        player.getPlayerProgress().getRoleCombatRewards().restoreLegacy(player, period(now));
         var run = resume(player, now);
         player.sendPacket(snapshot(player, now));
         sendEchoes(player);
@@ -250,7 +262,7 @@ public final class ActivityEntryMessages48 {
             progress.setRoleCombatShowCard(value == 1);
             result.addField(1958, number(value));
         } else if (field == 449 && value >= 0 && value <= 3) {
-            // No unclaimed rewards or new records in the initial schedule.
+            // Dismissing a red point does not change reward eligibility.
             result.addField(1783, number(0));
         } else result.addField(5, number(-1));
         if (update) {
@@ -530,31 +542,59 @@ public final class ActivityEntryMessages48 {
                         "RoleCombatRefreshEventRsp", UnknownFieldSet.newBuilder().addField(1, number(result))));
     }
 
-    // FJMNKFELOHC carries four avatar IDs, not trial IDs or the 64-bit mirror GUIDs.
-    // Accept both protobuf encodings of repeated uint32.
-    private static List<Integer> readTeam(byte[] payload) throws IOException {
-        if (payload.length > 128) throw new IOException("Team request too large");
-        var ids = new ArrayList<Integer>(4);
+    // Both team selection and the two claim requests contain one repeated uint32 field.
+    private static List<Integer> readIds(byte[] payload, int field) throws IOException {
+        if (payload.length > 128) throw new IOException("Too many IDs");
+        var ids = new ArrayList<Integer>();
         var input = CodedInputStream.newInstance(payload);
         while (!input.isAtEnd()) {
-            switch (input.readTag()) {
-                case 8 -> ids.add(input.readUInt32());
-                case 10 -> {
-                    int previous = input.pushLimit(input.readRawVarint32());
-                    while (!input.isAtEnd()) ids.add(input.readUInt32());
-                    input.popLimit(previous);
-                }
-                default -> throw new IOException("Invalid team field");
-            }
+            int tag = input.readTag();
+            if (tag == (field << 3)) ids.add(Math.toIntExact(input.readUInt64()));
+            else if (tag == ((field << 3) | 2)) {
+                int previous = input.pushLimit(input.readRawVarint32());
+                while (!input.isAtEnd()) ids.add(Math.toIntExact(input.readUInt64()));
+                input.popLimit(previous);
+            } else throw new IOException("Unexpected ID field");
         }
         return ids;
+    }
+
+    public static void takeReward(Player player, byte[] payload, boolean first) {
+        var now = Instant.now();
+        var claim = new RoleCombatRewards48.Claim(QUEST_NOT_MET, List.of());
+        if (RoleCombatRoom48.isOpen(player)) {
+            try {
+                var acts = readIds(payload, first ? 11 : 6);
+                claim =
+                        player
+                                .getPlayerProgress()
+                                .getRoleCombatRewards()
+                                .claim(player, period(now), first, acts);
+            } catch (IOException | ArithmeticException e) {
+                claim = new RoleCombatRewards48.Claim(-1, List.of());
+            }
+        }
+        var reply = UnknownFieldSet.newBuilder().addField(first ? 1 : 9, number(claim.result()));
+        for (int act : claim.acts()) reply.mergeVarintField(first ? 9 : 3, act);
+        // The item hint fills the reward dialog. Its response consumes that list.
+        if (claim.result() == 0) player.sendPacket(snapshot(player, now));
+        String response = first ? "RoleCombatTakeOneoffRewardRsp" : "RoleCombatTakeRewardRsp";
+        player.sendPacket(new TheatrePacket(response, reply));
+        Grasscutter.getLogger()
+                .info(
+                        "[RoleCombat] Claim {} -> {}, uid={}, acts={}, result={}",
+                        first ? 730 : 23195,
+                        opcode(response),
+                        player.getUid(),
+                        claim.acts(),
+                        claim.result());
     }
 
     public static void changeTeam(Player player, byte[] payload) {
         int result = -1;
         try {
-            result = RoleCombatBattle48.changeTeam(player, readTeam(payload));
-        } catch (IOException e) {
+            result = RoleCombatBattle48.changeTeam(player, readIds(payload, 1));
+        } catch (IOException | ArithmeticException e) {
             Grasscutter.getLogger().warn("[RoleCombat] Invalid team request: {}", e.getMessage());
         } catch (RuntimeException e) {
             Grasscutter.getLogger().warn("[RoleCombat] Cannot prepare lineup", e);
@@ -695,9 +735,13 @@ public final class ActivityEntryMessages48 {
     public static void onStageExit(Player player) {
         var month = period(Instant.now());
         var session = player.getRoleCombatSession();
+        var previous = session.current(month);
         if (session.returnToEvents(player, month)) {
             var next = session.current(month);
-            if (next == null) player.sendPacket(snapshot(player, Instant.now()));
+            if (previous != null && previous.won()) {
+                player.save();
+                player.sendPacket(snapshot(player, Instant.now()));
+            }
             sendRun(player, next);
             Grasscutter.getLogger()
                     .info(
