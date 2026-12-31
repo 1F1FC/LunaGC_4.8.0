@@ -14,20 +14,60 @@ import emu.grasscutter.scripts.data.SceneGroup;
 import emu.grasscutter.scripts.data.SceneMonster;
 import java.util.*;
 
-/** Opening fights for the theatre scenes with no encounter scripts. */
+/** Theatre fights for scenes without encounter scripts. */
 public final class RoleCombatBattle48 extends WorldChallenge {
-    // RoleCombatLevel 121-125 -> monsterPreviewId 5, 6, 8, 13, 20.
-    // Spawn one of each preview entry. The original wave scripts are missing.
+    // One wave per 4.8 monster preview. The original wave scripts are absent.
     private static final Map<Integer, List<Integer>> ENEMIES =
-            Map.of(
-                    121, List.of(24010101, 24020401, 24020201, 24020301),
-                    122, List.of(24030201, 24010301),
-                    123, List.of(22050201, 22010101, 21030201, 20011301),
-                    124, List.of(24066201, 24065101, 24065401),
-                    125,
+            Map.ofEntries(
+                    Map.entry(121, List.of(24010101, 24020401, 24020201, 24020301)),
+                    Map.entry(122, List.of(24030201, 24010301)),
+                    Map.entry(123, List.of(22050201, 22010101, 21030201, 20011301)),
+                    Map.entry(124, List.of(24066201, 24065101, 24065401)),
+                    Map.entry(
+                            125,
                             List.of(
                                     26120101, 26120201, 26120401, 26120301, 26090201, 26090601, 26090501, 26090101,
-                                    26090401));
+                                    26090401)),
+                    Map.entry(
+                            127, List.of(25100202, 25100101, 25080101, 25080201, 25080301, 25030201, 25210101)),
+                    Map.entry(128, List.of(23060201, 23010301, 23010601, 23010501)),
+                    Map.entry(129, List.of(24061201, 24061001, 24060101)),
+                    Map.entry(130, List.of(22110101, 22110201)),
+                    Map.entry(131, List.of(26040101, 26030101)),
+                    Map.entry(81, List.of(26180101)),
+                    Map.entry(
+                            133, List.of(25070101, 25020201, 25030201, 25060101, 25030301, 25010701, 23020101)),
+                    Map.entry(
+                            134, List.of(25210501, 25210201, 25310301, 25210401, 25210301, 25310101, 25310201)),
+                    Map.entry(
+                            135,
+                            List.of(
+                                    26120101, 26090501, 26120301, 26120201, 20010901, 20011101, 26090601, 26120401,
+                                    26090401, 26090901, 26091001)),
+                    Map.entry(136, List.of(24020401, 24020101, 24020301, 24020201)),
+                    Map.entry(137, List.of(24010101, 20011101)),
+                    Map.entry(139, List.of(24065101, 24065201, 24065401, 24065701)),
+                    Map.entry(140, List.of(24020401, 24020101, 24020301, 24020201)),
+                    Map.entry(
+                            141, List.of(20050201, 20050301, 20050701, 20050601, 20050501, 20050401, 20050801)),
+                    Map.entry(
+                            142,
+                            List.of(
+                                    20060501, 20060601, 20060301, 20010701, 20010601, 20011301, 20011201, 20010501)),
+                    Map.entry(143, List.of(22050201, 22040201)),
+                    Map.entry(79, List.of(26170101)),
+                    Map.entry(145, List.of(26050601, 26051001, 26051101)),
+                    Map.entry(146, List.of(24030101, 24010201)),
+                    Map.entry(147, List.of(24060801, 24061001, 24060901, 24060201)),
+                    Map.entry(148, List.of(22030201, 22010101)),
+                    Map.entry(149, List.of(26100101, 26100201)),
+                    Map.entry(47, List.of(24030301)));
+
+    private static final Map<Integer, List<Integer>> MONSTER_LEVELS =
+            Map.of(
+                    5, List.of(74, 74, 79),
+                    6, List.of(79, 79, 84, 84, 84, 89),
+                    7, List.of(84, 84, 89, 89, 89, 91, 91, 94));
 
     private static boolean ready(Player player, Scene scene, RoleCombatSession48.Run run) {
         return run != null
@@ -44,19 +84,24 @@ public final class RoleCombatBattle48 extends WorldChallenge {
 
     public static boolean replay(Player player, boolean afterFinish) {
         var scene = player.getScene();
-        var run = ActivityEntryMessages48.currentRun(player);
         if (scene == null || !RoleCombatRoom48.isStage(scene.getId())) return false;
-        synchronized (scene) {
-            if (!ready(player, scene, run) || player.getTeamManager().getRoleCombatTeam() == null)
-                return false;
-            var challenge = scene.getChallenge();
-            if (challenge != null && !(challenge instanceof RoleCombatBattle48)) return false;
-            if (afterFinish && challenge != null && challenge.inProgress()) return false;
-            // No changes until the teleport event accepts the transfer. Scene.removePlayer
-            // ends the old attempt, without converting a retry into a failed settlement.
-            if (!RoleCombatRoom48.reloadStage(player, scene)) return false;
-            if (challenge instanceof RoleCombatBattle48 battle) battle.restoreLineup();
-            return true;
+        // Use the same session -> scene lock order as surrender and event selection.
+        synchronized (player.getRoleCombatSession()) {
+            var run = ActivityEntryMessages48.currentRun(player);
+            synchronized (scene) {
+                if (!ready(player, scene, run)
+                        || run.pickedId() != 0
+                        || player.getTeamManager().getRoleCombatTeam() == null) return false;
+                var challenge = scene.getChallenge();
+                if (challenge != null && !(challenge instanceof RoleCombatBattle48)) return false;
+                if (afterFinish && challenge != null && challenge.inProgress()) return false;
+                // No changes until the teleport event accepts the transfer. Scene.removePlayer
+                // ends the old attempt, without converting a retry into a failed settlement.
+                if (!RoleCombatRoom48.reloadStage(player, scene)) return false;
+                player.getRoleCombatSession().discardVictory(player, run);
+                if (challenge instanceof RoleCombatBattle48 battle) battle.restoreLineup();
+                return true;
+            }
         }
     }
 
@@ -96,7 +141,7 @@ public final class RoleCombatBattle48 extends WorldChallenge {
         var run = ActivityEntryMessages48.currentRun(player);
         if (scene == null) return -1;
         synchronized (scene) {
-            if (!ready(player, scene, run)) return RoleCombatSession48.SCHEDULE_NOT_MET;
+            if (!ready(player, scene, run) || run.won()) return RoleCombatSession48.SCHEDULE_NOT_MET;
             var teams = player.getTeamManager();
             var previous = teams.getRoleCombatTeam();
             if (previous != null && previous.getAvatars().equals(ids)) return 0;
@@ -104,7 +149,7 @@ public final class RoleCombatBattle48 extends WorldChallenge {
 
             var lineup = new ArrayList<Avatar>();
             for (int id : ids) {
-                var slot = run.opening().stream().filter(m -> m.avatarId() == id).findFirst().orElse(null);
+                var slot = run.playable(id);
                 if (slot == null) return -1;
                 var avatar = slot.trial() ? slot.trialAvatar() : player.getAvatars().getAvatarById(id);
                 if (avatar == null || avatar.getGuid() != slot.guid() || avatar.getWeapon() == null)
@@ -120,7 +165,7 @@ public final class RoleCombatBattle48 extends WorldChallenge {
         var run = ActivityEntryMessages48.currentRun(player);
         if (scene == null) return -1;
         synchronized (scene) {
-            if (!ready(player, scene, run)) return RoleCombatSession48.SCHEDULE_NOT_MET;
+            if (!ready(player, scene, run) || run.won()) return RoleCombatSession48.SCHEDULE_NOT_MET;
             var teams = player.getTeamManager();
             if (teams.getRoleCombatTeam() == null || teams.getActiveTeam().size() != 4) return -1;
             if (scene.getChallenge() != null)
@@ -138,20 +183,13 @@ public final class RoleCombatBattle48 extends WorldChallenge {
                 return -1;
             }
 
-            // Opening rule 1 in fight pools 2011, 2012 and 2013.
-            int monsterLevel =
-                    switch (run.difficulty()) {
-                        case 5 -> 74;
-                        case 6 -> 79;
-                        case 7 -> 84;
-                        default -> throw new IllegalArgumentException("Invalid theatre difficulty");
-                    };
+            int monsterLevel = MONSTER_LEVELS.get(run.difficulty()).get(run.act() - 1);
             var group = SceneGroup.of(RoleCombatRoom48.stageGroup(scene.getId()));
             group.monsters = new HashMap<>();
             var enemies = new ArrayList<EntityMonster>();
             for (int i = 0; i < roster.size(); i++) {
                 // Centre the pack on the far side, spreading larger rosters around the stage.
-                double degrees = (i - (roster.size() - 1) / 2.0) * 35;
+                double degrees = (i - (roster.size() - 1) / 2.0) * Math.min(35, 360.0 / roster.size());
                 double angle = Math.toRadians(degrees);
                 var pos =
                         new Position((float) (9 * Math.sin(angle)), 56.70f, (float) (9 * Math.cos(angle)));
@@ -214,9 +252,11 @@ public final class RoleCombatBattle48 extends WorldChallenge {
 
                             @Override
                             public void onFinish(WorldChallenge challenge) {
-                                synchronized (scene) {
-                                    if (scene.getChallenge() != challenge) return;
-                                    ((RoleCombatBattle48) challenge).settle();
+                                synchronized (player.getRoleCombatSession()) {
+                                    synchronized (scene) {
+                                        if (scene.getChallenge() != challenge || player.getScene() != scene) return;
+                                        ((RoleCombatBattle48) challenge).settle(player);
+                                    }
                                 }
                             }
                         }));
@@ -226,13 +266,11 @@ public final class RoleCombatBattle48 extends WorldChallenge {
                         .toList();
     }
 
-    private void settle() {
+    private void settle(Player player) {
         var scene = getScene();
         var guids = lineup.stream().map(s -> s.avatar().getGuid()).toList();
-        for (var p : scene.getPlayers()) {
-            ActivityEntryMessages48.galleryStopped(p, galleryId(scene), isSuccess() ? 3 : 4);
-            ActivityEntryMessages48.settleStage(p, isSuccess(), getFinishedTime(), guids);
-        }
+        ActivityEntryMessages48.galleryStopped(player, galleryId(scene), isSuccess() ? 3 : 4);
+        ActivityEntryMessages48.settleStage(player, isSuccess(), getFinishedTime(), guids);
         if (!isSuccess()) {
             restoreLineup();
             scene.setChallenge(null);

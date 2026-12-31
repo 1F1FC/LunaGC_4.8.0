@@ -38,20 +38,73 @@ public final class RoleCombatSession48 {
 
     public record Choice(int id, boolean trial, boolean opening) {}
 
-    // Opening encounters from the 4.8 RoleCombatLevel table (tag 21).
-    private static final List<Integer> OPENING_LEVELS = List.of(121, 122, 123);
-    private static final List<Integer> REFRESHED_LEVELS = List.of(124, 125, 121);
     private static final int NO_SELECTION = -1;
+    private static final int VIGOR = 2;
 
+    // Schedule 4 fight pools 2011-2013. A boss act has just one fixed encounter.
+    private static final List<List<Integer>> ACTS =
+            List.of(
+                    List.of(121, 122, 123, 124, 125),
+                    List.of(127, 128, 129, 130, 131),
+                    List.of(81),
+                    List.of(133, 134, 135, 136, 137),
+                    List.of(139, 140, 141, 142, 143),
+                    List.of(79),
+                    List.of(145, 146, 147, 148, 149),
+                    List.of(47));
+
+    public static int actCount(int difficulty) {
+        return switch (difficulty) {
+            case 5 -> 3;
+            case 6 -> 6;
+            case 7 -> 8;
+            default -> 0;
+        };
+    }
+
+    private static List<Integer> offer(int act, boolean refreshed) {
+        var pool = ACTS.get(act - 1);
+        if (pool.size() == 1) return pool;
+        return refreshed ? List.of(pool.get(3), pool.get(4), pool.get(0)) : pool.subList(0, 3);
+    }
+
+    // Each completed act contributes four avatar IDs. Keep the winning four separate
+    // until the player leaves the arena, so replay can discard the result atomically.
     public record Run(
             YearMonth period,
             int difficulty,
             List<Member> opening,
             List<Member> backup,
             boolean refreshed,
-            int selectedIndex) {
+            int selectedIndex,
+            List<Integer> recruited,
+            List<Integer> appearances,
+            List<Integer> winningTeam,
+            int pickedId) {
+        public int act() {
+            return 1 + appearances.size() / 4;
+        }
+
+        public boolean lastAct() {
+            return act() == actCount(difficulty);
+        }
+
+        public boolean won() {
+            return !winningTeam.isEmpty();
+        }
+
         public List<Integer> levels() {
-            return refreshed ? REFRESHED_LEVELS : OPENING_LEVELS;
+            return offer(act(), refreshed);
+        }
+
+        public int reward() {
+            return levels().size() == 1 ? 125 : 80;
+        }
+
+        public int flowers() {
+            int total = 100;
+            for (int i = 0; i < act() - 1; i++) total += ACTS.get(i).size() == 1 ? 125 : 80;
+            return total;
         }
 
         public boolean hasSelection() {
@@ -59,7 +112,82 @@ public final class RoleCombatSession48 {
         }
 
         public boolean canRefresh() {
-            return !refreshed && !hasSelection();
+            return !refreshed && !hasSelection() && levels().size() > 1;
+        }
+
+        public int uses(int id) {
+            return Collections.frequency(appearances, id);
+        }
+
+        public List<Member> cast() {
+            var members = new ArrayList<>(opening);
+            for (var member : backup) if (recruited.contains(member.avatarId())) members.add(member);
+            return List.copyOf(members);
+        }
+
+        public List<Member> reserves() {
+            return backup.stream().filter(m -> !recruited.contains(m.avatarId())).toList();
+        }
+
+        public List<Member> candidates() {
+            if (!won() || lastAct()) return List.of();
+            return reserves().stream().limit(2).toList();
+        }
+
+        public Member playable(int id) {
+            if (uses(id) >= VIGOR) return null;
+            return cast().stream().filter(m -> m.avatarId() == id).findFirst().orElse(null);
+        }
+
+        private Run event(boolean reroll, int index) {
+            return new Run(
+                    period, difficulty, opening, backup, reroll, index, recruited, appearances, List.of(), 0);
+        }
+
+        private Run result(List<Integer> team, int pick) {
+            return new Run(
+                    period,
+                    difficulty,
+                    opening,
+                    backup,
+                    refreshed,
+                    selectedIndex,
+                    recruited,
+                    appearances,
+                    team,
+                    pick);
+        }
+
+        private Run advance() {
+            var joined = new ArrayList<>(recruited);
+            var used = new ArrayList<>(appearances);
+            used.addAll(winningTeam);
+            var offers = candidates();
+            // A timeout or direct dungeon exit can bypass the selection packet.
+            if (!offers.isEmpty()) joined.add(pickedId == 0 ? offers.get(0).avatarId() : pickedId);
+            // Only fight cards are available on this server. Fill a short party from
+            // reserves if two-use actors retire and no recruitment card can be drawn.
+            long ready =
+                    cast().stream().filter(m -> Collections.frequency(used, m.avatarId()) < VIGOR).count();
+            ready += joined.size() - recruited.size();
+            for (var reserve : reserves()) {
+                if (ready >= 4) break;
+                if (!joined.contains(reserve.avatarId())) {
+                    joined.add(reserve.avatarId());
+                    ready++;
+                }
+            }
+            return new Run(
+                    period,
+                    difficulty,
+                    opening,
+                    backup,
+                    false,
+                    NO_SELECTION,
+                    List.copyOf(joined),
+                    List.copyOf(used),
+                    List.of(),
+                    0);
         }
     }
 
@@ -74,6 +202,11 @@ public final class RoleCombatSession48 {
         private int selectedIndex = NO_SELECTION;
         // Missing in v121, where confirmation never moved the player out of the lounge.
         private boolean enteredStage;
+        // Absent on v128 and older saves.
+        private List<Integer> recruited = new ArrayList<>();
+        private List<Integer> appearances = new ArrayList<>();
+        private List<Integer> winningTeam = new ArrayList<>();
+        private int pickedId;
 
         public SavedRun() {}
 
@@ -85,6 +218,10 @@ public final class RoleCombatSession48 {
             refreshed = run.refreshed();
             selectedIndex = run.selectedIndex();
             enteredStage = run.hasSelection();
+            recruited = new ArrayList<>(run.recruited());
+            appearances = new ArrayList<>(run.appearances());
+            winningTeam = new ArrayList<>(run.winningTeam());
+            pickedId = run.pickedId();
         }
 
         public boolean matches(YearMonth month) {
@@ -98,7 +235,22 @@ public final class RoleCombatSession48 {
                     && backup.size() == reserves
                     && !backup.contains(null)
                     && selectedIndex >= NO_SELECTION
-                    && selectedIndex < (refreshed ? REFRESHED_LEVELS : OPENING_LEVELS).size();
+                    && recruited != null
+                    && new HashSet<>(recruited).size() == recruited.size()
+                    && backup.containsAll(recruited)
+                    && appearances != null
+                    && !appearances.contains(null)
+                    && appearances.size() % 4 == 0
+                    && appearances.size() < 4 * actCount(difficulty)
+                    && selectedIndex < offer(1 + appearances.size() / 4, refreshed).size()
+                    && winningTeam != null
+                    && !winningTeam.contains(null)
+                    && (winningTeam.isEmpty()
+                            ? pickedId == 0
+                            : enteredStage
+                                    && selectedIndex >= 0
+                                    && winningTeam.size() == 4
+                                    && new HashSet<>(winningTeam).size() == 4);
         }
     }
 
@@ -213,9 +365,20 @@ public final class RoleCombatSession48 {
                         List.copyOf(opening),
                         List.copyOf(backup),
                         saved != null && saved.refreshed,
-                        saved == null ? NO_SELECTION : saved.selectedIndex);
+                        saved == null ? NO_SELECTION : saved.selectedIndex,
+                        saved == null ? List.of() : List.copyOf(saved.recruited),
+                        saved == null ? List.of() : List.copyOf(saved.appearances),
+                        saved == null ? List.of() : List.copyOf(saved.winningTeam),
+                        saved == null ? 0 : saved.pickedId);
         if (saved == null) publish(player, run);
         else {
+            var castIds = run.cast().stream().map(Member::avatarId).toList();
+            if (!castIds.containsAll(run.appearances())
+                    || castIds.stream().anyMatch(id -> run.uses(id) > VIGOR)
+                    || run.winningTeam().stream().anyMatch(id -> run.playable(id) == null)
+                    || (run.pickedId() != 0
+                            && run.candidates().stream().noneMatch(m -> m.avatarId() == run.pickedId())))
+                return SCHEDULE_NOT_MET;
             active = run;
             // v122-v124 kept enteredStage after exiting. A v121 confirmation without
             // that marker is still pending and must be handled after the room handshake.
@@ -234,11 +397,15 @@ public final class RoleCombatSession48 {
         if (run == null && (saved == null || !saved.matches(period))) return 0;
         int difficulty = run != null ? run.difficulty() : saved.difficulty;
         if (!RoleCombatRoom48.returnAfterSurrender(player)) return 0;
+        endRun(player);
+        return difficulty;
+    }
+
+    private void endRun(Player player) {
         active = null;
-        progress.setRoleCombatRun(null);
+        player.getPlayerProgress().setRoleCombatRun(null);
         trialMirrors = Map.of();
         // Keep publishedMirrors until the empty run notification removes those GUIDs.
-        return difficulty;
     }
 
     public synchronized int refresh(Player player, YearMonth period, boolean reroll) {
@@ -246,22 +413,58 @@ public final class RoleCombatSession48 {
         if (run == null) return SCHEDULE_NOT_MET;
         if (reroll) {
             if (!run.canRefresh()) return 1619;
-            publish(
-                    player,
-                    new Run(period, run.difficulty(), run.opening(), run.backup(), true, NO_SELECTION));
+            publish(player, run.event(true, NO_SELECTION));
         }
         return 0;
+    }
+
+    public synchronized Run win(Player player, YearMonth period, List<Long> guids) {
+        var run = current(period);
+        if (run == null
+                || !run.hasSelection()
+                || run.won()
+                || guids.size() != 4
+                || player.getSceneId() != RoleCombatRoom48.stage(run.difficulty())) return null;
+        var ids = new ArrayList<Integer>();
+        for (long guid : guids) {
+            var member = run.cast().stream().filter(m -> m.guid() == guid).findFirst().orElse(null);
+            if (member == null || ids.contains(member.avatarId()) || run.uses(member.avatarId()) >= VIGOR)
+                return null;
+            ids.add(member.avatarId());
+        }
+        publish(player, run.result(List.copyOf(ids), 0));
+        return active;
+    }
+
+    public synchronized long selectAvatar(Player player, YearMonth period, int index) {
+        var run = current(period);
+        if (run == null
+                || !run.won()
+                || player.getSceneId() != RoleCombatRoom48.stage(run.difficulty())
+                || index < 0
+                || index >= run.candidates().size()) return 0;
+        var member = run.candidates().get(index);
+        if (run.pickedId() != 0) return run.pickedId() == member.avatarId() ? member.guid() : 0;
+        publish(player, run.result(run.winningTeam(), member.avatarId()));
+        return member.guid();
+    }
+
+    synchronized void discardVictory(Player player, Run attempt) {
+        if (active == attempt && attempt.won())
+            publish(player, attempt.event(attempt.refreshed(), attempt.selectedIndex()));
     }
 
     public synchronized boolean returnToEvents(Player player, YearMonth period) {
         var run = current(period);
         if (run == null || !run.hasSelection() || RoleCombatRoom48.isStage(player.getSceneId()))
             return false;
-        // Leaving an unstarted fight cancels that choice, not the cast or the reroll.
-        publish(
-                player,
-                new Run(
-                        period, run.difficulty(), run.opening(), run.backup(), run.refreshed(), NO_SELECTION));
+        if (!run.won()) {
+            publish(player, run.event(run.refreshed(), NO_SELECTION));
+        } else if (run.lastAct()) {
+            endRun(player);
+        } else {
+            publish(player, run.advance());
+        }
         return true;
     }
 
@@ -292,7 +495,7 @@ public final class RoleCombatSession48 {
         // Only commit a new choice once the world actually accepts the transfer.
         if (!RoleCombatRoom48.enterStage(player, run.difficulty())) return -1;
         if (!run.hasSelection()) {
-            run = new Run(period, run.difficulty(), run.opening(), run.backup(), run.refreshed(), index);
+            run = run.event(run.refreshed(), index);
         }
         publish(player, run);
         return 0;

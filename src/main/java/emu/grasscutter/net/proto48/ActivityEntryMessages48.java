@@ -21,8 +21,6 @@ public final class ActivityEntryMessages48 {
     private ActivityEntryMessages48() {}
 
     private static final int SCHEDULE = 4;
-    // RoleCombatLevel.BKEILGBFBNI for all five opening levels (121-125, tag 21).
-    private static final int OPENING_FLOWERS = 80;
     private static final int QUEST_NOT_MET = 1620;
     private static final ZoneOffset SERVER_OFFSET = ZoneOffset.ofHours(8);
     // RoleCombatSchedule 4 -> avatarConfigId 2 -> TrialAvatarExcelConfigData.
@@ -45,6 +43,8 @@ public final class ActivityEntryMessages48 {
             case "RoleCombatStartReq" -> 25653;
             case "RoleCombatRefreshEventReq" -> 24024;
             case "RoleCombatSelectEventReq" -> 21134;
+            case "RoleCombatSelectAvatarReq" -> 27994;
+            case "RoleCombatSelectAvatarRsp" -> 21615;
             case "RoleCombatChangeTeamReq" -> 5243;
             case "RoleCombatChangeTeamRsp" -> 27291;
             case "RoleCombatStartGalleryReq" -> 23525;
@@ -172,7 +172,7 @@ public final class ActivityEntryMessages48 {
         }
         var reply = UnknownFieldSet.newBuilder().addField(1, number(result));
         if (result == 0) {
-            // An opening encounter alone does not establish a completed act or award stars.
+            // This server does not award stars for optional objectives.
             reply.addField(7, number(difficulty)).addField(10, number(0));
             player.save();
         }
@@ -374,16 +374,22 @@ public final class ActivityEntryMessages48 {
                             .addField(8, number(0)));
         }
         var openings = UnknownFieldSet.Field.newBuilder();
-        for (var member : run.opening()) {
+        for (var member : run.cast()) {
             openings.addLengthDelimited(
                     UnknownFieldSet.newBuilder()
+                            // The victory animation reads the post-fight use count.
+                            .addField(
+                                    3,
+                                    number(
+                                            run.uses(member.avatarId())
+                                                    + (run.winningTeam().contains(member.avatarId()) ? 1 : 0)))
                             .addField(5, number(member.trial() ? 2 : 1))
                             .addField(13, number(member.guid()))
                             .build()
                             .toByteString());
         }
         var reserves = UnknownFieldSet.Field.newBuilder();
-        for (var member : run.backup()) {
+        for (var member : run.reserves()) {
             reserves.addLengthDelimited(
                     UnknownFieldSet.newBuilder()
                             .addField(2, number(1))
@@ -402,7 +408,7 @@ public final class ActivityEntryMessages48 {
                             // PLABAFFMIEI.10 -> BAFJFNHGGPJ.14 overrides the level's base
                             // reward in both card and detail views. Event field 6 is the cost.
                             .addField(
-                                    10, message(UnknownFieldSet.newBuilder().addField(14, number(OPENING_FLOWERS))))
+                                    10, message(UnknownFieldSet.newBuilder().addField(14, number(run.reward()))))
                             .addField(12, fightCard(level))
                             .build()
                             .toByteString());
@@ -416,14 +422,25 @@ public final class ActivityEntryMessages48 {
                         .addField(8, events.build());
         var info =
                 UnknownFieldSet.newBuilder()
-                        .addField(1, number(100))
+                        .addField(1, number(run.flowers()))
                         .addField(2, openings.build())
                         .addField(11, reserves.build())
-                        .addField(15, number(1));
+                        .addField(15, number(run.act()));
         if (run.hasSelection()) {
             int level = run.levels().get(run.selectedIndex());
             eventInfo.addField(3, fightCard(level));
-            info.addField(6, number(level)).addField(8, number(3)); // READY_ENTER_FIGHT
+            info.addField(6, number(level));
+        }
+        if (run.won()) {
+            // The settlement UI checks READY_SELECT_AVATAR in 5954 before it reads
+            // the candidate GUIDs in 1764. Both lists must have the same order.
+            if (run.lastAct()) {
+                info.addField(8, number(4)); // ALL_FINISH
+            } else {
+                info.addField(8, number(1)).addField(5, candidateGuids(run));
+            }
+        } else if (run.hasSelection()) {
+            info.addField(8, number(3)); // READY_ENTER_FIGHT
         } else {
             info.addField(8, number(2)); // READY_SELECT_CARD
         }
@@ -584,7 +601,39 @@ public final class ActivityEntryMessages48 {
     }
 
     /** Native 4.8 DungeonSettleNotify. The generic translator drops the theatre oneof. */
+    private static UnknownFieldSet.Field candidateGuids(RoleCombatSession48.Run run) {
+        var guids = UnknownFieldSet.Field.newBuilder();
+        for (var member : run.candidates()) guids.addVarint(member.guid());
+        return guids.build();
+    }
+
+    public static void selectAvatar(Player player, byte[] payload) {
+        long guid = 0;
+        int index = -1;
+        try {
+            index = eventValue(payload, 2);
+            if (RoleCombatRoom48.isOpen(player)) {
+                guid = player.getRoleCombatSession().selectAvatar(player, period(Instant.now()), index);
+            }
+        } catch (IOException | ArithmeticException e) {
+            Grasscutter.getLogger().debug("[RoleCombat] Invalid companion choice", e);
+        }
+        var response = UnknownFieldSet.newBuilder().addField(1, number(guid == 0 ? -1 : 0));
+        if (guid != 0) response.addField(6, number(guid));
+        // 21615 triggers the client's 6994 request. Wait for that accepted transfer
+        // before consuming the victory, even if this request is sent twice.
+        player.sendPacket(new TheatrePacket("RoleCombatSelectAvatarRsp", response));
+        Grasscutter.getLogger()
+                .info("[RoleCombat] Select avatar 27994 -> 21615, index={}, accepted={}", index, guid != 0);
+    }
+
     public static void settleStage(Player player, boolean success, int elapsed, List<Long> team) {
+        var run =
+                success
+                        ? player.getRoleCombatSession().win(player, period(Instant.now()), team)
+                        : currentRun(player);
+        if (run == null) return;
+        if (success) sendRun(player, run);
         int dungeonId = RoleCombatRoom48.dungeonId(player.getSceneId());
         var dungeon = emu.grasscutter.data.GameData.getDungeonDataMap().get(dungeonId);
         int countdown =
@@ -593,14 +642,23 @@ public final class ActivityEntryMessages48 {
         long closeTime = Instant.now().getEpochSecond() + countdown;
         var guids = UnknownFieldSet.Field.newBuilder();
         team.forEach(guids::addVarint);
-        // JMLEHFNNJGK.2 is the four combatants in slot order. Field 9 is for
-        // optional companion offers. Leave the final-performance flags unset.
         var detail =
                 UnknownFieldSet.newBuilder()
                         .addField(2, guids.build())
-                        .addField(7, number(success ? OPENING_FLOWERS : 0))
+                        .addField(7, number(success ? run.reward() : 0))
                         .addField(13, number(elapsed));
-        if (success) detail.addField(6, number(2)); // CHANCE_FORBIDDEN: no recruitment draw
+        if (success) {
+            if (run.lastAct()) {
+                detail
+                        .addField(1, number(1))
+                        .addField(
+                                8, message(UnknownFieldSet.newBuilder().addField(3, number(run.difficulty()))));
+            } else if (run.candidates().isEmpty()) {
+                detail.addField(6, number(1)); // ALL_AVATAR_SELECTED
+            } else {
+                detail.addField(9, candidateGuids(run));
+            }
+        }
         var envelope =
                 UnknownFieldSet.newBuilder()
                         .addField(2, number(elapsed))
@@ -638,8 +696,14 @@ public final class ActivityEntryMessages48 {
         var month = period(Instant.now());
         var session = player.getRoleCombatSession();
         if (session.returnToEvents(player, month)) {
-            sendRun(player, session.current(month));
-            Grasscutter.getLogger().info("[RoleCombat] Restored event page after stage exit");
+            var next = session.current(month);
+            if (next == null) player.sendPacket(snapshot(player, Instant.now()));
+            sendRun(player, next);
+            Grasscutter.getLogger()
+                    .info(
+                            "[RoleCombat] Returned to lounge, act={}, flowers={}",
+                            next == null ? 0 : next.act(),
+                            next == null ? 0 : next.flowers());
         }
     }
 
@@ -649,6 +713,16 @@ public final class ActivityEntryMessages48 {
         if (!RoleCombatRoom48.isOpen(player)) return;
         var month = period(Instant.now());
         var session = player.getRoleCombatSession();
+        var run = session.current(month);
+        // A reconnect after victory has no live battle to settle again. Finish the
+        // accepted win only after the restored arena's login handshake is complete.
+        if (RoleCombatRoom48.isStage(player.getSceneId())
+                && run != null
+                && run.won()
+                && player.getScene().getChallenge() == null) {
+            RoleCombatRoom48.enterRestRoom(player);
+            return;
+        }
         if (session.resumePendingStage(player, month)) {
             sendRun(player, session.current(month));
             Grasscutter.getLogger()

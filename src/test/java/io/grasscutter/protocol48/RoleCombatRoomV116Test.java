@@ -143,7 +143,10 @@ class RoleCombatRoomV116Test {
                 Set.of(
                         24010101, 24020401, 24020201, 24020301, 24030201, 24010301, 22050201, 22010101,
                         21030201, 20011301, 24066201, 24065101, 24065401, 26120101, 26120201, 26120401,
-                        26120301, 26090201, 26090601, 26090501, 26090101, 26090401);
+                        26120301, 26090201, 26090601, 26090501, 26090101, 26090401, 23060201, 23010301,
+                        23010601, 23010501, 26180101, 25070101, 25020201, 25030201, 25060101, 25030301,
+                        25010701, 23020101, 24065201, 24065701, 26170101, 26050601, 26051001, 26051101,
+                        24030301);
         loadTable(
                 "MonsterAffix",
                 MonsterAffixData.class,
@@ -154,7 +157,7 @@ class RoleCombatRoomV116Test {
                 "MonsterCurve",
                 MonsterCurveData.class,
                 GameData.getMonsterCurveDataMap(),
-                Set.of(74, 79, 84)::contains);
+                Set.of(74, 79, 84, 89, 91, 94)::contains);
         loadTable("AvatarCurve", AvatarCurveData.class, GameData.getAvatarCurveDataMap(), id -> true);
         loadTable(
                 "WeaponCurve", WeaponCurveData.class, GameData.getWeaponCurveDataMap(), id -> id == 80);
@@ -424,6 +427,8 @@ class RoleCombatRoomV116Test {
         router.registerPacketHandler(HandlerRoleCombatStartReq.class);
         router.registerPacketHandler(HandlerRoleCombatRefreshEventReq.class);
         router.registerPacketHandler(HandlerRoleCombatSelectEventReq.class);
+        router.registerPacketHandler(HandlerRoleCombatSelectAvatarReq.class);
+        router.registerPacketHandler(HandlerRoleCombatEnterRestRoomReq.class);
         router.registerPacketHandler(HandlerRoleCombatChangeTeamReq.class);
         router.registerPacketHandler(HandlerRoleCombatStartGalleryReq.class);
         router.registerPacketHandler(HandlerRoleCombatResetStageReq.class);
@@ -1648,9 +1653,7 @@ class RoleCombatRoomV116Test {
         assertEquals(
                 1,
                 stage.sent.stream().filter(PacketDungeonChallengeFinishNotify.class::isInstance).count());
-        assertEquals(
-                72001,
-                field(decode(player.packets.get(player.packets.size() - 2), 988, "MLHPNJCMLFA"), 15));
+        assertEquals(72001, field(findPacket(988, "MLHPNJCMLFA"), 15));
         assertSettlement(stage, true, battle.getFinishedTime());
         battle.onMonsterDeath(enemies.get(0));
         assertEquals(enemies.size(), battle.getScore().get());
@@ -1684,7 +1687,30 @@ class RoleCombatRoomV116Test {
                 player.getTeamManager().getActiveTeam().stream().map(e -> e.getAvatar().getGuid()).toList();
         assertEquals(4, expected.size());
         assertEquals(expected, field(result, 2));
-        assertEquals(List.of(), field(result, 9));
+        assertEquals(0, ((Descriptors.EnumValueDescriptor) field(result, 6)).getNumber());
+        if (success) {
+            var run = notifiedRun();
+            assertEquals(1, ((Descriptors.EnumValueDescriptor) field(run, 8)).getNumber());
+            var candidates =
+                    ActivityEntryMessages48.currentRun(player).backup().stream()
+                            .limit(2)
+                            .map(RoleCombatSession48.Member::guid)
+                            .toList();
+            assertEquals(candidates, field(result, 9));
+            assertEquals(candidates, field(run, 5));
+            for (var member : list(run, 2)) {
+                assertEquals(expected.contains(field(member, 13)) ? 1 : 0, field(member, 3));
+            }
+            assertEquals(
+                    List.of(988, 5954, 1764),
+                    player.packets.stream()
+                            .map(BasePacket::getOpcode)
+                            .filter(id -> id == 988 || id == 5954 || id == 1764)
+                            .toList());
+        } else {
+            assertEquals(List.of(), field(result, 9));
+            assertFalse(ActivityEntryMessages48.currentRun(player).won());
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1717,8 +1743,9 @@ class RoleCombatRoomV116Test {
         request(cmd);
         assertEquals(2, room.world.transfers);
         assertSame(stage, player.getScene());
-        assertSame(saved, player.getPlayerProgress().getRoleCombatRun());
-        assertSame(run, ActivityEntryMessages48.currentRun(player));
+        assertEquals(
+                JSON.toJsonTree(saved), JSON.toJsonTree(player.getPlayerProgress().getRoleCombatRun()));
+        assertEquals(run, ActivityEntryMessages48.currentRun(player));
         assertSelectedFight(notifiedRun(), index, run.levels().get(index));
         assertNotSame(dungeon, stage.getDungeonManager());
         assertFalse(stage.isDontDestroyWhenEmpty());
@@ -1812,6 +1839,224 @@ class RoleCombatRoomV116Test {
         } finally {
             GAME_OPTIONS.energyUsage = energyUsage;
         }
+    }
+
+    private void winAct(Room stage, List<Integer> ids) throws Exception {
+        submitTeam(ids);
+        assertEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        request(23525);
+        assertEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        var battle = stage.getChallenge();
+        var dungeon = stage.getDungeonManager();
+        stage.setDungeonManager(null);
+        player.packets.clear();
+        var monsters =
+                stage.fixtures.values().stream()
+                        .filter(EntityMonster.class::isInstance)
+                        .map(EntityMonster.class::cast)
+                        .toList();
+        assertFalse(monsters.isEmpty());
+        monsters.forEach(battle::onMonsterDeath);
+        stage.setDungeonManager(dungeon);
+        assertTrue(battle.isSuccess());
+        assertTrue(ActivityEntryMessages48.currentRun(player).won());
+    }
+
+    private void equipReserves(List<Integer> ids) {
+        for (var id : ids) {
+            var avatar = player.getAvatars().getAvatarById(id);
+            var weapon = new emu.grasscutter.game.inventory.GameItem(11401);
+            weapon.setOwner(player);
+            avatar.getEquips().put(weapon.getEquipSlot(), weapon);
+        }
+    }
+
+    @Test
+    void companionChoiceRequiresVictoryAndAcceptedReturnBeforeAdvancing() throws Exception {
+        var stage = enterFight(7, true, 1);
+        equipReserves(HARD);
+        request(27994);
+        assertNotEquals(0, field(last(21615, "GKFNJDOPABA"), 1));
+        winAct(stage, AVATARS.subList(0, 4));
+        var victory = ActivityEntryMessages48.currentRun(player);
+        var recruit = victory.backup().get(1);
+        for (byte[] invalid :
+                List.of(
+                        new byte[] {16, 2}, new byte[] {8, 1}, new byte[] {16}, new byte[] {16, 0, 16, 1})) {
+            raw(27994, invalid);
+            assertNotEquals(0, field(last(21615, "GKFNJDOPABA"), 1));
+            assertSame(victory, ActivityEntryMessages48.currentRun(player));
+        }
+        for (int i = 0; i < 2; i++) {
+            request(27994, 2, 1);
+            var reply = last(21615, "GKFNJDOPABA");
+            assertEquals(0, field(reply, 1));
+            assertEquals(recruit.guid(), field(reply, 6));
+        }
+        request(27994);
+        assertNotEquals(0, field(last(21615, "GKFNJDOPABA"), 1));
+        room.world.reject = true;
+        assertFalse(RoleCombatRoom48.enterRestRoom(player));
+        assertEquals(1, ActivityEntryMessages48.currentRun(player).act());
+        assertEquals(100, ActivityEntryMessages48.currentRun(player).flowers());
+        room.world.reject = false;
+        request(6994);
+        var page = notifiedRun();
+        assertEquals(2, field(page, 15));
+        assertEquals(180, field(page, 1));
+        assertEquals(2, ((Descriptors.EnumValueDescriptor) field(page, 8)).getNumber());
+        assertEquals(-1, field((Message) field(page, 7), 7));
+        assertEquals(1, field((Message) field(page, 7), 5));
+        assertEquals(7, list(page, 2).size());
+        assertEquals(recruit.guid(), field(list(page, 2).get(6), 13));
+        assertEquals(
+                List.of(1, 1, 1, 1, 0, 0, 0), list(page, 2).stream().map(m -> field(m, 3)).toList());
+        assertEquals(11, list(page, 11).size());
+        assertTrue(list(page, 11).stream().noneMatch(m -> field(m, 5).equals(recruit.avatarId())));
+        assertTrue(RoleCombatRoom48.enterRestRoom(player));
+        assertEquals(180, ActivityEntryMessages48.currentRun(player).flowers());
+        request(27994);
+        assertNotEquals(0, field(last(21615, "GKFNJDOPABA"), 1));
+        request(23928);
+        assertEquals(page, field(last(1892, "OAOCHBHBPAP"), 14));
+        request(21134, 12, 1);
+        assertEquals(128, field(notifiedRun(), 6));
+        player.setSceneLoadState(Player.SceneLoadState.LOADED);
+        RoleCombatRoom48.enter(player);
+        submitTeam(List.of(HARD.get(0), AVATARS.get(0), AVATARS.get(1), AVATARS.get(2)));
+        assertNotEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        submitTeam(List.of(recruit.avatarId(), AVATARS.get(0), AVATARS.get(1), AVATARS.get(2)));
+        assertEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        request(23525);
+        assertTrue(stage.getChallenge().inProgress());
+        player.packets.clear();
+        stage.getChallenge().fail();
+        quitStage();
+        assertEquals(2, ActivityEntryMessages48.currentRun(player).act());
+        assertEquals(180, ActivityEntryMessages48.currentRun(player).flowers());
+        assertEquals(0, ActivityEntryMessages48.currentRun(player).uses(recruit.avatarId()));
+    }
+
+    @Test
+    void timeoutAfterWinUsesFirstOfferAndLegacySaveHasNoPhantomVictory() throws Exception {
+        var stage = enterFight(6, true, 0);
+        var legacy = JSON.toJsonTree(player.getPlayerProgress().getRoleCombatRun()).getAsJsonObject();
+        for (var key : List.of("recruited", "appearances", "winningTeam", "pickedId"))
+            legacy.remove(key);
+        winAct(stage, AVATARS.subList(0, 4));
+        quitStage();
+        var next = ActivityEntryMessages48.currentRun(player);
+        assertEquals(2, next.act());
+        assertEquals(List.of(NORMAL.get(0)), next.recruited());
+        assertEquals(180, next.flowers());
+        reconnectWith(JSON.fromJson(legacy, RoleCombatSession48.SavedRun.class), NORMAL);
+        request(23928);
+        var page = (Message) field(last(1892, "OAOCHBHBPAP"), 14);
+        assertEventPage(page, List.of(124, 125, 121), 0);
+        assertEquals(1, field(page, 15));
+    }
+
+    @Test
+    void savedVictoryRemapsGuidsAndConsumesExactlyOnceAfterReconnect() throws Exception {
+        var stage = enterFight(7, false, 0);
+        winAct(stage, AVATARS.subList(0, 4));
+        request(27994, 2, 1);
+        var saved = player.getPlayerProgress().getRoleCombatRun();
+        var savedJson = JSON.toJsonTree(saved);
+        assertFalse(savedJson.toString().toLowerCase(Locale.ROOT).contains("guid"));
+        var old = player.getAvatars().getAvatarById(HARD.get(1)).getGuid();
+        stage.setChallenge(null);
+        // Force a different allocation order for the new login's owned GUIDs.
+        var loginOrder = new ArrayList<>(HARD);
+        Collections.reverse(loginOrder);
+        reconnectWith(JSON.fromJson(savedJson, RoleCombatSession48.SavedRun.class), loginOrder);
+        stage.addPlayer(player);
+        ActivityEntryMessages48.sendSchedule(player);
+        assertTrue(ActivityEntryMessages48.currentRun(player).won());
+        player.setSceneLoadState(Player.SceneLoadState.LOADED);
+        ActivityEntryMessages48.resumePendingStage(player);
+        ActivityEntryMessages48.resumePendingStage(player);
+        assertEquals(48000, player.getSceneId());
+        var next = ActivityEntryMessages48.currentRun(player);
+        assertEquals(2, next.act());
+        assertEquals(180, next.flowers());
+        assertEquals(List.of(HARD.get(1)), next.recruited());
+        assertNotEquals(old, next.playable(HARD.get(1)).guid());
+        assertEquals(
+                player.getAvatars().getAvatarById(HARD.get(1)).getGuid(),
+                next.playable(HARD.get(1)).guid());
+        request(24024, 1, 1);
+        reconnectWith(player.getPlayerProgress().getRoleCombatRun(), HARD);
+        request(23928);
+        var resumed = ActivityEntryMessages48.currentRun(player);
+        assertEquals(2, resumed.act());
+        assertEquals(List.of(130, 131, 127), resumed.levels());
+        assertEquals(180, resumed.flowers());
+        assertEquals(1, resumed.uses(AVATARS.get(0)));
+        assertEquals(next.recruited(), resumed.recruited());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"5,3", "6,6", "7,8"})
+    void allActsAllowAFullTeamAndEndOnce(int difficulty, int count) throws Exception {
+        var reserves = difficulty == 5 ? NORMAL.subList(0, 4) : difficulty == 6 ? NORMAL : HARD;
+        addOwned(reserves);
+        equipReserves(reserves);
+        raw(25653, startPayload(difficulty, TRIALS, reserves));
+        var levels = List.of(121, 128, 81, 133, 139, 79, 145, 47);
+        int balance = 100;
+        for (int act = 1; act <= count; act++) {
+            var run = ActivityEntryMessages48.currentRun(player);
+            assertEquals(act, run.act());
+            assertEquals(balance, run.flowers());
+            boolean boss = act == 3 || act == 6 || act == 8;
+            assertEquals(!boss, run.canRefresh());
+            if (boss) {
+                request(24024, 1, 1);
+                assertEquals(1619, field(last(4990, "EOCOOGHGBLI"), 1));
+            }
+            request(21134, 12, act == 2 ? 1 : 0);
+            assertEquals(levels.get(act - 1), field(notifiedRun(), 6));
+            player.setSceneLoadState(Player.SceneLoadState.LOADED);
+            RoleCombatRoom48.enter(player);
+            if (act == 3) {
+                submitTeam(AVATARS.subList(0, 4));
+                assertNotEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+            }
+            var lineup =
+                    run.cast().stream()
+                            .map(RoleCombatSession48.Member::avatarId)
+                            .filter(id -> run.uses(id) < 2)
+                            .limit(4)
+                            .toList();
+            assertEquals(4, lineup.size());
+            winAct((Room) player.getScene(), lineup);
+            var detail = (Message) field(last(1764, "EAMKOKICMOO"), 1864);
+            assertEquals(boss ? 125 : 80, field(detail, 7));
+            balance += boss ? 125 : 80;
+            assertEquals(act == count, field(detail, 1));
+            if (act < count) {
+                assertEquals(1, ((Descriptors.EnumValueDescriptor) field(notifiedRun(), 8)).getNumber());
+                assertFalse(((List<?>) field(detail, 9)).isEmpty());
+                request(27994);
+                assertEquals(0, field(last(21615, "GKFNJDOPABA"), 1));
+            } else {
+                assertEquals(4, ((Descriptors.EnumValueDescriptor) field(notifiedRun(), 8)).getNumber());
+                assertEquals(difficulty, field((Message) field(detail, 8), 3));
+                assertEquals(List.of(), field(detail, 9));
+            }
+            request(6994);
+            assertEquals(48000, player.getSceneId());
+            if (act < count) {
+                assertEquals(act + 1, field(notifiedRun(), 15));
+                assertEquals(balance, field(notifiedRun(), 1));
+            }
+        }
+        assertNull(ActivityEntryMessages48.currentRun(player));
+        assertNull(player.getPlayerProgress().getRoleCombatRun());
+        assertIdleRun(last(5954, "LHJPFGEMAJL"));
+        raw(25653, startPayload(difficulty, TRIALS, reserves));
+        assertEquals(1, ActivityEntryMessages48.currentRun(player).act());
     }
 
     @Test

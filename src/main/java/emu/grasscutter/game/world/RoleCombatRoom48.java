@@ -183,7 +183,10 @@ public final class RoleCombatRoom48 {
 
     private static boolean hasSelectedStage(Player player) {
         var run = ActivityEntryMessages48.currentRun(player);
-        return run != null && run.hasSelection() && stage(run.difficulty()) == player.getSceneId();
+        return run != null
+                && run.hasSelection()
+                && !run.won()
+                && stage(run.difficulty()) == player.getSceneId();
     }
 
     private static void loadStage(Player player, Scene scene) {
