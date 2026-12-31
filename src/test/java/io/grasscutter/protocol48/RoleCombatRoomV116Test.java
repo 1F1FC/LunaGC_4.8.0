@@ -10,6 +10,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.GameResource;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.data.excels.avatar.*;
+import emu.grasscutter.data.excels.monster.*;
 import emu.grasscutter.data.excels.trial.*;
 import emu.grasscutter.data.excels.weapon.*;
 import emu.grasscutter.game.entity.*;
@@ -93,7 +94,7 @@ class RoleCombatRoomV116Test {
                         new Descriptors.FileDescriptor[0]);
         for (var row : table("GadgetExcelConfigData")) {
             int id = row.getAsJsonObject().get("id").getAsInt();
-            if (GADGETS.contains(id) || id == 70350507)
+            if (GADGETS.contains(id) || id == 70350507 || id == 70350513)
                 put(GameData.getGadgetDataMap(), id, JSON.fromJson(row, GadgetData.class));
         }
         for (var row : table("DungeonExcelConfigData")) {
@@ -132,6 +133,28 @@ class RoleCombatRoomV116Test {
                 TrialReliquaryData.class,
                 GameData.getTrialReliquaryDataMap(),
                 id -> true);
+        var oldCombat = GameData.getConfigGlobalCombat();
+        RESTORE.add(() -> GameData.setConfigGlobalCombat(oldCombat));
+        GameData.setConfigGlobalCombat(
+                JSON.fromJson(
+                        Files.readString(Path.of("resources/BinOutput/Common/ConfigGlobalCombat.json")),
+                        emu.grasscutter.data.binout.config.ConfigGlobalCombat.class));
+        var monsters =
+                Set.of(
+                        24010101, 24020401, 24020201, 24020301, 24030201, 24010301, 22050201, 22010101,
+                        21030201, 20011301, 24066201, 24065101, 24065401, 26120101, 26120201, 26120401,
+                        26120301, 26090201, 26090601, 26090501, 26090101, 26090401);
+        loadTable(
+                "MonsterAffix",
+                MonsterAffixData.class,
+                GameData.getMonsterAffixDataMap(),
+                Set.of(2001, 40602, 40603)::contains);
+        loadTable("Monster", MonsterData.class, GameData.getMonsterDataMap(), monsters::contains);
+        loadTable(
+                "MonsterCurve",
+                MonsterCurveData.class,
+                GameData.getMonsterCurveDataMap(),
+                Set.of(74, 79, 84)::contains);
         loadTable("AvatarCurve", AvatarCurveData.class, GameData.getAvatarCurveDataMap(), id -> true);
         loadTable(
                 "WeaponCurve", WeaponCurveData.class, GameData.getWeaponCurveDataMap(), id -> id == 80);
@@ -214,6 +237,13 @@ class RoleCombatRoomV116Test {
     }
 
     static class Scripts extends SceneScriptManager {
+        Room scene;
+
+        @Override
+        public Scene getScene() {
+            return scene;
+        }
+
         Scripts() {
             super(null);
         }
@@ -233,6 +263,16 @@ class RoleCombatRoomV116Test {
         Map<Integer, Room> rooms;
         boolean reject;
         int transfers;
+
+        @Override
+        public List<Player> getPlayers() {
+            return List.of(getHost());
+        }
+
+        @Override
+        public void broadcastPacket(BasePacket packet) {
+            getHost().sendPacket(packet);
+        }
 
         StageWorld() {
             super(null);
@@ -256,6 +296,28 @@ class RoleCombatRoomV116Test {
         int id;
         Scripts scripts;
         Map<Integer, GameEntity> fixtures;
+        Map<Integer, GameEntity> weapons;
+
+        @Override
+        public Set<emu.grasscutter.scripts.data.SceneGroup> getLoadedGroups() {
+            return Set.of();
+        }
+
+        List<Player> occupants;
+
+        @Override
+        public List<Player> getPlayers() {
+            return occupants;
+        }
+
+        @Override
+        public Map<Integer, GameEntity> getWeaponEntities() {
+            return weapons;
+        }
+
+        @Override
+        public void saveGroups() {}
+
         List<BasePacket> sent;
 
         Room() {
@@ -279,12 +341,19 @@ class RoleCombatRoomV116Test {
 
         @Override
         public void addPlayer(Player player) {
+            occupants.add(player);
             player.setScene(this);
             player.setSceneId(id);
         }
 
         @Override
         public void removePlayer(Player player) {
+            if (player.getTeamManager().getRoleCombatTeam() != null) {
+                setDontDestroyWhenEmpty(true);
+                super.removePlayer(player);
+                return;
+            }
+            occupants.remove(player);
             player.setScene(null);
         }
 
@@ -325,6 +394,9 @@ class RoleCombatRoomV116Test {
             scene.scripts = (Scripts) memory.allocateInstance(Scripts.class);
             scene.sent = new ArrayList<>();
             scene.fixtures = new HashMap<>();
+            scene.occupants = new ArrayList<>();
+            scene.weapons = new HashMap<>();
+            scene.scripts.scene = scene;
             world.rooms.put(id, scene);
         }
         room = world.rooms.get(48000);
@@ -351,6 +423,8 @@ class RoleCombatRoomV116Test {
         router.registerPacketHandler(HandlerRoleCombatStartReq.class);
         router.registerPacketHandler(HandlerRoleCombatRefreshEventReq.class);
         router.registerPacketHandler(HandlerRoleCombatSelectEventReq.class);
+        router.registerPacketHandler(HandlerRoleCombatChangeTeamReq.class);
+        router.registerPacketHandler(HandlerRoleCombatStartGalleryReq.class);
     }
 
     @AfterEach
@@ -1197,14 +1271,35 @@ class RoleCombatRoomV116Test {
         player.setSceneLoadState(Player.SceneLoadState.LOADED);
         RoleCombatRoom48.enter(player);
         RoleCombatRoom48.enter(player);
-        assertEquals(1, stage.fixtures.size());
+        assertEquals(2, stage.fixtures.size());
         assertEquals(1, stage.sent.size());
         var appear = decode(stage.sent.get(0), 21014, "LHNIPONJCPF");
-        var fixture = (Message) field(list(appear, 8).get(0), 13);
-        assertEquals(70350507, field(fixture, 1));
-        assertEquals(true, field(fixture, 10));
-        var editor = (EntityGadget) stage.fixtures.values().iterator().next();
-        assertTrue(player.getPosition().computeDistance(editor.getPosition()) <= 2.5);
+        var props = list(appear, 8).stream().map(m -> (Message) field(m, 13)).toList();
+        assertEquals(2, props.size());
+        for (var prop : props) {
+            boolean key = field(prop, 1).equals(70350513);
+            assertEquals(key ? 70350513 : 70350507, field(prop, 1));
+            assertEquals(key ? 1001 : 1028, field(prop, 3));
+            assertEquals(248002001, field(prop, 2));
+            assertEquals(!key, field(prop, 10));
+        }
+        var editor =
+                (EntityGadget)
+                        stage.fixtures.values().stream()
+                                .filter(e -> e.getConfigId() == 1028)
+                                .findFirst()
+                                .orElseThrow();
+        var key =
+                (EntityGadget)
+                        stage.fixtures.values().stream()
+                                .filter(e -> e.getConfigId() == 1001)
+                                .findFirst()
+                                .orElseThrow();
+        assertEquals(70350513, key.getGadgetId());
+        assertTrue(key.getPosition().equal3d(new Position(0.004f, 57.358002f, 0.044f)));
+        assertTrue(editor.getPosition().equal3d(key.getPosition()));
+        assertTrue(player.getPosition().computeDistance(editor.getPosition()) > 18);
+        player.getPosition().set(editor.getPosition());
         player.packets.clear();
         editor.onInteract(player, GadgetInteractReq.newBuilder().setGadgetId(70350507).build());
         var response = GadgetInteractRsp.parseFrom(player.packets.get(0).getData());
@@ -1215,8 +1310,227 @@ class RoleCombatRoomV116Test {
         player.packets.clear();
         editor.onInteract(player, GadgetInteractReq.getDefaultInstance());
         assertNotEquals(0, GadgetInteractRsp.parseFrom(player.packets.get(0).getData()).getRetcode());
-        assertEquals(1, stage.fixtures.size());
+        assertEquals(2, stage.fixtures.size());
         assertEquals(0, player.saves);
+    }
+
+    private Room enterFight(int difficulty, boolean reroll, int index) throws Exception {
+        var reserves = difficulty == 5 ? BACKUP : difficulty == 6 ? NORMAL : HARD;
+        if (difficulty == 5) addBackup();
+        else addOwned(reserves);
+        raw(25653, startPayload(difficulty, TRIALS, reserves));
+        if (reroll) request(24024, 1, 1);
+        request(21134, 12, index);
+        assertEquals(0, field(last(2904, "OJKPPCAKMHO"), 4));
+        player.setSceneLoadState(Player.SceneLoadState.LOADED);
+        RoleCombatRoom48.enter(player);
+        player.getPosition().set(new Position(0, 56.7f, 0));
+        return (Room) player.getScene();
+    }
+
+    private void submitTeam(List<Integer> ids) throws Exception {
+        var type = schema.findMessageTypeByName("FJMNKFELOHC");
+        var team = DynamicMessage.newBuilder(type);
+        for (int id : ids) team.addRepeatedField(type.findFieldByNumber(1), id);
+        raw(5243, team.build().toByteArray());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "5,false,0,74,4,24010101",
+        "6,false,1,79,2,24030201",
+        "7,false,2,84,4,22050201",
+        "7,true,0,84,3,24066201",
+        "6,true,1,79,9,26120101"
+    })
+    void teamAndGalleryRequestsStartOnePlayableFight(
+            int difficulty, boolean reroll, int index, int monsterLevel, int count, int firstEnemy)
+            throws Exception {
+        var stage = enterFight(difficulty, reroll, index);
+        var teams = player.getTeamManager();
+        teams.getCurrentSinglePlayerTeamInfo().getAvatars().addAll(List.of(10000093, 10000063));
+        var original = teams.getCurrentTeamInfo();
+        var lineup = List.of(10000039, 10000089, 10000002, 10000014);
+        var run = ActivityEntryMessages48.currentRun(player);
+        submitTeam(lineup);
+        assertEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        var update = decode(player.packets.get(0), 29164, "SceneTeamUpdateNotify");
+        assertEquals(lineup, teams.getCurrentTeamInfo().getAvatars());
+        assertEquals(4, list(update, 8).size());
+        for (int i = 0; i < 4; i++) {
+            int avatarId = lineup.get(i);
+            var member =
+                    run.opening().stream().filter(m -> m.avatarId() == avatarId).findFirst().orElseThrow();
+            assertEquals(member.guid(), field(list(update, 8).get(i), 12));
+            var avatar = teams.getActiveTeam().get(i).getAvatar();
+            assertEquals(member.guid(), avatar.getGuid());
+            assertEquals(avatar.getWeapon().getGuid(), field(list(update, 8).get(i), 8));
+            assertEquals(3, avatar.getAvatarType());
+            assertNull(player.getAvatars().getAvatarById(avatarId));
+        }
+        assertEquals(
+                1, stage.fixtures.values().stream().filter(EntityAvatar.class::isInstance).count());
+        var ids = List.copyOf(teams.getActiveTeam());
+        submitTeam(lineup);
+        assertEquals(1, player.packets.size());
+        assertEquals(ids, teams.getActiveTeam());
+        request(23525);
+        assertEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        assertEquals(
+                72001 + difficulty - 5,
+                field(decode(player.packets.get(0), 29611, "GalleryStartNotify"), 14));
+        var challenge = stage.getChallenge();
+        assertTrue(challenge.inProgress());
+        assertEquals(count, challenge.getGoal());
+        var begin =
+                stage.sent.stream()
+                        .filter(PacketDungeonChallengeBeginNotify.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(
+                248001001 + (difficulty - 5) * 1000,
+                field(decode(begin, 22229, "DungeonChallengeBeginNotify"), 15));
+        var spawn = decode(stage.sent.get(stage.sent.size() - 1), 21014, "LHNIPONJCPF");
+        assertEquals(count, list(spawn, 8).size());
+        var monsters =
+                stage.fixtures.values().stream()
+                        .filter(EntityMonster.class::isInstance)
+                        .map(EntityMonster.class::cast)
+                        .toList();
+        assertEquals(count, monsters.size());
+        assertTrue(monsters.stream().anyMatch(m -> m.getEntityTypeId() == firstEnemy));
+        assertTrue(monsters.stream().allMatch(m -> m.isAlive() && m.getLevel() == monsterLevel));
+        assertTrue(stage.fixtures.values().stream().noneMatch(EntityGadget.class::isInstance));
+        var before = Map.copyOf(stage.fixtures);
+        RoleCombatRoom48.enter(player);
+        request(23525);
+        assertEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        assertEquals(1, player.packets.size());
+        assertSame(challenge, stage.getChallenge());
+        submitTeam(AVATARS.subList(1, 5));
+        assertNotEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        assertEquals(before, stage.fixtures);
+        challenge.onMonsterDeath(monsters.get(0));
+        challenge.onMonsterDeath(monsters.get(0));
+        assertEquals(1, challenge.getScore().get());
+        assertEquals(List.of(10000093, 10000063), original.getAvatars());
+        room.world.reject = true;
+        assertFalse(RoleCombatRoom48.enterRestRoom(player));
+        assertTrue(challenge.inProgress());
+        assertEquals(lineup, teams.getCurrentTeamInfo().getAvatars());
+        room.world.reject = false;
+        assertTrue(RoleCombatRoom48.enterRestRoom(player));
+        assertFalse(challenge.inProgress());
+        assertSame(original, teams.getCurrentTeamInfo());
+        assertTrue(teams.getActiveTeam().isEmpty());
+        assertEquals(0, player.saves);
+        assertTrue(player.getInventory().getItems().isEmpty());
+    }
+
+    @Test
+    void mixedTeamCanSwitchWithoutChangingSavedSelectionAndFinishesOnlyOnce() throws Exception {
+        addOwned(List.of(10000089, 10000014));
+        addBackup();
+        var owned = player.getAvatars().getAvatarById(10000089);
+        var weapon = new emu.grasscutter.game.inventory.GameItem(11401);
+        weapon.setOwner(player);
+        owned.getEquips().put(weapon.getEquipSlot(), weapon);
+        var opening = new ArrayList<>(TRIALS);
+        opening.set(0, owned.getAvatarId());
+        raw(25653, startPayload(5, opening, BACKUP));
+        request(21134);
+        var stage = (Room) player.getScene();
+        player.setSceneLoadState(Player.SceneLoadState.LOADED);
+        RoleCombatRoom48.enter(player);
+        var teams = player.getTeamManager();
+        var original = teams.getCurrentTeamInfo();
+        original.getAvatars().addAll(List.of(10000014, 10000089));
+        teams.setCurrentCharacterIndex(1);
+        var first = new EntityAvatar(stage, player.getAvatars().getAvatarById(10000014));
+        var second = new EntityAvatar(stage, owned);
+        teams.getActiveTeam().addAll(List.of(first, second));
+        stage.addEntity(second);
+        var lineup = List.of(10000014, 10000002, 10000039, 10000089);
+        submitTeam(lineup);
+        assertEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        assertSame(second, teams.getActiveTeam().get(3));
+        assertNotSame(first.getAvatar(), teams.getCurrentAvatarEntity().getAvatar());
+        assertEquals(3, teams.getCurrentAvatarEntity().getAvatar().getAvatarType());
+        assertEquals(0, teams.getCurrentCharacterIndex());
+        assertSame(original, teams.getCurrentSinglePlayerTeamInfo());
+        assertFalse(stage.fixtures.containsKey(second.getId()));
+        request(23525);
+        assertEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        teams.changeAvatar(owned.getGuid());
+        assertSame(second, teams.getCurrentAvatarEntity());
+        assertTrue(stage.fixtures.containsKey(second.getId()));
+        var battle = stage.getChallenge();
+        var enemies =
+                stage.fixtures.values().stream()
+                        .filter(EntityMonster.class::isInstance)
+                        .map(EntityMonster.class::cast)
+                        .toList();
+        // Exercise the challenge lifecycle without the normal dungeon's account watchers.
+        stage.setDungeonManager(null);
+        player.packets.clear();
+        enemies.forEach(battle::onMonsterDeath);
+        assertTrue(battle.isSuccess());
+        assertFalse(battle.inProgress());
+        assertEquals(
+                1,
+                stage.sent.stream().filter(PacketDungeonChallengeFinishNotify.class::isInstance).count());
+        assertEquals(72001, field(last(988, "MLHPNJCMLFA"), 15));
+        battle.onMonsterDeath(enemies.get(0));
+        assertEquals(enemies.size(), battle.getScore().get());
+        assertTrue(RoleCombatRoom48.enterRestRoom(player));
+        assertSame(original, teams.getCurrentTeamInfo());
+        assertEquals(1, teams.getCurrentCharacterIndex());
+        assertEquals(List.of(10000014, 10000089), original.getAvatars());
+        assertTrue(teams.getTeamResonances().isEmpty());
+        assertSame(first.getAvatar(), player.getAvatars().getAvatarById(10000014));
+        assertEquals(0, player.saves);
+    }
+
+    @Test
+    void rejectIncompleteOrIneligibleTeamAndStartBeforeChange() throws Exception {
+        request(23525);
+        assertNotEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        var stage = enterFight(5, false, 0);
+        request(23525);
+        assertNotEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        for (var ids :
+                List.of(
+                        AVATARS.subList(1, 4),
+                        AVATARS.subList(0, 5),
+                        List.of(10000089, 10000089, 10000014, 10000002),
+                        List.of(10000089, 10000014, 10000002, BACKUP.get(0)),
+                        TRIALS.subList(0, 4))) {
+            submitTeam(ids);
+            assertNotEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        }
+        raw(5243, new byte[] {10, 12, 1});
+        assertNotEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        assertNull(stage.getChallenge());
+        assertNull(player.getTeamManager().getRoleCombatTeam());
+        assertEquals(2, stage.fixtures.size());
+        request(5243, 1, 10000089, 1, 10000014, 1, 10000002, 1, 10000039);
+        assertEquals(0, field(last(27291, "BDHAGNAAPEE"), 5));
+        var removed = GameData.getMonsterDataMap().remove(24010101);
+        try {
+            request(23525);
+            assertNotEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+            assertNull(stage.getChallenge());
+            assertEquals(
+                    2, stage.fixtures.values().stream().filter(EntityGadget.class::isInstance).count());
+        } finally {
+            GameData.getMonsterDataMap().put(24010101, removed);
+        }
+        request(23525);
+        assertEquals(0, field(last(27938, "GHEGIIDIPOP"), 9));
+        stage.getChallenge().fail();
+        assertNull(stage.getChallenge());
+        assertEquals(
+                2, stage.fixtures.values().stream().filter(EntityGadget.class::isInstance).count());
     }
 
     @Test
@@ -1303,7 +1617,7 @@ class RoleCombatRoomV116Test {
         assertEquals(151, field(login, 5));
         RoleCombatRoom48.enter(player);
         assertEquals(151, stage.getDungeonManager().getDungeonData().getId());
-        assertEquals(1, stage.fixtures.size());
+        assertEquals(2, stage.fixtures.size());
         quitStage();
         assertEquals(48000, player.getSceneId());
     }

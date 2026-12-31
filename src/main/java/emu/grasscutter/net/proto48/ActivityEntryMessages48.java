@@ -5,6 +5,7 @@ import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.UnknownFieldSet;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.world.RoleCombatBattle48;
 import emu.grasscutter.game.world.RoleCombatRoom48;
 import emu.grasscutter.game.world.RoleCombatSession48;
 import emu.grasscutter.net.packet.BasePacket;
@@ -41,6 +42,12 @@ public final class ActivityEntryMessages48 {
             case "RoleCombatStartReq" -> 25653;
             case "RoleCombatRefreshEventReq" -> 24024;
             case "RoleCombatSelectEventReq" -> 21134;
+            case "RoleCombatChangeTeamReq" -> 5243;
+            case "RoleCombatChangeTeamRsp" -> 27291;
+            case "RoleCombatStartGalleryReq" -> 23525;
+            case "RoleCombatStartGalleryRsp" -> 27938;
+            case "RoleCombatGalleryStartNotify" -> 29611;
+            case "RoleCombatGalleryStopNotify" -> 988;
             case "RoleCombatGetFriendRentAvatarRsp" -> 22757;
             case "RoleCombatStartRsp" -> 503;
             case "MirrorAvatarDataNotify" -> 920;
@@ -450,6 +457,76 @@ public final class ActivityEntryMessages48 {
                         "RoleCombatRefreshEventRsp", UnknownFieldSet.newBuilder().addField(1, number(result))));
     }
 
+    // FJMNKFELOHC carries four avatar IDs, not trial IDs or the 64-bit mirror GUIDs.
+    // Accept both protobuf encodings of repeated uint32.
+    private static List<Integer> readTeam(byte[] payload) throws IOException {
+        if (payload.length > 128) throw new IOException("Team request too large");
+        var ids = new ArrayList<Integer>(4);
+        var input = CodedInputStream.newInstance(payload);
+        while (!input.isAtEnd()) {
+            switch (input.readTag()) {
+                case 8 -> ids.add(input.readUInt32());
+                case 10 -> {
+                    int previous = input.pushLimit(input.readRawVarint32());
+                    while (!input.isAtEnd()) ids.add(input.readUInt32());
+                    input.popLimit(previous);
+                }
+                default -> throw new IOException("Invalid team field");
+            }
+        }
+        return ids;
+    }
+
+    public static void changeTeam(Player player, byte[] payload) {
+        int result = -1;
+        try {
+            result = RoleCombatBattle48.changeTeam(player, readTeam(payload));
+        } catch (IOException e) {
+            Grasscutter.getLogger().warn("[RoleCombat] Invalid team request: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            Grasscutter.getLogger().warn("[RoleCombat] Cannot prepare lineup", e);
+        }
+        // BDHAGNAAPEE success releases the resource loading coroutine on the team page.
+        player.sendPacket(
+                new TheatrePacket(
+                        "RoleCombatChangeTeamRsp", UnknownFieldSet.newBuilder().addField(5, number(result))));
+        Grasscutter.getLogger().info("[RoleCombat] Change team 5243 -> 27291, result={}", result);
+    }
+
+    public static void startGallery(Player player, byte[] payload) {
+        int result = -1;
+        try {
+            if (payload.length == 0) result = RoleCombatBattle48.begin(player);
+        } catch (RuntimeException e) {
+            Grasscutter.getLogger().warn("[RoleCombat] Cannot start fight", e);
+        }
+        // GHEGIIDIPOP closes the team page only after the client sends IGKDIBDLCJA.
+        player.sendPacket(
+                new TheatrePacket(
+                        "RoleCombatStartGalleryRsp", UnknownFieldSet.newBuilder().addField(9, number(result))));
+        Grasscutter.getLogger().info("[RoleCombat] Start gallery 23525 -> 27938, result={}", result);
+    }
+
+    public static void galleryStarted(Player player, int gallery) {
+        // The opening kill-count galleries have no fixed duration.
+        player.sendPacket(
+                new TheatrePacket(
+                        "RoleCombatGalleryStartNotify",
+                        UnknownFieldSet.newBuilder()
+                                .addField(7, number(Instant.now().getEpochSecond()))
+                                .addField(14, number(gallery))
+                                .addField(15, number(player.getUid()))));
+    }
+
+    public static void galleryStopped(Player player, int gallery, int reason) {
+        player.sendPacket(
+                new TheatrePacket(
+                        "RoleCombatGalleryStopNotify",
+                        UnknownFieldSet.newBuilder()
+                                .addField(12, number(reason))
+                                .addField(15, number(gallery))));
+    }
+
     // Return to Performance can open locally without requesting info or touching the book.
     public static void onStageExit(Player player) {
         var month = period(Instant.now());
@@ -514,9 +591,10 @@ public final class ActivityEntryMessages48 {
             var members = new HashMap<Integer, RoleCombatSession48.Member>();
             for (int trialId : TRIALS) {
                 try {
-                    var avatar = RoleCombatTrialPreview48.build(player, trialId);
+                    var trial = RoleCombatTrialPreview48.build(player, trialId);
+                    var avatar = RoleCombatTrialPreview48.snapshot(trial);
                     if (buildMirrors) {
-                        var mirror = RoleCombatTrialPreview48.mirror(player, avatar);
+                        var mirror = RoleCombatTrialPreview48.mirror(player, trial);
                         members.put(
                                 trialId,
                                 new RoleCombatSession48.Member(
@@ -524,7 +602,8 @@ public final class ActivityEntryMessages48 {
                                         mirror.getGuid(),
                                         mirror.getCostumeId(),
                                         trialId,
-                                        ByteString.copyFrom(Protocol48.outbound("AvatarInfo", mirror.toByteArray()))));
+                                        ByteString.copyFrom(Protocol48.outbound("AvatarInfo", mirror.toByteArray())),
+                                        trial));
                     }
                     previews.addLengthDelimited(
                             ByteString.copyFrom(Protocol48.outbound("AvatarInfo", avatar.toByteArray())));

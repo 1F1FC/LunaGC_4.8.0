@@ -39,12 +39,14 @@ public final class TeamManager extends BasePlayerDataManager {
     // This needs to be a LinkedHashMap to guarantee insertion order.
     @Getter private LinkedHashMap<Integer, TeamInfo> teams;
     private int currentTeamIndex;
-    @Getter @Setter private int currentCharacterIndex;
+    private int currentCharacterIndex;
     @Transient @Getter @Setter private TeamInfo mpTeam;
     @Transient @Getter @Setter private EntityTeam entity;
 
     @Transient private int useTemporarilyTeamIndex = -1;
     @Transient private List<TeamInfo> temporaryTeam; // Temporary Team for tower
+    @Transient @Getter private TeamInfo roleCombatTeam;
+    @Transient private int roleCombatCharacterIndex;
     @Transient @Getter @Setter private boolean usingTrialTeam;
     @Transient @Getter @Setter private TeamInfo trialAvatarTeam;
     // hold trial avatars for later use in rebuilding active team
@@ -204,6 +206,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public TeamInfo getCurrentTeamInfo() {
+        if (roleCombatTeam != null) return roleCombatTeam;
         if (useTemporarilyTeamIndex >= 0 && useTemporarilyTeamIndex < temporaryTeam.size()) {
             return temporaryTeam.get(useTemporarilyTeamIndex);
         }
@@ -211,6 +214,59 @@ public final class TeamManager extends BasePlayerDataManager {
             return this.getMpTeam();
         }
         return this.getTeams().get(this.currentTeamIndex);
+    }
+
+    public int getCurrentCharacterIndex() {
+        return roleCombatTeam == null ? currentCharacterIndex : roleCombatCharacterIndex;
+    }
+
+    public void setCurrentCharacterIndex(int index) {
+        if (roleCombatTeam == null) currentCharacterIndex = index;
+        else roleCombatCharacterIndex = index;
+    }
+
+    /** Keep the theatre lineup separate from the saved teams and quest trial team. */
+    public boolean useRoleCombatTeam(List<Avatar> lineup) {
+        var scene = player.getScene();
+        var previous = getCurrentAvatarEntity();
+        var next = new ArrayList<EntityAvatar>();
+        for (var avatar : lineup) {
+            // Identity matters when a trial takes the place of an owned copy.
+            var entity = avatars.stream().filter(e -> e.getAvatar() == avatar).findFirst()
+                    .orElseGet(() -> EntityCreationEvent.call(EntityAvatar.class,
+                            new Class<?>[] {Scene.class, Avatar.class}, new Object[] {scene, avatar}));
+            if (entity == null) return false;
+            next.add(entity);
+        }
+
+        var oldTeam = roleCombatTeam;
+        var oldIndex = roleCombatCharacterIndex;
+        var oldEntities = List.copyOf(avatars);
+        roleCombatTeam = new TeamInfo(lineup.stream().map(Avatar::getAvatarId).toList());
+        avatars.clear();
+        avatars.addAll(next);
+        roleCombatCharacterIndex = 0;
+        try {
+            updateTeamProperties();
+            var leader = getCurrentAvatarEntity();
+            if (previous == null) scene.addEntity(leader);
+            else if (previous != leader) scene.replaceEntity(previous, leader);
+            return true;
+        } catch (RuntimeException error) {
+            avatars.clear();
+            avatars.addAll(oldEntities);
+            roleCombatTeam = oldTeam;
+            roleCombatCharacterIndex = oldIndex;
+            updateTeamResonances();
+            throw error;
+        }
+    }
+
+    public void clearRoleCombatTeam() {
+        if (roleCombatTeam == null) return;
+        roleCombatTeam = null;
+        updateTeamResonances(getCurrentSinglePlayerTeamInfo().getAvatars().stream()
+                .map(player.getAvatars()::getAvatarById).toList());
     }
 
     public TeamInfo getCurrentSinglePlayerTeamInfo() {
@@ -248,11 +304,11 @@ public final class TeamManager extends BasePlayerDataManager {
         // Check if any avatars are equipped.
         if (this.getActiveTeam().isEmpty()) return null;
 
-        if (this.currentCharacterIndex >= this.getActiveTeam().size()) {
-            this.currentCharacterIndex = 0; // Reset to the first character.
+        if (getCurrentCharacterIndex() >= this.getActiveTeam().size()) {
+            setCurrentCharacterIndex(0); // Reset to the first character.
         }
 
-        return this.getActiveTeam().get(this.currentCharacterIndex);
+        return this.getActiveTeam().get(getCurrentCharacterIndex());
     }
 
     public boolean isSpawned() {
@@ -369,18 +425,21 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     private void updateTeamResonances() {
+        updateTeamResonances(getActiveTeam().stream().map(EntityAvatar::getAvatar).toList());
+    }
+
+    private void updateTeamResonances(List<Avatar> lineup) {
         this.getTeamResonances().clear();
         this.getTeamResonancesConfig().clear();
         // Official resonances require a full party
-        if (this.avatars.size() < 4) return;
+        if (lineup.size() < 4) return;
 
         // TODO: make this actually read from TeamResonanceExcelConfigData.json for the real resonances
         // and conditions
         // Currently we just hardcode these conditions, but this won't work for modded resources or
         // future changes
         var elementCounts = new Object2IntOpenHashMap<ElementType>();
-        this.getActiveTeam().stream()
-                .map(EntityAvatar::getAvatar)
+        lineup.stream()
                 .filter(Objects::nonNull)
                 .map(Avatar::getSkillDepot)
                 .filter(Objects::nonNull)
@@ -421,6 +480,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void updateTeamEntities(BasePacket responsePacket) {
+        if (roleCombatTeam != null) return;
         fishing.exit();
         // Sanity check - Should never happen
         if (this.getCurrentTeamInfo().getAvatars().size() <= 0) {
@@ -525,7 +585,7 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public synchronized void setupAvatarTeam(int teamId, List<Long> list) {
         // Sanity checks
-        if (this.getPlayer().isInMultiplayer()) {
+        if (roleCombatTeam != null || this.getPlayer().isInMultiplayer()) {
             this.getPlayer()
                     .sendPacket(
                             new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_TEAM_CAN_NOT_CHOSE_REPLACE_USE));
@@ -818,8 +878,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public synchronized void setCurrentTeam(int teamId) {
-        //
-        if (this.getPlayer().isInMultiplayer()) {
+        if (roleCombatTeam != null || this.getPlayer().isInMultiplayer()) {
             return;
         }
 

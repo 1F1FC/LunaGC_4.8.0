@@ -3,6 +3,7 @@ package emu.grasscutter.game.world;
 import com.google.protobuf.ByteString;
 import dev.morphia.annotations.Entity;
 import emu.grasscutter.Grasscutter;
+import emu.grasscutter.game.avatar.Avatar;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.ElementType;
 import java.time.YearMonth;
@@ -19,7 +20,13 @@ public final class RoleCombatSession48 {
     public static final int RENT_NOT_FOUND = 1623;
     public static final int SCHEDULE_NOT_MET = 1606;
 
-    public record Member(int avatarId, long guid, int costume, int trialId, ByteString mirrorInfo) {
+    public record Member(
+            int avatarId,
+            long guid,
+            int costume,
+            int trialId,
+            ByteString mirrorInfo,
+            Avatar trialAvatar) {
         public boolean trial() {
             return trialId != 0;
         }
@@ -182,7 +189,12 @@ public final class RoleCombatSession48 {
                     return reject("ineligible reserve");
                 member =
                         new Member(
-                                owned.getAvatarId(), owned.getGuid(), owned.getCostume(), 0, ByteString.EMPTY);
+                                owned.getAvatarId(),
+                                owned.getGuid(),
+                                owned.getCostume(),
+                                0,
+                                ByteString.EMPTY,
+                                null);
             }
             if (member.guid() == 0 || !ids.add(member.avatarId()))
                 return reject("duplicate or invalid member");

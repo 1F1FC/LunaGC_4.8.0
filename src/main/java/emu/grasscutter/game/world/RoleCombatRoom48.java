@@ -6,6 +6,7 @@ import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.dungeons.DungeonManager;
 import emu.grasscutter.game.entity.EntityGadget;
+import emu.grasscutter.game.entity.GameEntity;
 import emu.grasscutter.game.entity.gadget.GadgetContent;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.EnterReason;
@@ -30,6 +31,23 @@ public final class RoleCombatRoom48 {
     private static final int GROUP = 248000001;
     private static final int BOOK = 70350506;
     private static final int EDITOR = 70350507;
+    private static final int KEY = 70350513;
+
+    // The bundled scene3_group248001001.lua contains the stage transforms, but
+    // is outside the dungeon block. Both props use the same pivot above the floor.
+    private record StageProp(int gadgetId, int configId) {}
+
+    private static final List<StageProp> STAGE_PROPS =
+            List.of(new StageProp(KEY, 1001), new StageProp(EDITOR, 1028));
+
+    private static boolean hasStageProps() {
+        return STAGE_PROPS.stream()
+                .allMatch(prop -> GameData.getGadgetDataMap().containsKey(prop.gadgetId()));
+    }
+
+    static int stageGroup(int scene) {
+        return GROUP + (scene - SCENE) * 1000;
+    }
 
     public static int dungeonId(int scene) {
         return switch (scene) {
@@ -72,7 +90,7 @@ public final class RoleCombatRoom48 {
                 || player.getWorld().isMultiplayer()
                 || player.getScene() == null
                 || player.getScene().getId() != SCENE
-                || !GameData.getGadgetDataMap().containsKey(EDITOR)) {
+                || !hasStageProps()) {
             Grasscutter.getLogger()
                     .warn(
                             "[RoleCombat] Cannot enter stage from scene {}, difficulty={}",
@@ -144,7 +162,7 @@ public final class RoleCombatRoom48 {
         if (!isOpen(player) || !hasSelectedStage(player)) return;
         int id = scene.getId();
         var data = dungeon(id);
-        if (data == null || !GameData.getGadgetDataMap().containsKey(EDITOR)) return;
+        if (data == null || !hasStageProps()) return;
         synchronized (scene) {
             // A login in a saved dungeon recreates its scene without a DungeonManager.
             if (scene.getDungeonManager() == null) {
@@ -152,25 +170,42 @@ public final class RoleCombatRoom48 {
                 scene.setPrevScene(SCENE);
                 scene.setPrevScenePoint(0);
             }
-            if (scene.getEntities().values().stream()
-                    .anyMatch(e -> e instanceof EntityGadget g && g.getGadgetId() == EDITOR)) return;
-            // All three local layouts face +Z. Put the editor within its 2.5 m interaction field.
-            Position spawn;
-            try {
-                spawn = data.getStartPosition();
-            } catch (RuntimeException error) {
-                Grasscutter.getLogger()
-                        .warn("[RoleCombat] Cannot load team editor spawn in scene {}", id, error);
-                return;
-            }
-            if (spawn == null) return;
-            var editor = new EntityGadget(scene, EDITOR, spawn.clone().addZ(2), new Position(0, 180, 0));
-            editor.setGroupId(GROUP + (id - SCENE) * 1000);
-            editor.setConfigId(1001);
-            editor.buildContent();
-            scene.addEntity(editor);
-            Grasscutter.getLogger().info("[RoleCombat] Spawned team editor {} in scene {}", EDITOR, id);
+            if (scene.getChallenge() instanceof RoleCombatBattle48) return;
+            spawnStageProps(scene);
         }
+    }
+
+    static void spawnStageProps(Scene scene) {
+        var added = new ArrayList<EntityGadget>();
+        for (var prop : STAGE_PROPS) {
+            if (scene.getEntities().values().stream()
+                    .anyMatch(e -> e instanceof EntityGadget g && g.getGadgetId() == prop.gadgetId()))
+                continue;
+            var gadget =
+                    new EntityGadget(
+                            scene,
+                            prop.gadgetId(),
+                            new Position(0.004f, 57.358002f, 0.044f),
+                            new Position(0, 180, 0));
+            gadget.setGroupId(stageGroup(scene.getId()));
+            gadget.setConfigId(prop.configId());
+            gadget.buildContent();
+            added.add(gadget);
+        }
+        if (!added.isEmpty()) {
+            scene.addEntities(added);
+            Grasscutter.getLogger()
+                    .info(
+                            "[RoleCombat] Spawned stage props {} in scene {}",
+                            added.stream().map(EntityGadget::getGadgetId).toList(),
+                            scene.getId());
+        }
+    }
+
+    static List<GameEntity> stageProps(Scene scene) {
+        return scene.getEntities().values().stream()
+                .filter(e -> e instanceof EntityGadget g && isFixture(g))
+                .toList();
     }
 
     private RoleCombatRoom48() {}
@@ -267,7 +302,7 @@ public final class RoleCombatRoom48 {
     public static boolean isFixture(EntityGadget gadget) {
         if (gadget.getScene() == null) return false;
         int scene = gadget.getScene().getId();
-        if (isStage(scene)) return gadget.getGadgetId() == EDITOR;
+        if (isStage(scene)) return gadget.getGadgetId() == EDITOR || gadget.getGadgetId() == KEY;
         return scene == SCENE && FIXTURES.stream().anyMatch(f -> f.gadgetId() == gadget.getGadgetId());
     }
 
@@ -279,7 +314,8 @@ public final class RoleCombatRoom48 {
         @Override
         public boolean onInteract(Player player, GadgetInteractReq request) {
             var gadget = getGadget();
-            if (player.getScene() != gadget.getScene()
+            if (gadget.getGadgetId() == KEY
+                    || player.getScene() != gadget.getScene()
                     || !isOpen(player)
                     || (gadget.getGadgetId() == EDITOR && !hasSelectedStage(player))
                     || (request.getGadgetId() != 0 && request.getGadgetId() != gadget.getGadgetId())
@@ -298,6 +334,8 @@ public final class RoleCombatRoom48 {
         }
 
         @Override
-        public void onBuildProto(SceneGadgetInfo.Builder info) {}
+        public void onBuildProto(SceneGadgetInfo.Builder info) {
+            if (getGadget().getGadgetId() == KEY) info.setIsEnableInteract(false);
+        }
     }
 }
