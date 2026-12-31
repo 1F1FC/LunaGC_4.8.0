@@ -16,7 +16,9 @@ public class HandlerHomeAvatarRewardEventGetReq extends PacketHandler {
         var req = HomeAvatarRewardEventGetReqOuterClass.HomeAvatarRewardEventGetReq.parseFrom(payload);
 
         var player = session.getPlayer();
-        if (player.getCurHomeWorld() == null || player.getCurHomeWorld().getHost() != player) {
+        var world = player.getCurHomeWorld();
+        if (world == null || world.getHost() != player || player.getHome() == null
+                || world.getModuleManager() == null) {
             session.send(
                     new PacketHomeAvatarRewardEventGetRsp(
                             req.getEventId(),
@@ -24,7 +26,7 @@ public class HandlerHomeAvatarRewardEventGetReq extends PacketHandler {
             return;
         }
         var rewardsOrError =
-                player.getCurHomeWorld().getModuleManager().claimAvatarRewards(req.getEventId());
+                world.getModuleManager().claimAvatarRewards(req.getEventId(), req.getAvatarId());
         session.send(new PacketHomeAvatarRewardEventNotify(player));
         session.send(new PacketHomeAvatarAllFinishRewardNotify(player));
 

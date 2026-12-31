@@ -127,8 +127,18 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter private Set<Integer> flyCloakList;
     @Getter private Set<Integer> costumeList;
     @Getter private Set<Integer> personalLineList;
-    @Getter @Setter private Set<Integer> rewardedLevels;
-    @Getter @Setter private Set<Integer> homeRewardedLevels;
+    @Setter private Set<Integer> rewardedLevels;
+
+    public Set<Integer> getRewardedLevels() {
+        if (rewardedLevels == null) rewardedLevels = new HashSet<>();
+        return rewardedLevels;
+    }
+    @Setter private Set<Integer> homeRewardedLevels;
+
+    public Set<Integer> getHomeRewardedLevels() {
+        if (homeRewardedLevels == null) homeRewardedLevels = new HashSet<>();
+        return homeRewardedLevels;
+    }
     @Getter @Setter private Set<Integer> realmList;
     @Getter @Setter private Set<Integer> seenRealmList;
     @Getter private Set<Integer> unlockedForgingBlueprints;
@@ -200,6 +210,7 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter @Setter private Date moonCardStartTime;
     @Getter @Setter private int moonCardDuration;
     @Getter @Setter private Set<Date> moonCardGetTimes;
+    @Transient private boolean claimingMoonCard;
 
     @Transient @Getter private boolean paused;
     @Transient @Getter @Setter private Future<?> queuedTeleport;
@@ -784,7 +795,7 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public int getHomeCoin() {
-        return this.getProperty(PlayerProperty.PROP_PLAYER_HOME_COIN);
+        return this.getProperties().getOrDefault(PlayerProperty.PROP_PLAYER_HOME_COIN.getId(), 0);
     }
 
     public boolean setHomeCoin(int coin) {
@@ -972,51 +983,62 @@ public class Player implements PlayerHook, FieldFetch {
     }
 
     public int getMoonCardRemainDays() {
-        Calendar remainCalendar = Calendar.getInstance();
-        remainCalendar.setTime(moonCardStartTime);
-        remainCalendar.add(Calendar.DATE, moonCardDuration);
-        Date theLastDay = remainCalendar.getTime();
-        Date now = DateHelper.onlyYearMonthDay(new Date());
-        return (int) ((theLastDay.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)); // By copilot
+        return remainingCardDays(LocalDate.now());
+    }
+
+    private int remainingCardDays(LocalDate today) {
+        if (!moonCard || moonCardStartTime == null || moonCardDuration <= 0) return 0;
+        var start = moonCardStartTime.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        long elapsed = java.time.temporal.ChronoUnit.DAYS.between(start, today);
+        return elapsed < 0 ? 0 : (int) Math.max(0L, moonCardDuration - elapsed);
     }
 
     public boolean rechargeMoonCard() {
-        if (this.moonCardDuration > 150) return false;  // Can only stack up to 180 days
-        inventory.addItem(new GameItem(203, 300));
-        if (!moonCard) {
+        synchronized (getInventory()) {
+            var today = LocalDate.now();
+            int remaining = remainingCardDays(today);
+            if (remaining > 150 || claimingMoonCard) return false;
+            int crystals = getCrystals();
+            if (crystals > Integer.MAX_VALUE - 300 || !setCrystals(crystals + 300)) return false;
+            // Renew from the remaining entitlement. A renewal never resets today's receipt.
             moonCard = true;
-            Date now = new Date();
-            moonCardStartTime = DateHelper.onlyYearMonthDay(now);
-            moonCardDuration = 30;
-        } else {
-            moonCardDuration += 30;
+            moonCardStartTime = Date.from(today.atStartOfDay(ZoneId.systemDefault()).toInstant());
+            moonCardDuration = remaining + 30;
+            if (moonCardGetTimes == null) moonCardGetTimes = new HashSet<>();
+            moonCardGetTimes.removeIf(date -> date == null || date.before(moonCardStartTime));
+            save();
+            getTodayMoonCard();
+            return true;
         }
-        moonCardGetTimes.add(moonCardStartTime);
-        return true;
     }
 
     public void getTodayMoonCard() {
-        if (!moonCard) {
-            return;
+        if (!moonCard) return;
+        // Login and the midnight task can reach this method concurrently.
+        synchronized (getInventory()) {
+            if (!moonCard || claimingMoonCard) return;
+            var now = DateHelper.onlyYearMonthDay(new Date());
+            int remaining = remainingCardDays(now.toInstant().atZone(ZoneId.systemDefault()).toLocalDate());
+            if (remaining == 0) {
+                moonCard = false;
+                save();
+                return;
+            }
+            if (moonCardGetTimes == null) moonCardGetTimes = new HashSet<>();
+            if (moonCardGetTimes.contains(now)) return;
+            var data = GameData.getItemDataMap().get(201);
+            if (data == null || getPrimogems() > Integer.MAX_VALUE - 90) return;
+            claimingMoonCard = true;
+            try {
+                if (!setPrimogems(getPrimogems() + 90)) return;
+                moonCardGetTimes.add(now);
+                save();
+                // The 4.8 bridge supports the normal reward hint even without the card animation.
+                sendPacket(new PacketItemAddHintNotify(new GameItem(data, 90), ActionReason.BlessingRedeemReward));
+            } finally {
+                claimingMoonCard = false;
+            }
         }
-        Date now = DateHelper.onlyYearMonthDay(new Date());
-        if (moonCardGetTimes.contains(now)) {
-            return;
-        }
-        Date stopTime = new Date();
-        Calendar stopCalendar = Calendar.getInstance();
-        stopCalendar.setTime(stopTime);
-        stopCalendar.add(Calendar.DATE, moonCardDuration);
-        stopTime = stopCalendar.getTime();
-        if (now.after(stopTime)) {
-            moonCard = false;
-            return;
-        }
-        moonCardGetTimes.add(now);
-        addMoonCardDays(1);
-        GameItem item = new GameItem(201, 90);
-        getInventory().addItem(item, ActionReason.BlessingRedeemReward);
-        session.send(new PacketCardProductRewardNotify(getMoonCardRemainDays()));
     }
 
     public void addExpeditionInfo(long avatarGuid, int expId, int hourTime, int startTime) {
@@ -1189,6 +1211,7 @@ public class Player implements PlayerHook, FieldFetch {
         GameEntity target = getScene().getEntityById(gadgetEntityId);
 
         if (target == null) {
+            sendPacket(new PacketGadgetInteractRsp());
             return;
         }
 
@@ -1639,7 +1662,7 @@ public class Player implements PlayerHook, FieldFetch {
             Grasscutter.getLogger().error("[Tower48] Failed to prepare login schedule", error);
         }
         session.send(new PacketPlayerEnterSceneNotify(this)); // Enter game world
-        session.send(new PacketPlayerLevelRewardUpdateNotify(rewardedLevels));
+        session.send(new PacketPlayerLevelRewardUpdateNotify(getRewardedLevels()));
 
         // First notify packets sent
         this.hasSentLoginPackets = true;

@@ -25,8 +25,7 @@ public class HandlerAvatarPromoteGetRewardReq extends PacketHandler {
                 if (ids != null && index < ids.size()) {
                     int id = ids.get(index);
                     var items = RewardGrant.resolve(id);
-                    if (items != null && InventoryCapacity50.canReceive(player.getInventory(), items)) {
-                        player.getInventory().addItems(items, ActionReason.ActionReasionAvatarPromoteReward);
+                    if (RewardGrant.tryGrant(player.getInventory(), items, ActionReason.ActionReasionAvatarPromoteReward)) {
                         avatar.getRewardedPromoteLevels().add(req.getPromoteLevel());
                         avatar.save();
                         rewardId = id;

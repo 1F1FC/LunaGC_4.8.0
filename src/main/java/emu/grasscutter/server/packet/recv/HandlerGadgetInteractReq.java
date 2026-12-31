@@ -13,6 +13,10 @@ public class HandlerGadgetInteractReq extends PacketHandler {
         GadgetInteractReq req = GadgetInteractReq.parseFrom(payload);
 
         var target = session.getPlayer().getScene().getEntityById(req.getGadgetEntityId());
+        if (target == null) {
+            session.send(new emu.grasscutter.server.packet.send.PacketGadgetInteractRsp());
+            return;
+        }
         if (target instanceof emu.grasscutter.game.entity.EntityWidget widget
                 && widget.openWidgetUi(session.getPlayer(), req)) return;
         if (target instanceof emu.grasscutter.game.entity.EntityGadget gadget

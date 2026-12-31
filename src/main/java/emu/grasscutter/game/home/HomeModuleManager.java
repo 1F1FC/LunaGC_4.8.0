@@ -71,7 +71,7 @@ public class HomeModuleManager {
         this.cancelSummonEventsIfAvatarLeave();
     }
 
-    private void fireAllAvatarRewardEvents() {
+    private synchronized void fireAllAvatarRewardEvents() {
         this.rewardEvents.clear();
         var allBlockItems =
                 Stream.of(this.getOutdoorSceneItem(), this.getIndoorSceneItem())
@@ -89,8 +89,10 @@ public class HomeModuleManager {
                         .distinct()
                         .toList();
 
+        var queued = new HashSet<Integer>();
         allBlockItems.stream()
                 .map(HomeBlockItem::getDeployNPCList)
+                .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .forEach(
                         avatar -> {
@@ -99,7 +101,7 @@ public class HomeModuleManager {
                                         var data =
                                                 SuiteEventType.HOME_AVATAR_REWARD_EVENT.getEventDataFrom(
                                                         avatar.getAvatarId(), suite.getSuiteId());
-                                        if (data == null || this.home.isRewardEventFinished(data.getId())) {
+                                        if (data == null || this.home.isRewardEventFinished(data.getId()) || !queued.add(data.getId())) {
                                             return;
                                         }
 
@@ -135,29 +137,28 @@ public class HomeModuleManager {
         this.summonEvents.removeIf(event -> !avatars.contains(event.getAvatarId()));
     }
 
-    public synchronized Either<List<GameItem>, Integer> claimAvatarRewards(int eventId) {
+    public Either<List<GameItem>, Integer> claimAvatarRewards(int eventId) {
+        return claimAvatarRewards(eventId, 0);
+    }
+
+    public synchronized Either<List<GameItem>, Integer> claimAvatarRewards(int eventId, int avatarId) {
         if (this.rewardEvents.isEmpty()) {
             return Either.right(Retcode.RET_FAIL_VALUE);
         }
 
         var event = this.rewardEvents.get(0);
-        if (event.getEventId() != eventId) {
+        if (event.getEventId() != eventId || (avatarId != 0 && avatarId != event.getAvatarId())) {
             return Either.right(Retcode.RET_FAIL_VALUE);
         }
 
         var items = emu.grasscutter.game.inventory.RewardGrant.resolve(event.getRewardId());
         if (items == null) return Either.right(Retcode.RET_SVR_ERROR_VALUE);
-        if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                homeOwner.getInventory(), items)) return Either.right(Retcode.RET_ITEM_EXCEED_LIMIT_VALUE);
-
-        if (!this.homeOwner.getHome().onClaimAvatarRewards(eventId)) {
-            return Either.right(Retcode.RET_FAIL_VALUE);
-        }
-
+        if (home.isRewardEventFinished(eventId)) return Either.right(Retcode.RET_FAIL_VALUE);
+        if (!emu.grasscutter.game.inventory.RewardGrant.tryGrant(
+                homeOwner.getInventory(), items, emu.grasscutter.game.props.ActionReason.HomeAvatarEventReward))
+            return Either.right(Retcode.RET_ITEM_EXCEED_LIMIT_VALUE);
+        home.onClaimAvatarRewards(eventId);
         this.rewardEvents.remove(0);
-        homeOwner
-                .getInventory()
-                .addItems(items, emu.grasscutter.game.props.ActionReason.HomeAvatarEventReward);
         homeOwner.save();
         return Either.left(items);
     }
@@ -206,7 +207,7 @@ public class HomeModuleManager {
         this.summonEvents.removeIf(event -> event.getEventId() == eventId);
     }
 
-    public HomeAvatarRewardEventNotify toRewardEventProto() {
+    public synchronized HomeAvatarRewardEventNotify toRewardEventProto() {
         var notify = HomeAvatarRewardEventNotify.newBuilder();
         if (!this.rewardEvents.isEmpty()) {
             notify.setRewardEvent(this.rewardEvents.get(0).toProto()).setIsEventTrigger(true);

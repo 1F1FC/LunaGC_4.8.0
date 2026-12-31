@@ -410,6 +410,29 @@ class DomainV108Test {
     }
 
     @Test
+    void nonMaterialStatueRejectsFullBagBeforeResinAndAllowsRetry() throws Exception {
+        var data = DailyDungeonCompatibilityTest.JSON.fromJson(
+                "{\"id\":987654,\"statueCostID\":106,\"statueCostCount\":40}", DungeonData.class);
+        var preview = new RewardPreviewData();
+        set(preview, RewardPreviewData.class, "previewItemsArray",
+                new emu.grasscutter.data.common.ItemParamData[] {
+                    new emu.grasscutter.data.common.ItemParamData(104011, 2)
+                });
+        set(data, DungeonData.class, "rewardPreviewData", preview);
+        var manager = new DungeonManager(scene, data);
+        var player = makePlayer(91);
+        player.bag.createInventoryTab(ItemType.ITEM_MATERIAL, new MaterialInventoryTab(0));
+        assertEquals(Retcode.RET_ITEM_EXCEED_LIMIT, manager.claimStatueDrops(player, false, 0));
+        assertEquals(0, player.resin.ordinary);
+        assertTrue(player.bag.granted.isEmpty());
+        player.bag.createInventoryTab(ItemType.ITEM_MATERIAL, new MaterialInventoryTab(1));
+        assertEquals(Retcode.RET_SUCC, manager.claimStatueDrops(player, false, 0));
+        assertEquals(40, player.resin.ordinary);
+        assertEquals(2, count(player.bag.granted, 104011));
+        assertEquals(Retcode.RET_GADGET_STATUE_OPENED, manager.claimStatueDrops(player, false, 0));
+    }
+
+    @Test
     void missingSourceDoesNotCostResinOrConsumeClaim() throws Exception {
         enter(5067);
         fixture.choose(fixture.gadget(70360010), 7);

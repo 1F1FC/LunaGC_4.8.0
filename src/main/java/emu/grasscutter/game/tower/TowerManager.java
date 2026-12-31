@@ -178,12 +178,9 @@ public class TowerManager extends BasePlayerManager {
         }
         if (items.isEmpty())
             return emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_REWARD_HAS_TAKEN;
-        if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                player.getInventory(), items))
+        if (!emu.grasscutter.game.inventory.RewardGrant.tryGrant(
+                player.getInventory(), items, emu.grasscutter.game.props.ActionReason.TowerFloorStarReward))
             return emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_EXCEED_LIMIT;
-        player
-                .getInventory()
-                .addItems(items, emu.grasscutter.game.props.ActionReason.TowerFloorStarReward);
         record.setFloorStarRewardProgress(progress);
         player.save();
         player.sendPacket(new PacketTowerFloorRecordChangeNotify(record));

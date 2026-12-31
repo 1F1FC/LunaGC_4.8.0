@@ -12,6 +12,7 @@ public class PacketTakeBattlePassMissionPointRsp extends BasePacket {
         setData(
                 emu.grasscutter.net.proto.TakeBattlePassMissionPointRspOuterClass
                         .TakeBattlePassMissionPointRsp.newBuilder()
+                        .setRetcode(ids.isEmpty() ? emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL_VALUE : 0)
                         .addAllMissionIdList(ids));
     }
 }

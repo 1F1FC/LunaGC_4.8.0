@@ -163,4 +163,24 @@ class ForgingProtocolTest {
         router.handle(session,819,new byte[0],m.toByteArray());
         var reply=wire(player.packets.get(0),4254,"BJKKNKHEAPG"); assertEquals(Retcode.RET_FAIL.getNumber(),field(reply,2));
     }
+
+    @Test void earlyOrMissingForgeOutputAlwaysRepliesAndKeepsQueue() throws Exception {
+        var forge = new ActiveForgeData();
+        forge.setForgeId(11001);
+        forge.setCount(1);
+        forge.setForgeTime(60);
+        player.active.add(forge);
+        var d = NATIVE.findMessageTypeByName("EKHEPNCGKKO");
+        var msg = DynamicMessage.newBuilder(d).setField(d.findFieldByNumber(1), 1)
+                .setField(d.findFieldByNumber(6), d.findFieldByNumber(6).getEnumType().findValueByNumber(
+                    ForgeQueueManipulateType.FORGE_QUEUE_MANIPULATE_TYPE_RECEIVE_OUTPUT_VALUE)).build();
+        for (int time : new int[]{Integer.MAX_VALUE, 1}) {
+            forge.setStartTime(time);
+            player.packets.clear();
+            router.handle(session, 819, new byte[0], msg.toByteArray());
+            assertEquals(1, player.packets.size());
+            assertNotEquals(0, field(wire(player.packets.get(0), 4254, "BJKKNKHEAPG"), 2));
+            assertEquals(List.of(forge), player.active);
+        }
+    }
 }

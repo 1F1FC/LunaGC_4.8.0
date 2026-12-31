@@ -227,9 +227,8 @@ public class EntityGadget extends EntityBaseGadget {
 
     @Override
     public void onInteract(Player player, GadgetInteractReq interactReq) {
-        if (!this.interactEnabled) return;
-
-        if (this.getContent() == null) {
+        if (!this.interactEnabled || this.getContent() == null) {
+            player.sendPacket(new emu.grasscutter.server.packet.send.PacketGadgetInteractRsp());
             return;
         }
 

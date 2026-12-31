@@ -4,6 +4,7 @@ import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.ItemAddHintNotifyOuterClass.ItemAddHintNotify;
+import emu.grasscutter.net.proto.ItemHintOuterClass.ItemHint;
 import java.util.Collection;
 
 public class PacketItemAddHintNotify extends BasePacket {
@@ -18,6 +19,11 @@ public class PacketItemAddHintNotify extends BasePacket {
                         .build();
 
         this.setData(proto);
+    }
+
+    public PacketItemAddHintNotify(ActionReason reason, Collection<ItemHint> hints) {
+        super(PacketOpcodes.ItemAddHintNotify);
+        setData(ItemAddHintNotify.newBuilder().setReason(reason.getValue()).addAllItemList(hints));
     }
 
     public PacketItemAddHintNotify(Collection<GameItem> items, ActionReason reason) {

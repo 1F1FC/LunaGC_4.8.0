@@ -9,7 +9,7 @@ public class PacketPlayerHomeCompInfoNotify extends BasePacket {
     public PacketPlayerHomeCompInfoNotify(Player player) {
         super(PacketOpcodes.PlayerHomeCompInfoNotify);
 
-        if (player.getRealmList() == null) {
+        if (player.getRealmList() == null || player.getHome() == null) {
             // Do not send
             return;
         }
@@ -20,7 +20,7 @@ public class PacketPlayerHomeCompInfoNotify extends BasePacket {
                                 PlayerHomeCompInfoOuterClass.PlayerHomeCompInfo.newBuilder()
                                         .addAllUnlockedModuleIdList(player.getRealmList())
                                         .addAllLevelupRewardGotLevelList(player.getHomeRewardedLevels())
-                                        .addAllSeenModuleIdList(player.getSeenRealmList())
+                                        .addAllSeenModuleIdList(player.getSeenRealmList() == null ? java.util.Set.of() : player.getSeenRealmList())
                                         .setFriendEnterHomeOptionValue(player.getHome().getEnterHomeOption())
                                         .build())
                         .build();

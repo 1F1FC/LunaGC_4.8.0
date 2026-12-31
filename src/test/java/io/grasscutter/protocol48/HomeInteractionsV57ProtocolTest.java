@@ -78,8 +78,8 @@ class HomeInteractionsV57ProtocolTest {
                 parse(
                         SCHEMA, "LJDMFCDJOLL", Protocol48.outbound("PlayerHomeCompInfo", model.toByteArray()));
         assertEquals(List.of(1, 2, 3), field(nativeInfo, 6));
-        assertEquals(List.of(2), field(nativeInfo, 5));
-        assertEquals(List.of(5), field(nativeInfo, 3));
+        assertEquals(List.of(2), field(nativeInfo, 3));
+        assertEquals(List.of(5), field(nativeInfo, 5));
     }
 
     @Test

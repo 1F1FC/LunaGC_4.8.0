@@ -143,7 +143,7 @@ public class BattlePassManager extends BasePlayerDataManager {
     // Handlers
     public synchronized List<Integer> takeMissionPoint(List<Integer> missionIdList) {
         // Obvious exploit check
-        if (missionIdList.size() > GameData.getBattlePassMissionDataMap().size()) {
+        if (new HashSet<>(missionIdList).size() > GameData.getBattlePassMissionDataMap().size()) {
             return List.of();
         }
 
@@ -195,7 +195,7 @@ public class BattlePassManager extends BasePlayerDataManager {
             if (data.getItemUse() == null || data.getItemUse().isEmpty()) return null;
             var use = data.getItemUse().get(0);
             var parameters = use.getUseParam();
-            if (parameters == null || parameters.length == 0) return null;
+            if (parameters == null || parameters.length == 0 || parameters[0] == null) return null;
             var choices = parameters[0].split(",");
             if (optionIndex <= 0 || optionIndex > choices.length) return null;
             final int chosen;
@@ -205,17 +205,14 @@ public class BattlePassManager extends BasePlayerDataManager {
                 return null;
             }
             if (use.getUseOp() == ItemUseOp.ITEM_USE_ADD_SELECT_ITEM) {
-                var definition = GameData.getItemDataMap().get(chosen);
-                if (definition == null) return null;
-                items.add(new GameItem(definition, item.getCount()));
+                if (!RewardGrant.append(items, chosen, item.getCount())) return null;
             } else if (use.getUseOp() == ItemUseOp.ITEM_USE_GRANT_SELECT_REWARD) {
                 var selected = emu.grasscutter.game.inventory.RewardGrant.resolve(chosen);
                 if (selected == null) return null;
                 for (var entry : selected) {
                     long count = (long) entry.getCount() * item.getCount();
-                    if (count > Integer.MAX_VALUE) return null;
-                    entry.setCount((int) count);
-                    items.add(entry);
+                    if (count > Integer.MAX_VALUE
+                            || !RewardGrant.append(items, entry.getItemId(), (int) count)) return null;
                 }
             } else return null;
         }
@@ -233,11 +230,11 @@ public class BattlePassManager extends BasePlayerDataManager {
             var table =
                     GameData.getBattlePassRewardDataMap()
                             .get(GameConstants.BATTLE_PASS_CURRENT_INDEX * 100 + tag.getLevel());
-            if (tag.getLevel() <= 0
+            if (id <= 0 || tag.getLevel() <= 0
                     || tag.getLevel() > getLevel()
                     || table == null
-                    || !(table.getFreeRewardIdList().contains(id)
-                            || isPaid() && table.getPaidRewardIdList().contains(id))) {
+                    || !(table.getFreeRewardIdList() != null && table.getFreeRewardIdList().contains(id)
+                            || isPaid() && table.getPaidRewardIdList() != null && table.getPaidRewardIdList().contains(id))) {
                 getPlayer()
                         .sendPacket(
                                 new PacketTakeBattlePassRewardRsp(
@@ -255,32 +252,35 @@ public class BattlePassManager extends BasePlayerDataManager {
             accepted.add(option);
             rewards.addAll(items);
         }
-        if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                getPlayer().getInventory(), rewards)) {
-            getPlayer()
-                    .sendPacket(
-                            new PacketTakeBattlePassRewardRsp(
-                                    emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_EXCEED_LIMIT));
+        if (accepted.isEmpty()) {
+            getPlayer().sendPacket(new PacketTakeBattlePassRewardRsp(
+                    emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL));
             return;
         }
-        if (!accepted.isEmpty()) {
-            getPlayer().getInventory().addItems(rewards);
-            for (var option : accepted) {
-                var tag = option.getTag();
-                getTakenRewards()
-                        .put(
-                                tag.getRewardId(),
-                                new BattlePassReward(
-                                        tag.getLevel(),
-                                        tag.getRewardId(),
-                                        tag.getUnlockStatus()
-                                                == BattlePassUnlockStatus.BATTLE_PASS_UNLOCK_STATUS_PAID));
+        var response = new PacketTakeBattlePassRewardRsp(accepted, rewards);
+        synchronized (getPlayer().getInventory()) {
+            if (!InventoryCapacity50.canReceive(getPlayer().getInventory(), rewards)) {
+                getPlayer().sendPacket(new PacketTakeBattlePassRewardRsp(
+                        emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_EXCEED_LIMIT));
+                return;
             }
-            save();
-            getPlayer().save();
-            getPlayer().sendPacket(new PacketBattlePassCurScheduleUpdateNotify(getPlayer()));
+            getPlayer().getInventory().addItems(rewards);
         }
-        getPlayer().sendPacket(new PacketTakeBattlePassRewardRsp(accepted, rewards));
+        for (var option : accepted) {
+            var tag = option.getTag();
+            getTakenRewards()
+                    .put(
+                            tag.getRewardId(),
+                            new BattlePassReward(
+                                    tag.getLevel(),
+                                    tag.getRewardId(),
+                                    tag.getUnlockStatus()
+                                            == BattlePassUnlockStatus.BATTLE_PASS_UNLOCK_STATUS_PAID));
+        }
+        save();
+        getPlayer().save();
+        getPlayer().sendPacket(new PacketBattlePassCurScheduleUpdateNotify(getPlayer()));
+        getPlayer().sendPacket(response);
     }
 
     public int buyLevels(int buyLevel) {

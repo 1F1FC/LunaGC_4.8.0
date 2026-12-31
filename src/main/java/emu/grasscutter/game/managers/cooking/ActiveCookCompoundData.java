@@ -18,9 +18,8 @@ public class ActiveCookCompoundData {
     }
 
     public int getOutputCount(int currentTime) {
-        int cnt = (currentTime - startTime) / costTime;
-        if (cnt > totalCount) return totalCount;
-        else return cnt;
+        if (costTime <= 0 || totalCount <= 0 || currentTime <= startTime) return 0;
+        return (int) Math.min(((long) currentTime - startTime) / costTime, totalCount);
     }
 
     public int getWaitCount(int currentTime) {

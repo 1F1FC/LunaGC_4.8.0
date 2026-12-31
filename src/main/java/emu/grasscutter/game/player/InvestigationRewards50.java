@@ -27,11 +27,8 @@ public final class InvestigationRewards50 {
                         .noneMatch(entry -> entry.getQuestId()==id&&entry.getStateValue()==2))return Retcode.RET_FAIL;
                 rewardId=target.getRewardId();
             }
-            var reward=GameData.getRewardDataMap().get(rewardId);
-            if(reward==null||reward.getRewardItemList()==null||reward.getRewardItemList().isEmpty()
-                    ||reward.getRewardItemList().stream().anyMatch(item -> !GameData.getItemDataMap().containsKey(item.getId())))
-                return Retcode.RET_SVR_ERROR;
-            var items=reward.getRewardItemList().stream().map(GameItem::new).toList();
+            var items = RewardGrant.resolve(rewardId);
+            if (items == null) return Retcode.RET_SVR_ERROR;
             synchronized(player.getInventory()) {
                 if(!InventoryCapacity50.canReceive(player.getInventory(),items))return Retcode.RET_ITEM_EXCEED_LIMIT;
                 player.getInventory().addItems(items,chapterReward?ActionReason.InvestigationReward:ActionReason.InvestigationTargetReward);

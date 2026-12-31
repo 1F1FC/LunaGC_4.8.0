@@ -1,6 +1,5 @@
 package emu.grasscutter.server.packet.recv;
 
-import emu.grasscutter.game.inventory.InventoryCapacity50;
 import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.packet.*;
@@ -46,13 +45,12 @@ public class HandlerAvatarFetterLevelRewardReq extends PacketHandler {
                 return;
             }
             if (!player.getNameCardList().contains(avatar.getNameCardId())) {
-                if (!InventoryCapacity50.canReceive(player.getInventory(), items)) {
+                if (!RewardGrant.tryGrant(player.getInventory(), items, ActionReason.FetterLevelReward)) {
                     session.send(
                             new PacketAvatarFetterLevelRewardRsp(
                                     req.getAvatarGuid(), 10, 0, Retcode.RET_ITEM_EXCEED_LIMIT));
                     return;
                 }
-                player.getInventory().addItems(items, ActionReason.FetterLevelReward);
                 player.save();
             }
             // Reconcile clients whose card was granted by an earlier version or GM command.

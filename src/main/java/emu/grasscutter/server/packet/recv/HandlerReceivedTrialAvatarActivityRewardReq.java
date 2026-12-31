@@ -28,7 +28,7 @@ public class HandlerReceivedTrialAvatarActivityRewardReq extends PacketHandler {
                 .getPlayer()
                 .sendPacket(
                         new PacketReceivedTrialAvatarActivityRewardRsp(
-                                5002, // trial activity id
+                                player.getActivityManager().getActivityIdByActivityType(ActivityType.NEW_ACTIVITY_TRIAL_AVATAR).orElse(5002),
                                 req.getTrialAvatarIndexId(),
                                 result));
     }

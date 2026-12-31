@@ -250,8 +250,9 @@ public class Achievements {
             rewards.addAll(resolved);
         }
         if (valid
-                && !emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                        player.getInventory(), rewards)) {
+                && !emu.grasscutter.game.inventory.RewardGrant.tryGrant(
+                        player.getInventory(), rewards,
+                        goal ? ActionReason.AchievementGoalReward : ActionReason.AchievementReward)) {
             error = emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_EXCEED_LIMIT;
             valid = false;
         }
@@ -262,10 +263,6 @@ public class Achievements {
                             : new PacketTakeAchievementRewardRsp(error));
             return;
         }
-        player
-                .getInventory()
-                .addItems(
-                        rewards, goal ? ActionReason.AchievementGoalReward : ActionReason.AchievementReward);
         if (goal) takenGoalRewardIdList.addAll(ids);
         else ids.forEach(id -> getAchievement(id).setStatus(Status.STATUS_REWARD_TAKEN));
         save();

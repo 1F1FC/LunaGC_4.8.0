@@ -5,7 +5,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.game.entity.EntityMonster;
 import emu.grasscutter.game.inventory.GameItem;
-import emu.grasscutter.game.inventory.InventoryCapacity50;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.world.*;
@@ -266,13 +266,11 @@ public class DailyCommissionBoard {
                         .orElse(0);
         if (dropId <= 0) return false;
         var items = player.getServer().getDropSystem().rollRewardDrop(dropId);
-        if (items.isEmpty() || !InventoryCapacity50.canReceive(player.getInventory(), items))
-            return false;
 
         // Inventory callbacks may re-enter the claim on the same thread.
         claimingScoreReward = true;
         try {
-            player.getInventory().addItems(items, ActionReason.DailyTaskScore);
+            if (!RewardGrant.tryGrant(player.getInventory(), items, ActionReason.DailyTaskScore)) return false;
             scoreRewardTaken = true;
             player.save();
         } finally {
@@ -289,13 +287,16 @@ public class DailyCommissionBoard {
     private static void grant(Player player, int rewardId, ActionReason reason) {
         var reward = GameData.getRewardPreviewDataMap().get(rewardId);
         if (reward == null || reward.getPreviewItems() == null) return;
-        player
-                .getInventory()
-                .addItems(
-                        Arrays.stream(reward.getPreviewItems())
-                                .map(item -> new GameItem(item.getId(), item.getCount()))
-                                .toList(),
-                        reason);
+        var items = new ArrayList<GameItem>();
+        for (var item : reward.getPreviewItems()) {
+            // The preview can include display-only placeholders.
+            if (item.getCount() <= 0) continue;
+            if (!RewardGrant.append(items, item.getId(), item.getCount())) {
+                emu.grasscutter.Grasscutter.getLogger().warn("Invalid commission reward {}", rewardId);
+                return;
+            }
+        }
+        RewardGrant.deliverCompletion(player, items, reason);
     }
 
     @Getter
