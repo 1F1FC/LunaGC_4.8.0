@@ -175,8 +175,22 @@ public final class ForgingManager extends BasePlayerManager {
     /**********
      * Forge queue manipulation (obtaining results and cancelling forges).
      **********/
-    private synchronized void obtainItems(int queueId) {
-        obtainItems(queueId,true);
+    private void failure(ForgeQueueManipulateType type, Retcode code) {
+        if (type == ForgeQueueManipulateType.UNRECOGNIZED)
+            type = ForgeQueueManipulateType.forNumber(0);
+        player.sendPacket(new PacketForgeQueueManipulateRsp(code, type, List.of(), List.of(), List.of()));
+    }
+
+    private GameItem output(ActiveForgeData forge, int finished) {
+        var data = GameData.getForgeDataMap().get(forge.getForgeId());
+        if (data == null || data.getResultItemCount() <= 0 || finished <= 0) return null;
+        int id = data.getResultItemId() > 0 ? data.getResultItemId() : data.getShowItemId();
+        var item = GameData.getItemDataMap().get(id);
+        long count = (long) data.getResultItemCount() * finished;
+        if (item == null || count > Integer.MAX_VALUE) return null;
+        var output = new GameItem(item, (int) count);
+        if (output.getCount() != count) return null;
+        return output;
     }
 
     private synchronized GameItem obtainItems(int queueId,boolean reply) {
@@ -187,28 +201,27 @@ public final class ForgingManager extends BasePlayerManager {
         int finished = forge.getFinishedCount(currentTime);
         int unfinished = forge.getUnfinishedCount(currentTime);
 
-        // Sanity check: Are any items finished?
-        if (finished <= 0) {
+        var type = ForgeQueueManipulateType.FORGE_QUEUE_MANIPULATE_TYPE_RECEIVE_OUTPUT;
+        var addItem = output(forge, finished);
+        if (addItem == null) {
+            if (reply) failure(type, finished <= 0 ? Retcode.RET_FAIL : Retcode.RET_SVR_ERROR);
             return null;
         }
 
-        // Give finished items to the player.
-        ForgeData data = GameData.getForgeDataMap().get(forge.getForgeId());
-
-        int resultId = data.getResultItemId() > 0 ? data.getResultItemId() : data.getShowItemId();
-        ItemData resultItemData = GameData.getItemDataMap().get(resultId);
-        GameItem addItem = new GameItem(resultItemData, data.getResultItemCount() * finished);
-
         // Call the PlayerForgeItemEvent.
         var event = new PlayerForgeItemEvent(this.player, addItem);
-        if (!event.call()) return null;
+        if (!event.call()) {
+            if (reply) failure(type, Retcode.RET_FAIL);
+            return null;
+        }
 
         addItem = event.getItemForged();
-        if(!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(player.getInventory(),List.of(addItem))
-                ||!this.player.getInventory().addItem(addItem)) {
-            if(reply)player.sendPacket(new PacketForgeQueueManipulateRsp(Retcode.RET_ITEM_EXCEED_LIMIT,
-                    ForgeQueueManipulateType.FORGE_QUEUE_MANIPULATE_TYPE_RECEIVE_OUTPUT,List.of(),List.of(),List.of()));
-            return null;
+        synchronized (player.getInventory()) {
+            if (addItem == null || !emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
+                    player.getInventory(), List.of(addItem)) || !player.getInventory().addItem(addItem)) {
+                if (reply) failure(type, Retcode.RET_ITEM_EXCEED_LIMIT);
+                return null;
+            }
         }
         if(addItem.getItemType()==emu.grasscutter.game.inventory.ItemType.ITEM_WEAPON) {
             InvestigationProgress50.record(player,"TRIGGER_FORGE_WEAPON",addItem.getItemData().getRankLevel(),finished);
@@ -257,12 +270,12 @@ public final class ForgingManager extends BasePlayerManager {
         var pending=new ArrayList<GameItem>();int now=Utils.getCurrentSeconds();
         for(var forge:player.getActiveForges()) {
             int finished=forge.getFinishedCount(now);if(finished<=0)continue;
-            var data=GameData.getForgeDataMap().get(forge.getForgeId());
-            if(data==null){player.sendPacket(new PacketForgeQueueManipulateAllRsp(Retcode.RET_SVR_ERROR,List.of()));return;}
-            int itemId=data.getResultItemId()>0?data.getResultItemId():data.getShowItemId();
-            var item=GameData.getItemDataMap().get(itemId);
-            if(item==null){player.sendPacket(new PacketForgeQueueManipulateAllRsp(Retcode.RET_SVR_ERROR,List.of()));return;}
-            pending.add(new GameItem(item,data.getResultItemCount()*finished));
+            var item = output(forge, finished);
+            if (item == null) {
+                player.sendPacket(new PacketForgeQueueManipulateAllRsp(Retcode.RET_SVR_ERROR, List.of()));
+                return;
+            }
+            pending.add(item);
         }
         if(!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(player.getInventory(),pending)) {
             player.sendPacket(new PacketForgeQueueManipulateAllRsp(Retcode.RET_ITEM_EXCEED_LIMIT,List.of()));return;
@@ -287,7 +300,9 @@ public final class ForgingManager extends BasePlayerManager {
         int currentTime = Utils.getCurrentSeconds();
         ActiveForgeData forge = this.player.getActiveForges().get(queueId - 1);
 
+        var type = ForgeQueueManipulateType.FORGE_QUEUE_MANIPULATE_TYPE_STOP_FORGE;
         if (forge.getFinishedCount(currentTime) > 0) {
+            failure(type, Retcode.RET_FAIL);
             return;
         }
 
@@ -295,25 +310,29 @@ public final class ForgingManager extends BasePlayerManager {
         ForgeData data = GameData.getForgeDataMap().get(forge.getForgeId());
 
         var returnItems = new ArrayList<GameItem>();
-        for (var material : data.getMaterialItems()) {
-            if (material.getItemId() == 0) {
-                continue;
-            }
-
-            ItemData resultItemData = GameData.getItemDataMap().get(material.getItemId());
-            GameItem returnItem =
-                    new GameItem(resultItemData, material.getItemCount() * forge.getCount());
-
-            this.player.getInventory().addItem(returnItem);
-            returnItems.add(returnItem);
+        if (data == null || data.getMaterialItems() == null || forge.getCount() <= 0) {
+            failure(type, Retcode.RET_SVR_ERROR);
+            return;
         }
-
-        // Return Mora to the player.
-        this.player.setMora(this.player.getMora() + data.getScoinCost() * forge.getCount());
-
-        ItemData moraItem = GameData.getItemDataMap().get(202);
-        GameItem returnMora = new GameItem(moraItem, data.getScoinCost() * forge.getCount());
-        returnItems.add(returnMora);
+        var costs = new ArrayList<>(data.getMaterialItems());
+        if (data.getScoinCost() > 0) costs.add(new ItemParamData(202, data.getScoinCost()));
+        for (var material : costs) {
+            if (material.getItemId() == 0) continue;
+            long count = (long) material.getItemCount() * forge.getCount();
+            if (count <= 0 || count > Integer.MAX_VALUE
+                    || !emu.grasscutter.game.inventory.RewardGrant.append(
+                            returnItems, material.getItemId(), (int) count)) {
+                failure(type, Retcode.RET_SVR_ERROR);
+                return;
+            }
+        }
+        synchronized (player.getInventory()) {
+            if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(player.getInventory(), returnItems)) {
+                failure(type, Retcode.RET_ITEM_EXCEED_LIMIT);
+                return;
+            }
+            player.getInventory().addItems(returnItems);
+        }
 
         // Return forge points to the player.
         int requiredPoints = data.getForgePoint() * forge.getCount();
@@ -341,16 +360,15 @@ public final class ForgingManager extends BasePlayerManager {
         int queueId = req.getForgeQueueId();
         var manipulateType = req.getManipulateType();
         if (queueId < 1 || queueId > this.player.getActiveForges().size()) {
-            this.player.sendPacket(new PacketForgeQueueManipulateRsp(
-                    Retcode.RET_FAIL, manipulateType, List.of(), List.of(), List.of()));
+            failure(manipulateType, Retcode.RET_FAIL);
             return;
         }
 
         // Handle according to the manipulation type.
         switch (manipulateType) {
-            case FORGE_QUEUE_MANIPULATE_TYPE_RECEIVE_OUTPUT -> this.obtainItems(queueId);
+            case FORGE_QUEUE_MANIPULATE_TYPE_RECEIVE_OUTPUT -> this.obtainItems(queueId, true);
             case FORGE_QUEUE_MANIPULATE_TYPE_STOP_FORGE -> this.cancelForge(queueId);
-            default -> {} // Should never happen.
+            default -> failure(manipulateType, Retcode.RET_FAIL);
         }
     }
 

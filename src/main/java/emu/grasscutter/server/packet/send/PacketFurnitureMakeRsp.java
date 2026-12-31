@@ -11,6 +11,10 @@ public class PacketFurnitureMakeRsp extends BasePacket {
 
         var proto = FurnitureMakeRspOuterClass.FurnitureMakeRsp.newBuilder();
 
+        if (home == null) {
+            setData(proto.setRetcode(RetcodeOuterClass.Retcode.RET_FAIL_VALUE));
+            return;
+        }
         proto.setFurnitureMakeSlot(
                 FurnitureMakeSlotOuterClass.FurnitureMakeSlot.newBuilder()
                         .addAllFurnitureMakeDataList(

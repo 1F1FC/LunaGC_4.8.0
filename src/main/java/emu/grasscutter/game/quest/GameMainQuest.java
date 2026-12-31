@@ -5,7 +5,7 @@ import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.*;
 import emu.grasscutter.data.binout.MainQuestData.*;
-import emu.grasscutter.data.excels.RewardData;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.player.Player;
@@ -176,16 +176,15 @@ public class GameMainQuest {
 
         // Add rewards
         MainQuestData mainQuestData = GameData.getMainQuestDataMap().get(this.getParentQuestId());
-        if (mainQuestData.getRewardIdList() != null) {
+        if (mainQuestData != null && mainQuestData.getRewardIdList() != null) {
             for (int rewardId : mainQuestData.getRewardIdList()) {
-                RewardData rewardData = GameData.getRewardDataMap().get(rewardId);
-                if (rewardData == null) {
+                if (rewardId == 0) continue;
+                var items = RewardGrant.resolve(rewardId);
+                if (items == null) {
+                    Grasscutter.getLogger().warn("Invalid reward {} for quest {}", rewardId, getParentQuestId());
                     continue;
                 }
-
-                this.getOwner()
-                        .getInventory()
-                        .addItemParamDatas(rewardData.getRewardItemList(), ActionReason.QuestReward);
+                RewardGrant.deliverCompletion(getOwner(), items, ActionReason.QuestReward);
             }
         }
 

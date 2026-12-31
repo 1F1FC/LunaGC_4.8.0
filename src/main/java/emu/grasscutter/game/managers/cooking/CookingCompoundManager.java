@@ -4,7 +4,7 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.data.excels.CompoundData;
 import emu.grasscutter.game.inventory.GameItem;
-import emu.grasscutter.game.inventory.InventoryCapacity50;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.proto.CompoundQueueDataOuterClass.CompoundQueueData;
@@ -110,7 +110,22 @@ public class CookingCompoundManager extends BasePlayerManager {
         player.save();
     }
 
+    private boolean collecting;
+
     public synchronized void handleTakeCompoundOutputReq(TakeCompoundOutputReq req) {
+        if (collecting) {
+            player.sendPacket(new PacketTakeCompoundOutputRsp(List.of(), Retcode.RET_FAIL_VALUE));
+            return;
+        }
+        collecting = true;
+        try {
+            collect(req);
+        } finally {
+            collecting = false;
+        }
+    }
+
+    private void collect(TakeCompoundOutputReq req) {
         int groupId = req.getCompoundGroupId();
         Set<Integer> selected;
         if (req.getCompoundId() != 0) {
@@ -130,19 +145,33 @@ public class CookingCompoundManager extends BasePlayerManager {
         int completed=0;
         Map<Integer, GameItem> allRewards = new HashMap<>();
         for (int id : selected) {
-            if (!activeCompounds.containsKey(id)) continue;
+            if (activeCompounds.get(id) == null) continue;
             int quantity = activeCompounds.get(id).getOutputCount(now);
             if (quantity == 0) continue;
-            completed+=quantity;
-            List<ItemParamData> rewards = GameData.getCompoundDataMap().get(id).getOutputVec();
-            for (var i : rewards) {
-                if (i.getId() == 0) continue;
-                if (allRewards.containsKey(i.getId())) {
-                    GameItem item = allRewards.get(i.getId());
-                    item.setCount(item.getCount() + i.getCount() * quantity);
-                } else {
-                    allRewards.put(i.getId(), new GameItem(i.getId(), i.getCount() * quantity));
+            var data = GameData.getCompoundDataMap().get(id);
+            if (data == null || data.getOutputVec() == null || (long) completed + quantity > Integer.MAX_VALUE) {
+                player.sendPacket(new PacketTakeCompoundOutputRsp(List.of(), Retcode.RET_SVR_ERROR_VALUE));
+                return;
+            }
+            completed += quantity;
+            boolean hasOutput = false;
+            for (var i : data.getOutputVec()) {
+                if (i == null || i.getId() == 0) continue;
+                var definition = GameData.getItemDataMap().get(i.getId());
+                var previous = allRewards.get(i.getId());
+                long count = (long) i.getCount() * quantity + (previous == null ? 0 : previous.getCount());
+                if (definition == null || i.getCount() <= 0 || count > Integer.MAX_VALUE) {
+                    player.sendPacket(new PacketTakeCompoundOutputRsp(List.of(), Retcode.RET_SVR_ERROR_VALUE));
+                    return;
                 }
+                var output = new GameItem(definition, (int) count);
+                output.setCount((int) count);
+                allRewards.put(i.getId(), output);
+                hasOutput = true;
+            }
+            if (!hasOutput) {
+                player.sendPacket(new PacketTakeCompoundOutputRsp(List.of(), Retcode.RET_SVR_ERROR_VALUE));
+                return;
             }
             success = true;
         }
@@ -151,7 +180,7 @@ public class CookingCompoundManager extends BasePlayerManager {
             // Snapshot counts before merging into an existing inventory stack.
             var outputs=allRewards.values().stream().map(i -> ItemParam.newBuilder()
                     .setItemId(i.getItemId()).setCount(i.getCount()).build()).toList();
-            if (!InventoryCapacity50.canReceive(player.getInventory(),allRewards.values())) {
+            if (!RewardGrant.tryGrant(player.getInventory(), allRewards.values(), ActionReason.Compound)) {
                 player.sendPacket(new PacketTakeCompoundOutputRsp(List.of(), Retcode.RET_ITEM_EXCEED_LIMIT_VALUE));
                 return;
             }
@@ -161,7 +190,6 @@ public class CookingCompoundManager extends BasePlayerManager {
                 queue.takeCompound(now);
                 if(queue.getTotalCount()==0)activeCompounds.remove(id);
             }
-            player.getInventory().addItems(allRewards.values(), ActionReason.Compound);
             emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_DO_COMPOUND",0,completed);
             player.sendPacket(
                     new PacketTakeCompoundOutputRsp(outputs, Retcode.RET_SUCC_VALUE));

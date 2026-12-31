@@ -156,6 +156,22 @@ class UiStateV52ProtocolTest {
         request(24510,"EMOKBMIBJDN",11,1001);assertEquals(72,player.inv.grants.get(110001));
         assertNotEquals(0,field(reply(PacketTakeCompoundOutputRsp.class,20907,"BDLMFHOKHEC"),5));
     }
+    @Test void missingCompoundOutputKeepsFinishedQueueForRetry() throws Exception {
+        var queue = new ActiveCookCompoundData(1001,60,1,Utils.getCurrentSeconds()-65);
+        player.getActiveCookCompounds().put(1001,queue);
+        var output = GameData.getItemDataMap().remove(110001);
+        try {
+            request(24510,"EMOKBMIBJDN",11,1001);
+            assertNotEquals(0,field(reply(PacketTakeCompoundOutputRsp.class,20907,"BDLMFHOKHEC"),5));
+            assertEquals(1,queue.getTotalCount());
+            assertTrue(player.inv.grants.isEmpty());
+        } finally {
+            GameData.getItemDataMap().put(110001,output);
+        }
+        request(24510,"EMOKBMIBJDN",11,1001);
+        assertEquals(1,player.inv.grants.get(110001));
+        assertFalse(player.getActiveCookCompounds().containsKey(1001));
+    }
     @Test void processingFullBagLeavesFinishedQueueUntouched()throws Exception {
         player.inv.createInventoryTab(ItemType.ITEM_MATERIAL,new MaterialInventoryTab(0));
         player.getActiveCookCompounds().put(1001,new ActiveCookCompoundData(1001,60,1,Utils.getCurrentSeconds()-65));

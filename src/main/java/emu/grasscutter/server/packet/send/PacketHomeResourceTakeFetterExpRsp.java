@@ -2,29 +2,14 @@ package emu.grasscutter.server.packet.send;
 
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.*;
-import emu.grasscutter.net.proto.HomeResourceOuterClass.HomeResource;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.net.proto.HomeResourceTakeFetterExpRspOuterClass;
 
 public class PacketHomeResourceTakeFetterExpRsp extends BasePacket {
-    public PacketHomeResourceTakeFetterExpRsp(Player player) {
+    public PacketHomeResourceTakeFetterExpRsp(Player player, Retcode result) {
         super(PacketOpcodes.HomeResourceTakeFetterExpRsp);
-
-        var home = player.getHome();
-
-        home.takeHomeFetter(player);
-
-        var fetterExp =
-                HomeResource.newBuilder()
-                        .setNextRefreshTime(home.getNextUpdateTime())
-                        .setStoreLimit(home.getMaxFetter(home.getLevel()))
-                        .setStoreValue(0)
-                        .build();
-
-        var proto =
-                HomeResourceTakeFetterExpRspOuterClass.HomeResourceTakeFetterExpRsp.newBuilder()
-                        .setFetterExp(fetterExp)
-                        .build();
-
-        this.setData(proto);
+        setData(HomeResourceTakeFetterExpRspOuterClass.HomeResourceTakeFetterExpRsp.newBuilder()
+                .setRetcode(result.getNumber())
+                .setFetterExp(PacketHomeResourceNotify.snapshot(player, false)));
     }
 }

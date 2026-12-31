@@ -202,12 +202,18 @@ public class BlossomManager {
                 var type = BlossomType.valueOf(gadget.getGadgetId());
                 var reward = getRewardList(type, getWorldLevel());
                 List<GameItem> items = new ArrayList<>();
-                if (reward != null) {
+                if (reward != null && reward.getPreviewItems() != null) {
                     for (ItemParamData item : reward.getPreviewItems()) {
-                        items.add(new GameItem(item.getItemId(), item.getCount() * (useCondensedResin ? 2 : 1)));
+                        long count = (long) item.getCount() * (useCondensedResin ? 2 : 1);
+                        if (count <= 0 || count > Integer.MAX_VALUE
+                                || !emu.grasscutter.game.inventory.RewardGrant.append(
+                                        items, item.getItemId(), (int) count)) {
+                            items.clear();
+                            break;
+                        }
                     }
                 }
-                if (!chest.payRewardCost(player, items, useCondensedResin)) return List.of();
+                if (!chest.claimDrops(player, items, useCondensedResin)) return List.of();
 
                 it.remove();
                 blossomConsumed.add(gadget.getSpawnEntry());

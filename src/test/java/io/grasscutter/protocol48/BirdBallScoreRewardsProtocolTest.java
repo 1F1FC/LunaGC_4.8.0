@@ -142,6 +142,7 @@ class BirdBallScoreRewardsProtocolTest {
         set(router, GameServerPacketHandler.class, "handlers", new Int2ObjectOpenHashMap<PacketHandler>());
         router.registerPacketHandler(HandlerActivityTakeWatcherRewardBatchReq.class);
         router.registerPacketHandler(HandlerActivityTakeScoreRewardReq.class);
+        router.registerPacketHandler(HandlerActivityTakeAllScoreRewardReq.class);
         router.registerPacketHandler(HandlerActivityStartClientPlayReq.class);
         router.registerPacketHandler(HandlerActivityEndClientPlayReq.class);
         activityWrites = Collections.synchronizedList(new ArrayList<>());
@@ -195,6 +196,39 @@ class BirdBallScoreRewardsProtocolTest {
         assertEquals(activity, field(reply,9)); assertEquals(id,field(reply,14));
         return reply;
     }
+    private Message takeAll(int activity) throws Exception {
+        player.packets.clear();
+        var type = NATIVE.findMessageTypeByName("CPLACBAMJCG");
+        var req = DynamicMessage.newBuilder(type).setField(type.findFieldByNumber(11), activity).build();
+        router.handle(session, 21540, new byte[0], req.toByteArray());
+        var result = packet(28885, "BPCKNMLBMBD");
+        assertEquals(activity, field(result, 9));
+        return result;
+    }
+
+    @Test void allScoreRewardsSkipTakenAndLockedTiersAndRejectDuplicates() throws Exception {
+        earn(1);
+        assertEquals(0, field(claim(ACTIVITY, 5200001), 10));
+        var reply = takeAll(ACTIVITY);
+        assertEquals(0, field(reply, 6));
+        assertEquals(List.of(5200002), field(reply, 11));
+        int mora = player.getMora();
+        assertNotEquals(0, field(takeAll(ACTIVITY), 6));
+        assertEquals(mora, player.getMora());
+        fullScore();
+        assertEquals(13, ((List<?>) field(takeAll(ACTIVITY), 11)).size());
+        assertEquals(15, data.getBirdBallClaimedRewards(SCHEDULE).size());
+    }
+
+    @Test void invalidActivityAndFullBagKeepAllScoreRewardsAvailable() throws Exception {
+        fullScore();
+        assertNotEquals(0, field(takeAll(1), 6));
+        player.getInventory().createInventoryTab(ItemType.ITEM_MATERIAL, new MaterialInventoryTab(0));
+        assertNotEquals(0, field(takeAll(ACTIVITY), 6));
+        assertEquals(0, player.getPrimogems());
+        assertTrue(data.getBirdBallClaimedRewards(SCHEDULE).isEmpty());
+    }
+
     private void earn(int... levels) {
         var goals = new HashSet<Integer>();
         for (int level : levels) emu.grasscutter.net.proto48.BirdBallDetails48.goals(level)

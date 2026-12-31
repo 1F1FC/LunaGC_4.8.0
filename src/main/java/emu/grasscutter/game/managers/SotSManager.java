@@ -6,6 +6,8 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.excels.*;
 import emu.grasscutter.game.city.CityInfoData;
 import emu.grasscutter.game.entity.EntityAvatar;
+import emu.grasscutter.game.inventory.*;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.quest.enums.QuestContent;
@@ -211,7 +213,7 @@ public class SotSManager extends BasePlayerManager {
 
     public CityData getCityByAreaId(int areaId) {
         return GameData.getCityDataMap().values().stream()
-                .filter(city -> city.getAreaIdVec().contains(areaId))
+                .filter(city -> city.getAreaIdVec() != null && city.getAreaIdVec().contains(areaId))
                 .findFirst()
                 .orElse(null);
     }
@@ -232,70 +234,57 @@ public class SotSManager extends BasePlayerManager {
         player.getCityInfoData().put(cityInfoData.getCityId(), cityInfoData);
     }
 
-    public void levelUpSotS(int areaId, int sceneId, int itemNum) {
-        if (itemNum <= 0) return;
+    public synchronized void levelUpSotS(int areaId, int sceneId, int itemNum) {
+        var city = getCityByAreaId(areaId);
+        var info = city == null ? null : getCityInfo(city.getCityId());
+        var result = city == null || itemNum <= 0 || (city.getSceneId() > 0 && city.getSceneId() != sceneId)
+                ? Retcode.RET_FAIL : offer(info, itemNum);
+        player.sendPacket(new PacketLevelupCityRsp(
+                sceneId, info == null ? 0 : info.getLevel(), city == null ? 0 : city.getCityId(),
+                info == null ? 0 : info.getNumCrystal(), areaId, result.getNumber()));
+        if (result != Retcode.RET_SUCC) return;
+        if (player.getQuestManager() != null)
+            player.getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_CITY_LEVEL_UP, city.getCityId(), areaId);
+        new PlayerLevelStatueEvent(player, info, sceneId, areaId);
+    }
 
-        // search city by areaId
-        var city = this.getCityByAreaId(areaId);
-        if (city == null) return;
-        var cityId = city.getCityId();
-
-        // check data level up
-        var cityInfo = this.getCityInfo(cityId);
-        var nextStatuePromoteData = GameData.getStatuePromoteData(cityId, cityInfo.getLevel() + 1);
-        if (nextStatuePromoteData == null) return;
-        var nextLevelCrystal = nextStatuePromoteData.getCostItems()[0].getCount();
-
-        // delete item from inventory
-        var itemNumrequired = Math.min(itemNum, nextLevelCrystal - cityInfo.getNumCrystal());
-        player
-                .getInventory()
-                .removeItemById(nextStatuePromoteData.getCostItems()[0].getId(), itemNumrequired);
-
-        // update number oculi
-        cityInfo.setNumCrystal(cityInfo.getNumCrystal() + itemNumrequired);
-
-        // hanble quest
-        if (itemNumrequired >= 1)
-            player.getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_CITY_LEVEL_UP, cityId, areaId);
-
-        // handle oculi overflow
-        if (cityInfo.getNumCrystal() >= nextLevelCrystal) {
-            cityInfo.setNumCrystal(cityInfo.getNumCrystal() - nextLevelCrystal);
-            cityInfo.setLevel(cityInfo.getLevel() + 1);
-
-            // update max stamina and notify client
-            player.setProperty(
-                    PlayerProperty.PROP_MAX_STAMINA,
-                    player.getProperty(PlayerProperty.PROP_MAX_STAMINA)
-                            + nextStatuePromoteData.getStamina() * 100,
-                    true);
-
-            // Add items to inventory
-            if (nextStatuePromoteData.getRewardIdList() != null) {
-                for (var rewardId : nextStatuePromoteData.getRewardIdList()) {
-                    RewardData rewardData = GameData.getRewardDataMap().get(rewardId);
-                    if (rewardData == null) continue;
-
-                    player
-                            .getInventory()
-                            .addItemParamDatas(rewardData.getRewardItemList(), ActionReason.CityLevelupReward);
-                }
+    private Retcode offer(CityInfoData info, int requested) {
+        var next = GameData.getStatuePromoteData(info.getCityId(), info.getLevel() + 1);
+        if (next == null || next.getCostItems() == null || next.getCostItems().length == 0)
+            return Retcode.RET_FAIL;
+        var cost = next.getCostItems()[0];
+        if (cost == null || cost.getId() <= 0 || cost.getCount() <= info.getNumCrystal()
+                || info.getNumCrystal() < 0) return Retcode.RET_SVR_ERROR;
+        int needed = cost.getCount() - info.getNumCrystal();
+        int amount = Math.min(requested, needed);
+        boolean promote = amount == needed;
+        var rewards = new ArrayList<GameItem>();
+        if (promote && next.getRewardIdList() != null) {
+            for (int id : next.getRewardIdList()) {
+                if (id == 0) continue;
+                var items = RewardGrant.resolve(id);
+                if (items == null) return Retcode.RET_SVR_ERROR;
+                rewards.addAll(items);
             }
-
-            // unlock forcescene
-            player.sendPacket(new PacketSceneForceUnlockNotify(1, true));
         }
-
-        // update data
-        this.addCityInfo(cityInfo);
-
-        // Packets
-        player.sendPacket(
-                new PacketLevelupCityRsp(
-                        sceneId, cityInfo.getLevel(), cityId, cityInfo.getNumCrystal(), areaId, 0));
-
-        // Call PlayerLevelStatueEvent.
-        new PlayerLevelStatueEvent(this.getPlayer(), cityInfo, sceneId, areaId);
+        var inventory = player.getInventory();
+        synchronized (inventory) {
+            var oculi = inventory.getItemById(cost.getId());
+            if (oculi == null || oculi.getCount() < amount) return Retcode.RET_ITEM_COUNT_NOT_ENOUGH;
+            if (!InventoryCapacity50.canReceive(inventory, rewards)) return Retcode.RET_ITEM_EXCEED_LIMIT;
+            if (!inventory.removeItem(oculi, amount)) return Retcode.RET_ITEM_COUNT_NOT_ENOUGH;
+            info.setNumCrystal(promote ? 0 : info.getNumCrystal() + amount);
+            if (promote) {
+                info.setLevel(info.getLevel() + 1);
+                if (next.getStamina() > 0)
+                    player.setProperty(PlayerProperty.PROP_MAX_STAMINA,
+                            player.getProperty(PlayerProperty.PROP_MAX_STAMINA) + next.getStamina() * 100, true);
+                if (!rewards.isEmpty()) inventory.addItems(rewards, ActionReason.CityLevelupReward);
+                player.sendPacket(new PacketSceneForceUnlockNotify(1, true));
+            }
+        }
+        addCityInfo(info);
+        player.save();
+        return Retcode.RET_SUCC;
     }
 }

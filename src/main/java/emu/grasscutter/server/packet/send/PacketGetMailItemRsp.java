@@ -1,7 +1,7 @@
 package emu.grasscutter.server.packet.send;
 
-import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.inventory.GameItem;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.mail.Mail;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.ActionReason;
@@ -32,35 +32,40 @@ public class PacketGetMailItemRsp extends BasePacket {
                 var items = new ArrayList<GameItem>();
                 boolean valid = true;
                 for (var attachment : message.itemList) {
-                    var data = GameData.getItemDataMap().get(attachment.itemId);
-                    if (data == null || attachment.itemCount <= 0 || attachment.itemLevel < 0) {
+                    int first = items.size();
+                    if (attachment == null || attachment.itemLevel < 0
+                            || !RewardGrant.append(
+                                    items, attachment.itemId, attachment.itemCount)) {
                         valid = false;
                         break;
                     }
-                    var item = new GameItem(data, attachment.itemCount);
-                    item.setLevel(Math.max(1, attachment.itemLevel));
-                    item.setPromoteLevel(GameItem.getMinPromoteLevel(item.getLevel()));
-                    items.add(item);
+                    for (int i = first; i < items.size(); i++) {
+                        var item = items.get(i);
+                        item.setLevel(Math.max(1, attachment.itemLevel));
+                        item.setPromoteLevel(GameItem.getMinPromoteLevel(item.getLevel()));
+                    }
                 }
                 if (!valid) continue;
                 rewards.addAll(items);
                 claimedMessages.add(message);
             }
-            if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                    player.getInventory(), rewards)) {
+            // Snapshot the attachment counts before equal material stacks are merged.
+            for (var item : rewards) {
+                claimedItems.add(EquipParamOuterClass.EquipParam.newBuilder()
+                        .setItemId(item.getItemId())
+                        .setItemNum(item.getCount())
+                        .setItemLevel(item.getLevel())
+                        .setPromoteLevel(item.getPromoteLevel())
+                        .build());
+            }
+            if (rewards.isEmpty()) {
+                proto.setRetcode(emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL_VALUE);
+            } else if (!RewardGrant.tryGrant(player.getInventory(), rewards, ActionReason.MailAttachment)) {
                 proto.setRetcode(
                         emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_ITEM_EXCEED_LIMIT_VALUE);
                 claimedMessages.clear();
+                claimedItems.clear();
             } else {
-                player.getInventory().addItems(rewards, ActionReason.MailAttachment);
-                for (var item : rewards)
-                    claimedItems.add(
-                            EquipParamOuterClass.EquipParam.newBuilder()
-                                    .setItemId(item.getItemId())
-                                    .setItemNum(item.getCount())
-                                    .setItemLevel(item.getLevel())
-                                    .setPromoteLevel(item.getPromoteLevel())
-                                    .build());
                 for (var message : claimedMessages) {
                     message.isAttachmentGot = true;
                     player.replaceMailByIndex(player.getMailId(message), message);

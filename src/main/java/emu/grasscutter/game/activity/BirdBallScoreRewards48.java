@@ -35,11 +35,17 @@ public final class BirdBallScoreRewards48 {
         } catch (java.io.IOException exception) { throw new ExceptionInInitializerError(exception); }
     }
 
+    public static Result claimAll(Player player, int activityId) {
+        // Calculate eligible tiers inside the same lock as a single claim.
+        return claim(player, activityId, null);
+    }
+
     public static Result claim(Player player, int activityId, Collection<Integer> requested) {
         var manager = player.getActivityManager();
         var data = manager.getPlayerActivityDataMap().get(activityId);
+        if (data == null) return Result.error(Retcode.RET_FAIL);
         var info = manager.getInfoProtoByActivityId(activityId);
-        if (activityId != 5200 || data == null || info == null || info.getIsFinished()
+        if (activityId != 5200 || info == null || info.getIsFinished()
                 || !manager.isActivityActive(activityId) || !manager.isActivityOpen(activityId)) {
             return Result.error(Retcode.RET_FAIL);
         }
@@ -57,18 +63,20 @@ public final class BirdBallScoreRewards48 {
                 if (claimed.contains(id)) return Result.error(Retcode.RET_ACTIVITY_WATCHER_REWARD_TAKEN);
                 if (score < config.score()) return Result.error(Retcode.RET_ACTIVITY_WATCHER_REWARD_NOT_FINISHED);
                 var reward = GameData.getRewardDataMap().get(config.rewardId());
-                if (reward == null || reward.getRewardItemList() == null) return Result.error(Retcode.RET_SVR_ERROR);
+                if (reward == null || reward.getRewardItemList() == null || reward.getRewardItemList().isEmpty()) return Result.error(Retcode.RET_SVR_ERROR);
                 for (var item : reward.getRewardItemList()) {
-                    if (item.getItemId() <= 0 || item.getCount() <= 0) continue;
+                    if (item == null || item.getItemId() <= 0 || item.getCount() <= 0) return Result.error(Retcode.RET_SVR_ERROR);
                     if (!GameData.getItemDataMap().containsKey(item.getItemId())) return Result.error(Retcode.RET_SVR_ERROR);
                     try { totals.merge(item.getItemId(), item.getCount(), Math::addExact); }
                     catch (ArithmeticException exception) { return Result.error(Retcode.RET_SVR_ERROR); }
                 }
             }
             if (totals.isEmpty()) return Result.error(Retcode.RET_SVR_ERROR);
-            var items = totals.entrySet().stream().map(entry -> new GameItem(entry.getKey(), entry.getValue())).toList();
+            var items = new ArrayList<GameItem>();
+            for (var entry : totals.entrySet())
+                if (!emu.grasscutter.game.inventory.RewardGrant.append(items, entry.getKey(), entry.getValue())) return Result.error(Retcode.RET_SVR_ERROR);
             synchronized (player.getInventory()) {
-                if (!ActivityWatcherRewards.canReceive(player.getInventory(), items)) {
+                if (!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(player.getInventory(), items)) {
                     return Result.error(Retcode.RET_ITEM_EXCEED_LIMIT);
                 }
                 player.getInventory().addItems(items);

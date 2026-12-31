@@ -136,8 +136,10 @@ public final class FountainOffering48 {
                     && !progress.getFontaineOfferingRewards().contains(level)) {
                 var row = LEVELS.get(level - 1);
                 // All authored rewards must be resolvable before granting or recording the claim.
-                if (canGrant(player, row.rewards())) {
-                    player.getInventory().addItemParamDatas(row.rewards(), ActionReason.CityLevelupReward);
+                var items = new ArrayList<GameItem>();
+                if (!row.rewards().isEmpty() && row.rewards().stream()
+                        .allMatch(entry -> RewardGrant.append(items, entry.getId(), entry.getCount()))
+                        && RewardGrant.tryGrant(player.getInventory(), items, ActionReason.CityLevelupReward)) {
                     progress.getFontaineOfferingRewards().add(level);
                     player.save();
                     rewards = row.rewards();
@@ -147,28 +149,6 @@ public final class FountainOffering48 {
             }
             player.sendPacket(new PacketTakeOfferingLevelRewardRsp(offeringId, level, error, rewards));
         }
-    }
-
-    private static boolean canGrant(Player player, List<ItemParamData> rewards) {
-        var extraSlots = new HashMap<InventoryTab, Integer>();
-        for (var reward : rewards) {
-            var data = GameData.getItemDataMap().get(reward.getId());
-            if (data == null) return false;
-            if (data.isUseOnGain()
-                    || Set.of(101, 102, 105, 106, 107, 121, 201, 202, 203, 204).contains(data.getId()))
-                continue;
-            var tab = player.getInventory().getInventoryTabByItemId(data.getId());
-            if (data.getItemType() == ItemType.ITEM_VIRTUAL)
-                tab = player.getInventory().getInventoryTab(ItemType.ITEM_MATERIAL);
-            if (tab == null) return false;
-            var existing = tab.getItemById(data.getId());
-            if (existing == null) extraSlots.merge(tab, 1, Integer::sum);
-            if (data.getStackLimit() > 0
-                    && (long) (existing == null ? 0 : existing.getCount()) + reward.getCount()
-                            > data.getStackLimit()) return false;
-        }
-        return extraSlots.entrySet().stream()
-                .allMatch(e -> (long) e.getKey().getSize() + e.getValue() <= e.getKey().getMaxCapacity());
     }
 
     public static ItemParam item(ItemParamData data) {

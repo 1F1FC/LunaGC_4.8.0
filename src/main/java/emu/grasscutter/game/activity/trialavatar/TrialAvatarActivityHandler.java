@@ -3,7 +3,7 @@ package emu.grasscutter.game.activity.trialavatar;
 import com.esotericsoftware.reflectasm.ConstructorAccess;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
-import emu.grasscutter.data.excels.RewardData;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.activity.*;
 import emu.grasscutter.game.dungeons.DungeonTrialTeam;
 import emu.grasscutter.game.player.Player;
@@ -127,16 +127,9 @@ public class TrialAvatarActivityHandler extends ActivityHandler {
         if (rewardInfo == null || !rewardInfo.isPassedDungeon() || rewardInfo.isReceivedReward())
             return false;
 
-        RewardData rewardParam = GameData.getRewardDataMap().get(rewardInfo.getRewardId());
-        var rewardItems = emu.grasscutter.game.inventory.RewardGrant.resolve(rewardInfo.getRewardId());
-        if (rewardItems == null
-                || !emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(
-                        player.getInventory(), rewardItems)) return false;
-
-        player
-                .getInventory()
-                .addItemParamDatas(
-                        rewardParam.getRewardItemList(), ActionReason.TrialAvatarActivityFirstPassReward);
+        var rewardItems = RewardGrant.resolve(rewardInfo.getRewardId());
+        if (!RewardGrant.tryGrant(player.getInventory(), rewardItems,
+                ActionReason.TrialAvatarActivityFirstPassReward)) return false;
         rewardInfo.setReceivedReward(true);
         playerActivityData.get().setDetail(trialAvatarPlayerData);
         playerActivityData.get().save();

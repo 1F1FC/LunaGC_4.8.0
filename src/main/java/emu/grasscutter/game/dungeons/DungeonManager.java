@@ -9,6 +9,7 @@ import emu.grasscutter.game.dungeons.dungeon_results.BaseDungeonResult;
 import emu.grasscutter.game.dungeons.enums.DungeonPassConditionType;
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.inventory.InventoryCapacity50;
+import emu.grasscutter.game.inventory.RewardGrant;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.quest.enums.*;
@@ -149,7 +150,8 @@ public final class DungeonManager {
 
         boolean materialDomain = DailyDungeonCompatibility.isMaterialDomain(dungeonData);
         var preview = dungeonData.getRewardPreviewData();
-        if (!materialDomain && (preview == null || preview.getPreviewItems().length == 0)) {
+        if (!materialDomain && (preview == null || preview.getPreviewItems() == null
+                || preview.getPreviewItems().length == 0)) {
             return Retcode.RET_SVR_ERROR;
         }
 
@@ -166,13 +168,14 @@ public final class DungeonManager {
             rewards = rollRewards(useCondensed);
         }
         if (rewards.isEmpty()) return Retcode.RET_SVR_ERROR;
-        if (materialDomain && !InventoryCapacity50.canReceive(player.getInventory(), rewards)) {
-            return Retcode.RET_ITEM_EXCEED_LIMIT;
+        synchronized (player.getInventory()) {
+            if (!InventoryCapacity50.canReceive(player.getInventory(), rewards)) {
+                return Retcode.RET_ITEM_EXCEED_LIMIT;
+            }
+            if (!handleCost(player, useCondensed)) return Retcode.RET_RESIN_NOT_ENOUGH;
+            rewardedPlayers.add(player.getUid());
+            player.getInventory().addItems(rewards, ActionReason.DungeonStatueDrop);
         }
-        if (!handleCost(player, useCondensed)) return Retcode.RET_RESIN_NOT_ENOUGH;
-
-        rewardedPlayers.add(player.getUid());
-        player.getInventory().addItems(rewards, ActionReason.DungeonStatueDrop);
         player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));
         scene.getScriptManager().callEvent(new ScriptArgs(groupId, EventType.EVENT_DUNGEON_REWARD_GET));
         return Retcode.RET_SUCC;
@@ -232,15 +235,17 @@ public final class DungeonManager {
                 // we roll them separately. If not, we stack them. This should work out in practice, at
                 // least
                 // for the currently existing set of dungeons.
+                if (amount <= 0) continue;
+                if (entry.getItems().isEmpty()) return List.of();
                 if (entry.getItems().size() == 1) {
-                    rewards.add(new GameItem(entry.getItems().get(0), amount));
+                    if (!RewardGrant.append(rewards, entry.getItems().get(0), amount)) return List.of();
                 } else {
                     for (int i = 0; i < amount; i++) {
                         // int itemIndex = ThreadLocalRandom.current().nextInt(0, entry.getItems().size());
                         // int itemId = entry.getItems().get(itemIndex);
                         int itemId =
                                 Utils.drawRandomListElement(entry.getItems(), entry.getItemProbabilities());
-                        rewards.add(new GameItem(itemId, 1));
+                        if (!RewardGrant.append(rewards, itemId, 1)) return List.of();
                     }
                 }
             }
@@ -250,7 +255,7 @@ public final class DungeonManager {
             Grasscutter.getLogger()
                     .info("No drop data found or dungeon {}, falling back to preview data ...", dungeonId);
             for (ItemParamData param : dungeonData.getRewardPreviewData().getPreviewItems()) {
-                rewards.add(new GameItem(param.getId(), Math.max(param.getCount(), 1)));
+                if (!RewardGrant.append(rewards, param.getId(), Math.max(param.getCount(), 1))) return List.of();
             }
         }
 

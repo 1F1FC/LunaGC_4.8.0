@@ -373,6 +373,34 @@ class ResinV114Test {
     }
 
     @Test
+    void fullBagPreservesResinAndAllowsChestRetry() throws Exception {
+        var gadget = NativeProtocolFixture.allocate(EntityGadget.class);
+        var meta = new SceneGadget();
+        meta.boss_chest = new SceneBossChest();
+        meta.boss_chest.resin = 40;
+        gadget.setMetaGadget(meta);
+        var chest = new GadgetChest(gadget);
+        var data = new Gson().fromJson(
+                "{\"id\":9001,\"stackLimit\":100,\"itemType\":\"ITEM_MATERIAL\",\"materialType\":\"MATERIAL_MATERIAL\"}",
+                ItemData.class);
+        data.onLoad();
+        GameItem item = new GameItem(data, 4) { @Override public void save() {} };
+        var inventory = player.getInventory();
+        var tab = inventory.getInventoryTab(ItemType.ITEM_MATERIAL);
+        inventory.createInventoryTab(ItemType.ITEM_MATERIAL, new emu.grasscutter.game.inventory.MaterialInventoryTab(0));
+        assertFalse(chest.claimDrops(player, List.of(item), false));
+        var error = GadgetInteractRsp.parseFrom(player.packets.get(player.packets.size() - 1).getData());
+        assertEquals(Retcode.RET_ITEM_EXCEED_LIMIT_VALUE, error.getRetcode());
+        assertEquals(160, balance());
+        assertEquals(0, player.spent);
+        inventory.createInventoryTab(ItemType.ITEM_MATERIAL, tab);
+        assertTrue(chest.claimDrops(player, List.of(item), false));
+        assertEquals(4, tab.getItemCountById(9001));
+        assertEquals(120, balance());
+        assertEquals(40, player.spent);
+    }
+
+    @Test
     void bossAndBlossomOnlyChargeForAvailableRewards() throws Exception {
         var gadget = NativeProtocolFixture.allocate(EntityGadget.class);
         var meta = new SceneGadget();

@@ -386,6 +386,10 @@ class RewardButtonsV64Test {
                         AchievementData.class,
                         AchievementGoalData.class,
                         HomeWorldLevelData.class,
+                        CityData.class,
+                        StatuePromoteData.class,
+                        FurnitureMakeConfigData.class,
+                        emu.grasscutter.data.excels.avatar.AvatarFetterLevelData.class,
                         BattlePassRewardData.class,
                         TowerFloorData.class,
                         GadgetData.class)) {
@@ -463,6 +467,14 @@ class RewardButtonsV64Test {
                         HandlerTakeAchievementGoalRewardReq.class,
                         HandlerGetMailItemReq.class,
                         HandlerGetHomeLevelUpRewardReq.class,
+                        HandlerLevelupCityReq.class,
+                        HandlerHomeAvatarRewardEventGetReq.class,
+                        HandlerGCGGrowthLevelTakeRewardReq.class,
+                        HandlerHomeResourceTakeHomeCoinReq.class,
+                        HandlerHomeResourceTakeFetterExpReq.class,
+                        HandlerTakeFurnitureMakeReq.class,
+                        HandlerTakeFurnitureMakeAllReq.class,
+                        HandlerFurnitureMakeReq.class,
                         HandlerTakeBattlePassRewardReq.class,
                         HandlerAvatarPromoteGetRewardReq.class,
                         HandlerTowerGetFloorStarRewardReq.class,
@@ -747,25 +759,25 @@ class RewardButtonsV64Test {
     }
 
     DynamicMessage home(int level) throws Exception {
-        route(2118, msg("LPPNIMPLFME", 11, level));
-        return reply(PacketGetHomeLevelUpRewardRsp.class, 9074, "ANBMJFBLINA");
+        route(6557, msg("IHOBBKEMGIB", 2, level));
+        return reply(PacketGetHomeLevelUpRewardRsp.class, 28101, "NELIOOHBHJH");
     }
 
     @Test
     void homeLevelRewardClaimsAndRepliesToDuplicates() throws Exception {
         GameData.getHomeWorldLevelDataMap()
                 .put(2, JSON.fromJson("{\"level\":2,\"rewardId\":101}", HomeWorldLevelData.class));
-        assertEquals(0, field(home(2), 4));
+        assertEquals(0, field(home(2), 2));
         assertEquals(5, player.inventory.granted);
         assertTrue(player.homeRewards.contains(2));
-        assertNotEquals(0, field(home(2), 4));
+        assertNotEquals(0, field(home(2), 2));
         assertEquals(5, player.inventory.granted);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 3, 9999})
     void unavailableHomeLevelAlwaysRepliesWithoutGrant(int level) throws Exception {
-        assertNotEquals(0, field(home(level), 4));
+        assertNotEquals(0, field(home(level), 2));
         assertEquals(0, player.inventory.granted);
     }
 
@@ -774,8 +786,300 @@ class RewardButtonsV64Test {
         GameData.getHomeWorldLevelDataMap()
                 .put(2, JSON.fromJson("{\"level\":2,\"rewardId\":101}", HomeWorldLevelData.class));
         fullBag();
-        assertNotEquals(0, field(home(2), 4));
+        assertNotEquals(0, field(home(2), 2));
         assertTrue(player.homeRewards.isEmpty());
+    }
+
+    @Test
+    void cardGameClaimCannotConsumeHomeReward() throws Exception {
+        GameData.getHomeWorldLevelDataMap()
+                .put(2, JSON.fromJson("{\"level\":2,\"rewardId\":101}", HomeWorldLevelData.class));
+        route(2118, msg("LPPNIMPLFME", 11, 2));
+        var response = reply(PacketGCGGrowthLevelTakeRewardRsp.class, 9074, "ANBMJFBLINA");
+        assertNotEquals(0, field(response, 4));
+        assertEquals(2, field(response, 11));
+        assertTrue(player.homeRewards.isEmpty());
+        assertEquals(0, player.inventory.granted);
+        assertEquals(0, field(home(2), 2));
+    }
+
+    private DynamicMessage offer(int area, int amount) throws Exception {
+        player.packets.clear();
+        route(8068, msg("KHDEPFHKBOE", 2, amount, 4, area, 12, 3));
+        return reply(PacketLevelupCityRsp.class, 1575, "NEINAKJOOOG");
+    }
+
+    @Test
+    void statueOfferingPreservesOculiOnFailureAndOnlyPaysOnce() throws Exception {
+        var manager = new emu.grasscutter.game.managers.SotSManager(player);
+        set(player, Player.class, "sotsManager", manager);
+        var city = JSON.fromJson("{\"cityId\":1,\"sceneId\":3,\"areaIdVec\":[1]}", CityData.class);
+        GameData.getCityDataMap().put(1, city);
+        var rank = JSON.fromJson(
+                "{\"level\":2,\"cityId\":1,\"costItems\":[{\"id\":107001,\"count\":3}],\"rewardIdList\":[101]}",
+                StatuePromoteData.class);
+        GameData.getStatuePromoteDataMap().put(rank.getId(), rank);
+        var bag = new MaterialInventoryTab(1);
+        player.inventory.createInventoryTab(ItemType.ITEM_MATERIAL, bag);
+        var oculi = new TestItem(definition(107001, 99), 4, 123L);
+        bag.onAddItem(oculi);
+        assertNotEquals(0, field(offer(999, 1), 10));
+        assertNotEquals(0, field(offer(1, 0), 10));
+        assertEquals(0, field(offer(1, 1), 10));
+        assertEquals(1, manager.getCityInfo(1).getNumCrystal());
+        assertNotEquals(0, field(offer(1, 2), 10));
+        assertEquals(3, oculi.getCount());
+        assertEquals(0, player.inventory.granted);
+        var expanded = new MaterialInventoryTab(2);
+        expanded.onAddItem(oculi);
+        player.inventory.createInventoryTab(ItemType.ITEM_MATERIAL, expanded);
+        oculi.setCount(1);
+        assertNotEquals(0, field(offer(1, 2), 10));
+        assertEquals(1, oculi.getCount());
+        oculi.setCount(3);
+        assertEquals(0, field(offer(1, 2), 10));
+        assertEquals(2, manager.getCityInfo(1).getLevel());
+        assertEquals(1, oculi.getCount());
+        assertNotEquals(0, field(offer(1, 1), 10));
+        assertEquals(5, player.inventory.granted);
+        assertEquals(2, player.saves);
+    }
+
+    private SavedHomeV60 setupHome() throws Exception {
+        var home = new SavedHomeV60();
+        player.setUid(3333);
+        player.home = home;
+        player.setCurHomeWorld(null);
+        player.setCurrentRealmId(1);
+        home.setPlayer(player);
+        home.setNextUpdateTime(1700000600);
+        GameData.getHomeWorldLevelDataMap().put(1, JSON.fromJson(
+                "{\"level\":1,\"homeCoinStoreLimit\":300,\"homeFetterExpStoreLimit\":50,\"exp\":300}",
+                HomeWorldLevelData.class));
+        set(player, Player.class, "properties",
+                new HashMap<>(Map.of(PlayerProperty.PROP_PLAYER_HOME_COIN.getId(), 10)));
+        set(player, Player.class, "furnitureManager",
+                new emu.grasscutter.game.managers.FurnitureManager(player));
+        return home;
+    }
+
+    @Test
+    void realmCurrencyIsCreditedOnceAndSendsRefreshedValues() throws Exception {
+        var home = setupHome();
+        home.setStoredCoin(18);
+        home.setStoredFetterExp(7);
+        route(8654, msg("NDAOJAGGMOB"));
+        var result = reply(PacketHomeResourceTakeHomeCoinRsp.class, 5433, "HKICPMGLJPN");
+        assertEquals(0, field(result, 4));
+        assertEquals(28, player.getHomeCoin());
+        assertEquals(0, home.getStoredCoin());
+        var coin = (Message) field(result, 2);
+        assertEquals(300, field(coin, 4));
+        assertEquals(0, field(coin, 6));
+        assertEquals(1700000600, field(coin, 11));
+        var update = reply(PacketHomeResourceNotify.class, 24989, "HIDBBEBKGCI");
+        assertEquals(coin, field(update, 13));
+        assertEquals(7, field((Message) field(update, 12), 6));
+        player.packets.clear();
+        route(8654, msg("NDAOJAGGMOB"));
+        assertNotEquals(0, field(reply(PacketHomeResourceTakeHomeCoinRsp.class, 5433, "HKICPMGLJPN"), 4));
+        assertEquals(28, player.getHomeCoin());
+        assertEquals(1, home.saves);
+    }
+
+    @Test
+    void overflowAndWrongOwnerPreserveStoredCoin() throws Exception {
+        var home = setupHome();
+        home.setStoredCoin(100);
+        player.getProperties().put(PlayerProperty.PROP_PLAYER_HOME_COIN.getId(), Integer.MAX_VALUE);
+        for (var uid : List.of(3333, 4444)) {
+            player.setUid(uid);
+            player.packets.clear();
+            route(8654, msg("NDAOJAGGMOB"));
+            var result = reply(PacketHomeResourceTakeHomeCoinRsp.class, 5433, "HKICPMGLJPN");
+            assertNotEquals(0, field(result, 4));
+            assertEquals(100, field((Message) field(result, 2), 6));
+            assertEquals(100, home.getStoredCoin());
+            player.getProperties().put(PlayerProperty.PROP_PLAYER_HOME_COIN.getId(), 0);
+        }
+    }
+
+    @Test
+    void companionshipRequiresGuestsAndCountsTheSameAvatarOnlyOnce() throws Exception {
+        var home = setupHome();
+        home.setStoredFetterExp(9);
+        route(29562, msg("HEAHGENCGDP"));
+        var rejected = reply(PacketHomeResourceTakeFetterExpRsp.class, 7185, "LLOHCMKDHIM");
+        assertNotEquals(0, field(rejected, 6));
+        assertEquals(9, field((Message) field(rejected, 14), 6));
+        var guest = HomeNPCItem.of().avatarId(10000059).build();
+        var block = HomeBlockItem.of().deployNPCList(List.of(guest)).build();
+        var scene = HomeSceneItem.of().blockItems(Map.of(1, block)).build();
+        home.setSceneMap(new java.util.concurrent.ConcurrentHashMap<>(Map.of(2001, scene)));
+        home.setMainHouseMap(new java.util.concurrent.ConcurrentHashMap<>(Map.of(2001, scene)));
+        player.avatars.getAvatars().put(10000059, avatar);
+        avatar.setFetterLevel(2);
+        avatar.setFetterExp(10);
+        GameData.getAvatarFetterLevelDataMap().put(2, JSON.fromJson(
+                "{\"fetterLevel\":2,\"needExp\":100}",
+                emu.grasscutter.data.excels.avatar.AvatarFetterLevelData.class));
+        player.packets.clear();
+        route(29562, msg("HEAHGENCGDP"));
+        var result = reply(PacketHomeResourceTakeFetterExpRsp.class, 7185, "LLOHCMKDHIM");
+        assertEquals(0, field(result, 6));
+        assertEquals(0, field((Message) field(result, 14), 6));
+        assertEquals(19, avatar.getFetterExp());
+        assertEquals(0, home.getStoredFetterExp());
+        assertEquals(1, avatar.saves);
+    }
+
+    private DynamicMessage suiteGift(int avatarId) throws Exception {
+        player.packets.clear();
+        route(27226, msg("HNGDAFOPBJP", 4, 17, 10, avatarId));
+        return reply(PacketHomeAvatarRewardEventGetRsp.class, 24101, "GLDOEIJAPJO");
+    }
+
+    @Test
+    void giftSetCompletionIsSentOnlyAfterAValidClaim() throws Exception {
+        var home = setupHome();
+        var world = allocate(HomeWorld.class);
+        var module = allocate(HomeModuleManager.class);
+        set(world, World.class, "host", player);
+        set(world, HomeWorld.class, "moduleManager", module);
+        set(module, HomeModuleManager.class, "homeOwner", player);
+        set(module, HomeModuleManager.class, "home", home);
+        var event = new emu.grasscutter.game.home.suite.event.HomeAvatarRewardEvent(
+                player, 17, 101, 10000059, 31, 1011);
+        set(module, HomeModuleManager.class, "rewardEvents", new ArrayList<>(List.of(event)));
+        player.setCurHomeWorld(world);
+        assertNotEquals(0, field(suiteGift(10000003), 2));
+        fullBag();
+        assertNotEquals(0, field(suiteGift(10000059), 2));
+        assertFalse(home.isRewardEventFinished(17));
+        assertEquals(0, player.inventory.granted);
+        player.inventory.createInventoryTab(ItemType.ITEM_MATERIAL, new MaterialInventoryTab(1));
+        var response = suiteGift(10000059);
+        assertEquals(0, field(response, 2));
+        assertEquals(17, field(response, 3));
+        assertEquals(1, ((List<?>) field(response, 14)).size());
+        assertEquals(List.of(17), field(reply(PacketHomeAvatarAllFinishRewardNotify.class, 29182, "OENEIEHLNCA"), 7));
+        assertTrue(home.isRewardEventFinished(17));
+        assertNotEquals(0, field(suiteGift(10000059), 2));
+        assertEquals(5, player.inventory.granted);
+    }
+
+    private SavedHomeV60 furniture() throws Exception {
+        var home = setupHome();
+        var data = JSON.fromJson("{\"id\":360101,\"itemType\":\"ITEM_FURNITURE\",\"stackLimit\":99}",
+                ItemData.class);
+        data.onLoad();
+        GameData.getItemDataMap().put(360101, data);
+        GameData.getFurnitureMakeConfigDataMap().put(38, JSON.fromJson(
+                "{\"configID\":38,\"furnitureItemID\":360101,\"count\":1,\"exp\":60}",
+                FurnitureMakeConfigData.class));
+        home.getFurnitureMakeSlotItemList().add(FurnitureMakeSlotItem.of()
+                .index(4).makeId(38).beginTime(1).durTime(3600).build());
+        home.getFurnitureMakeSlotItemList().add(FurnitureMakeSlotItem.of()
+                .index(5).makeId(38).beginTime(Integer.MAX_VALUE).durTime(3600).build());
+        return home;
+    }
+
+    private DynamicMessage takeFurniture(int index, int recipe) throws Exception {
+        player.packets.clear();
+        route(24009, msg("OKMOPOOHBJJ", 4, index, 10, recipe));
+        return reply(PacketTakeFurnitureMakeRsp.class, 3118, "IBCMFPIMPBF");
+    }
+
+    private DynamicMessage takeAllFurniture() throws Exception {
+        player.packets.clear();
+        route(1250, msg("PEJBFKDGFCK"));
+        return reply(PacketTakeFurnitureMakeAllRsp.class, 2686, "COMOLPGLAPM");
+    }
+
+    @Test
+    void unfinishedOrMismatchedFurnitureCannotBeClaimed() throws Exception {
+        var home = furniture();
+        assertNotEquals(0, field(takeFurniture(5, 38), 14));
+        assertNotEquals(0, field(takeFurniture(4, 99), 14));
+        assertEquals(2, home.getFurnitureMakeSlotItemList().size());
+        var result = takeFurniture(4, 38);
+        assertEquals(0, field(result, 14));
+        assertEquals(38, field(result, 5));
+        assertEquals(360101, field((Message) ((List<?>) field(result, 12)).get(0), 1));
+        assertEquals(60, home.getExp());
+        assertNotEquals(0, field(takeFurniture(4, 38), 14));
+        assertEquals(1, player.inventory.granted);
+        assertEquals(5, home.getFurnitureMakeSlotItemList().get(0).getIndex());
+    }
+
+    @Test
+    void furnitureAllKeepsUnfinishedSlotsAndOnlyCountsFirstCraftOnce() throws Exception {
+        var home = furniture();
+        home.getFurnitureMakeSlotItemList().add(FurnitureMakeSlotItem.of()
+                .index(6).makeId(38).beginTime(1).durTime(3600).build());
+        var result = takeAllFurniture();
+        assertEquals(0, field(result, 9));
+        assertEquals(List.of(38, 38), field(result, 6));
+        assertEquals(2, ((List<?>) field(result, 2)).size());
+        var remaining = (List<?>) field((Message) field(result, 14), 15);
+        assertEquals(1, remaining.size());
+        assertEquals(5, field((Message) remaining.get(0), 8));
+        assertEquals(2, player.inventory.granted);
+        assertEquals(60, home.getExp());
+        assertNotEquals(0, field(takeAllFurniture(), 9));
+        assertEquals(2, player.inventory.granted);
+    }
+
+    @Test
+    void furnitureFullBagLeavesQueueAndFirstCraftAvailable() throws Exception {
+        var home = furniture();
+        player.inventory.createInventoryTab(ItemType.ITEM_FURNITURE, new MaterialInventoryTab(0));
+        assertNotEquals(0, field(takeFurniture(4, 38), 14));
+        assertNotEquals(0, field(takeAllFurniture(), 9));
+        assertEquals(2, home.getFurnitureMakeSlotItemList().size());
+        assertTrue(home.getCompletedFurnitureRecipes().isEmpty());
+        assertEquals(0, player.inventory.granted);
+    }
+
+    @Test
+    void mailReportsOriginalCountsEvenWhenFirstAttachmentBecomesTheStack() throws Exception {
+        mail(5, false);
+        mail(7, false);
+        player.inventory = new TestInventory(player) {
+            @Override public synchronized void addItems(Collection<GameItem> items, ActionReason reason) {
+                super.addItems(items, reason);
+                items.iterator().next().setCount(granted);
+            }
+        };
+        var attachments = (List<?>) field(claimMail(List.of(0, 1)), 11);
+        assertEquals(5, field((Message) attachments.get(0), 2));
+        assertEquals(7, field((Message) attachments.get(1), 2));
+        assertEquals(12, player.inventory.granted);
+    }
+
+    @Test
+    void multipleWeaponsReceiveIndependentSlotsAndQuantities() {
+        var weapon = JSON.fromJson("{\"id\":11501,\"itemType\":\"ITEM_WEAPON\"}", ItemData.class);
+        weapon.onLoad();
+        GameData.getItemDataMap().put(11501, weapon);
+        reward(102, 11501, 2);
+        var items = RewardGrant.resolve(102);
+        assertEquals(2, items.size());
+        assertNotSame(items.get(0), items.get(1));
+        assertTrue(items.stream().allMatch(item -> item.getCount() == 1));
+        player.inventory.createInventoryTab(ItemType.ITEM_WEAPON, new EquipInventoryTab(1));
+        assertFalse(RewardGrant.tryGrant(player.inventory, items, ActionReason.MailAttachment));
+        assertEquals(0, player.inventory.granted);
+    }
+
+    @Test
+    void oversizedBatchLeavesAllMailAvailable() throws Exception {
+        var first = mail(Integer.MAX_VALUE, false);
+        var second = mail(1, false);
+        assertNotEquals(0, field(claimMail(List.of(0, 1)), 6));
+        assertFalse(first.isAttachmentGot);
+        assertFalse(second.isAttachmentGot);
+        assertEquals(0, player.inventory.granted);
     }
 
     Mail mail(int count, boolean expired) {

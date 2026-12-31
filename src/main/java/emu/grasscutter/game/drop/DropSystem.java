@@ -88,28 +88,21 @@ public final class DropSystem extends BaseGameSystem {
         var table = dropTable.get(fallback == null ? dropId : fallback.tableId());
         if (table == null) return List.of();
 
-        var counts = new LinkedHashMap<Integer, Integer>();
+        var counts = new LinkedHashMap<Integer, Long>();
         rollDrop(
                 table,
                 rolls,
                 (id, amount) -> {
                     int itemId = fallback == null ? id : fallback.itemId().applyAsInt(id);
-                    counts.merge(itemId, amount, Integer::sum);
+                    counts.merge(itemId, (long) amount, Long::sum);
                 });
 
-        List<GameItem> items = new ArrayList<>();
+        var items = new ArrayList<GameItem>();
         for (var entry : counts.entrySet()) {
-            var data = GameData.getItemDataMap().get(entry.getKey().intValue());
-            if (data == null) {
-                Grasscutter.getLogger().error("Missing item {} in reward drop {}", entry.getKey(), dropId);
+            if (entry.getValue() > Integer.MAX_VALUE
+                    || !RewardGrant.append(items, entry.getKey(), entry.getValue().intValue())) {
+                Grasscutter.getLogger().error("Invalid item {} in reward drop {}", entry.getKey(), dropId);
                 return List.of();
-            }
-            // Equipment is identified by GUID. Even identical rolls need independent
-            // instances for stat generation, inventory capacity and the reward packet.
-            if (data.isEquip()) {
-                for (int i = 0; i < entry.getValue(); i++) items.add(new GameItem(data, 1));
-            } else {
-                items.add(new GameItem(data, entry.getValue()));
             }
         }
         return items;
@@ -165,11 +158,7 @@ public final class DropSystem extends BaseGameSystem {
     /** Resolve the drop before payment so a missing table can fall back without charging twice. */
     public List<GameItem> rollBossChestDrop(String dropTag, Player player) {
         int dropId = queryDropData(dropTag, bossLevel[player.getWorldLevel()], chestReward);
-        var dropData = dropTable.get(dropId);
-        if (dropData == null) return List.of();
-        List<GameItem> items = new ArrayList<>();
-        processDrop(dropData, 1, items);
-        return items;
+        return rollRewardDrop(dropId);
     }
 
     private void processDrop(DropTableData dropData, int count, List<GameItem> items) {

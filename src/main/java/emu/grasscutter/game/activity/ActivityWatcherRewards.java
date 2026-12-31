@@ -20,8 +20,9 @@ public final class ActivityWatcherRewards {
     public static Result claim(Player player, int activityId, Collection<Integer> requested) {
         var manager = player.getActivityManager();
         var data = manager.getPlayerActivityDataMap().get(activityId);
+        if (data == null) return Result.error(Retcode.RET_FAIL);
         var info = manager.getInfoProtoByActivityId(activityId); // Also reconciles v36 saved scores.
-        if (data == null || data.getWatcherInfoMap() == null || info == null || info.getIsFinished()
+        if (data.getWatcherInfoMap() == null || info == null || info.getIsFinished()
                 || !manager.isActivityActive(activityId)) {
             return Result.error(Retcode.RET_FAIL);
         }
@@ -38,9 +39,9 @@ public final class ActivityWatcherRewards {
                 }
                 var metadata = watcher.getMetadata();
                 var reward = metadata == null ? null : GameData.getRewardDataMap().get(metadata.getRewardID());
-                if (reward == null || reward.getRewardItemList() == null) return Result.error(Retcode.RET_SVR_ERROR);
+                if (reward == null || reward.getRewardItemList() == null || reward.getRewardItemList().isEmpty()) return Result.error(Retcode.RET_SVR_ERROR);
                 for (var item : reward.getRewardItemList()) {
-                    if (item.getItemId() <= 0 || item.getCount() <= 0) continue;
+                    if (item == null || item.getItemId() <= 0 || item.getCount() <= 0) return Result.error(Retcode.RET_SVR_ERROR);
                     if (!GameData.getItemDataMap().containsKey(item.getItemId())) {
                         return Result.error(Retcode.RET_SVR_ERROR);
                     }
@@ -49,13 +50,14 @@ public final class ActivityWatcherRewards {
                 }
             }
             if (totals.isEmpty()) return Result.error(Retcode.RET_SVR_ERROR);
-            var allItems = totals.entrySet().stream()
-                    .map(entry -> new GameItem(entry.getKey(), entry.getValue())).toList();
+            var allItems = new ArrayList<GameItem>();
+            for (var entry : totals.entrySet())
+                if (!RewardGrant.append(allItems, entry.getKey(), entry.getValue())) return Result.error(Retcode.RET_SVR_ERROR);
             // Starsail Coins are activity currency, rather than an ordinary pack item.
             var inventoryItems = allItems.stream()
                     .filter(item -> activityId != 2032 || item.getItemId() != 176).toList();
             synchronized (player.getInventory()) {
-                if (!canReceive(player.getInventory(), inventoryItems)) {
+                if (!InventoryCapacity50.canReceive(player.getInventory(), inventoryItems)) {
                     return Result.error(Retcode.RET_ITEM_EXCEED_LIMIT);
                 }
                 if (activityId == 2032 && totals.containsKey(176)
@@ -82,22 +84,5 @@ public final class ActivityWatcherRewards {
             return new Result(Retcode.RET_SUCC, List.copyOf(ids),
                     allItems.stream().map(GameItem::toItemParam).toList());
         }
-    }
-
-    static boolean canReceive(Inventory inventory, List<GameItem> items) {
-        var newSlots = new HashMap<InventoryTab, Integer>();
-        for (var item : items) {
-            var type = item.getItemType();
-            if (type == ItemType.ITEM_VIRTUAL) continue;
-            var tab = inventory.getInventoryTab(type);
-            if (tab == null) return false;
-            long count = type == ItemType.ITEM_WEAPON || type == ItemType.ITEM_RELIQUARY
-                    ? item.getCount() : (long) tab.getItemCountById(item.getItemId()) + item.getCount();
-            if ((type == ItemType.ITEM_MATERIAL || type == ItemType.ITEM_FURNITURE)
-                    && count > item.getItemData().getInventoryStackLimit()) return false;
-            if (tab.getItemById(item.getItemId()) == null) newSlots.merge(tab, 1, Integer::sum);
-        }
-        return newSlots.entrySet().stream().allMatch(entry ->
-                (long) entry.getKey().getSize() + entry.getValue() <= entry.getKey().getMaxCapacity());
     }
 }

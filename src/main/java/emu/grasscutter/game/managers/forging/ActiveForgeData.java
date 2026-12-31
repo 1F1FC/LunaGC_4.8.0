@@ -15,10 +15,8 @@ public class ActiveForgeData {
     private boolean changed;
 
     public int getFinishedCount(int currentTime) {
-        int timeDelta = currentTime - this.startTime;
-        int finishedCount = timeDelta / this.forgeTime;
-
-        return Math.min(finishedCount, this.count);
+        if (forgeTime <= 0 || count <= 0 || currentTime <= startTime) return 0;
+        return (int) Math.min(((long) currentTime - startTime) / forgeTime, count);
     }
 
     public int getUnfinishedCount(int currentTime) {

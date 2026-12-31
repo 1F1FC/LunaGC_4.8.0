@@ -27,7 +27,15 @@ public class GadgetChest extends GadgetContent {
         super(gadget);
     }
 
-    /** Shared by scripted boss drops, legacy rewards and ley line blossoms. */
+    /** Keep the inventory capacity check, resin payment and drop grant together. */
+    public boolean claimDrops(Player player, List<GameItem> rewards, boolean condensed) {
+        synchronized (player.getInventory()) {
+            if (!payRewardCost(player, rewards, condensed)) return false;
+            player.getInventory().addItems(rewards, ActionReason.OpenWorldBossChest);
+            return true;
+        }
+    }
+
     public boolean payRewardCost(Player player, List<GameItem> rewards, boolean condensed) {
         Retcode error;
         if (rewards.isEmpty()) {
@@ -36,23 +44,44 @@ public class GadgetChest extends GadgetContent {
             error = Retcode.RET_ITEM_EXCEED_LIMIT;
         } else {
             var manager = player.getResinManager();
-            int cost = getGadget().getMetaGadget().boss_chest.resin;
+            var meta = getGadget().getMetaGadget();
+            if (meta == null || meta.boss_chest == null) return reject(player, Retcode.RET_SVR_ERROR);
+            int cost = meta.boss_chest.resin;
             if (condensed ? cost == 20 && manager.useCondensedResin(1) : manager.useResin(cost)) {
                 return true;
             }
             error = Retcode.RET_RESIN_NOT_ENOUGH;
         }
-        player.sendPacket(new PacketGadgetInteractRsp(getGadget(), InteractType.INTERACT_TYPE_OPEN_CHEST,
-                InterOpType.INTER_OP_TYPE_FINISH, error));
-        return false;
+        return reject(player, error);
     }
 
     /**
      * @return Whether we should remove the gadget.
      */
-    public boolean onInteract(Player player, GadgetInteractReq req) {
-        // If bigWorldScript enabled,use new drop system.
-        if (Grasscutter.getConfig().server.game.enableScriptInBigWorld) {
+    public boolean reject(Player player, Retcode result) {
+        player.sendPacket(new PacketGadgetInteractRsp(getGadget(), InteractType.INTERACT_TYPE_OPEN_CHEST,
+                InterOpType.INTER_OP_TYPE_FINISH, result));
+        return false;
+    }
+
+    private boolean interacting;
+    private boolean consumed;
+
+    @Override
+    public synchronized boolean onInteract(Player player, GadgetInteractReq req) {
+        if (consumed || interacting) return reject(player, Retcode.RET_GADGET_STATUE_OPENED);
+        interacting = true;
+        try {
+            consumed = open(player, req);
+            return consumed;
+        } finally {
+            interacting = false;
+        }
+    }
+
+    private boolean open(Player player, GadgetInteractReq req) {
+        // A legacy chest may only have a JSON type and no scene script.
+        if (Grasscutter.getConfig().server.game.enableScriptInBigWorld && getGadget().getMetaGadget() != null) {
             SceneGadget chest = getGadget().getMetaGadget();
             DropSystem dropSystem = player.getServer().getDropSystem();
             if (chest.boss_chest != null && chest.drop_tag != null) {
@@ -71,8 +100,7 @@ public class GadgetChest extends GadgetContent {
                 // respawn.
                 var rewards = dropSystem.rollBossChestDrop(chest.drop_tag, player);
                 if (!rewards.isEmpty()) {
-                    if (!payRewardCost(player, rewards, false)) return false;
-                    player.getInventory().addItems(rewards, ActionReason.OpenWorldBossChest);
+                    if (!claimDrops(player, rewards, false)) return false;
                     player.sendPacket(new PacketGadgetAutoPickDropInfoNotify(rewards));
                     player
                             .getBattlePassManager()
@@ -93,7 +121,7 @@ public class GadgetChest extends GadgetContent {
             } else {
                 // Normal chest drop
                 // only the owner of the world can open chests.
-                if (player != player.getWorld().getHost()) return false;
+                if (player != player.getWorld().getHost()) return reject(player, Retcode.RET_FAIL);
                 boolean status = false;
                 if (chest.drop_tag != null) {
                     status = dropSystem.handleChestDrop(chest.drop_tag, chest.level, getGadget());
@@ -137,7 +165,7 @@ public class GadgetChest extends GadgetContent {
                     .warn(
                             "Could not found the handler of this type of Chests {}",
                             getGadget().getGadgetData().getJsonName());
-            return false;
+            return reject(player, Retcode.RET_SVR_ERROR);
         }
 
         if (req.getOpType() == InterOpType.INTER_OP_TYPE_START && handler.isTwoStep()) {

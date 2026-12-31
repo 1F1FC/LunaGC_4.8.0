@@ -252,6 +252,11 @@ class WorldInteractionV76Test {
         }
 
         @Override
+        public void addItems(Collection<GameItem> items, ActionReason reason) {
+            items.forEach(x -> granted.merge(x.getItemId(), x.getCount(), Integer::sum));
+        }
+
+        @Override
         public void addItemParamDatas(Collection<ItemParamData> items, ActionReason reason) {
             items.forEach(x -> granted.merge(x.getId(), x.getCount(), Integer::sum));
         }
@@ -315,6 +320,7 @@ class WorldInteractionV76Test {
         player.areas = new HashMap<>();
         player.packets = new ArrayList<>();
         player.inventory = allocate(TestInventory.class);
+        set(player.inventory, emu.grasscutter.game.player.BasePlayerManager.class, "player", player);
         player.inventory.tab = new TestTab();
         player.inventory.tab.items = new HashMap<>();
         player.inventory.granted = new HashMap<>();

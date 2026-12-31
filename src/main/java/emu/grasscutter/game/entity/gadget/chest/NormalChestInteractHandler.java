@@ -23,7 +23,7 @@ public class NormalChestInteractHandler implements ChestInteractHandler {
         // Invoke open chest event.
         var event = new PlayerOpenChestEvent(player, chest, this.chestReward);
         event.call();
-        if (event.isCanceled()) return true;
+        if (event.isCanceled()) return chest.reject(player, emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_FAIL);
 
         player.earnExp(chestReward.getAdvExp());
         player.getInventory().addItem(201, chestReward.getResin());

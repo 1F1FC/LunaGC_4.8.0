@@ -1,8 +1,8 @@
 package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.data.GameData;
-import emu.grasscutter.data.common.ItemParamData;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.inventory.*;
 import emu.grasscutter.game.props.ActionReason;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.TakePlayerLevelRewardReqOuterClass.TakePlayerLevelRewardReq;
@@ -27,18 +27,18 @@ public class HandlerTakePlayerLevelRewardReq extends PacketHandler {
                 return;
             }
             int rewardId = levelData.getRewardId();
-            var reward = GameData.getRewardDataMap().get(rewardId);
-            if (rewardId == 0 || reward == null || reward.getRewardItemList() == null
-                    || reward.getRewardItemList().stream().anyMatch(item ->
-                            !GameData.getItemDataMap().containsKey(item.getItemId()))) {
+            var items = RewardGrant.resolve(rewardId);
+            if (items == null) {
                 session.send(new PacketTakePlayerLevelRewardRsp(level, 0, Retcode.RET_SVR_ERROR));
                 return;
             }
-            var items=reward.getRewardItemList().stream().map(emu.grasscutter.game.inventory.GameItem::new).toList();
-            if(!emu.grasscutter.game.inventory.InventoryCapacity50.canReceive(pl.getInventory(),items)) {
-                session.send(new PacketTakePlayerLevelRewardRsp(level,0,Retcode.RET_ITEM_EXCEED_LIMIT));return;
+            synchronized (pl.getInventory()) {
+                if (!InventoryCapacity50.canReceive(pl.getInventory(), items)) {
+                    session.send(new PacketTakePlayerLevelRewardRsp(level, 0, Retcode.RET_ITEM_EXCEED_LIMIT));
+                    return;
+                }
+                pl.getInventory().addItems(items, ActionReason.PlayerUpgradeReward);
             }
-            pl.getInventory().addItemParamDatas(reward.getRewardItemList(), ActionReason.PlayerUpgradeReward);
             rewardedLevels.add(level);
             pl.save();
             session.send(new PacketPlayerLevelRewardUpdateNotify(rewardedLevels));

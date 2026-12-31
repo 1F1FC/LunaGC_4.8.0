@@ -13,6 +13,7 @@ import emu.grasscutter.game.props.*;
 import emu.grasscutter.game.props.ItemUseAction.UseItemParams;
 import emu.grasscutter.game.quest.Aranyaka48;
 import emu.grasscutter.game.quest.enums.QuestContent;
+import emu.grasscutter.net.proto.ItemHintOuterClass.ItemHint;
 import emu.grasscutter.net.proto.ItemParamOuterClass.ItemParam;
 import emu.grasscutter.server.event.player.PlayerObtainItemEvent;
 import emu.grasscutter.server.packet.send.*;
@@ -198,11 +199,13 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
 
     private void addItems(Collection<GameItem> items, ActionReason reason, boolean catalogGrant) {
         List<GameItem> changedItems = new ArrayList<>();
+        List<ItemHint> hints = reason == null ? null : new ArrayList<>(items.size());
         for (var item : items) {
             if (item.getItemId() == 0) continue;
-            GameItem result = null;
-
-            result = putItem(item, catalogGrant);
+            var result = putItem(item, catalogGrant);
+            // The first received material may now be the live stack. Freeze its quantity
+            // before another entry can grow the same stack in this batch.
+            if (hints != null) hints.add(item.toItemHintProto());
 
             if (result != null) {
                 this.triggerAddItemEvents(result);
@@ -218,9 +221,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (changedItems.stream().anyMatch(item -> item.getItemId() == Aranyaka48.ITEM_ID)) {
             Aranyaka48.onObtained(getPlayer());
         }
-        if (reason != null) {
-            getPlayer().sendPacket(new PacketItemAddHintNotify(items, reason));
-        }
+        if (hints != null) getPlayer().sendPacket(new PacketItemAddHintNotify(reason, hints));
     }
 
     /**
@@ -347,6 +348,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         } else if (data.isUseOnGain()) {
             var params = new UseItemParams(this.player, data.getUseTarget());
             params.usedItemId = data.getId();
+            params.count = item.getCount();
             this.player.getServer().getInventorySystem().useItemDirect(data, params);
             return null;
         }
@@ -454,8 +456,13 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                                                     this.player, avatar, count * (this.player.isInMultiplayer() ? 2 : 1)));
             case 107 -> // Legendary Key
             this.player.addLegendaryKey(count);
-            case 121 -> // Home exp
-            this.player.getHome().addExp(this.player, count);
+            case 121 -> {
+                var home = this.player.getHome();
+                if (home != null) {
+                    home.addExp(this.player, count);
+                    home.save();
+                }
+            }
             case 201 -> // Primogem
             this.player.setPrimogems(this.player.getPrimogems() + count);
             case 202 -> // Mora

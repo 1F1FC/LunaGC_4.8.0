@@ -9,29 +9,19 @@ public class PacketHomeResourceNotify extends BasePacket {
     public PacketHomeResourceNotify(Player player) {
         super(PacketOpcodes.HomeResourceNotify);
 
+        this.setData(HomeResourceNotifyOuterClass.HomeResourceNotify.newBuilder()
+                .setFetterExp(snapshot(player, false)).setHomeCoin(snapshot(player, true)));
+    }
+
+    static HomeResource snapshot(Player player, boolean coin) {
         var home = player.getHome();
-        var level = home.getLevel();
-
-        HomeResource coin =
-                HomeResource.newBuilder()
-                        .setNextRefreshTime(home.getNextUpdateTime())
-                        .setStoreLimit(home.getMaxCoin(level))
-                        .setStoreValue(home.getStoredCoin())
-                        .build();
-
-        HomeResource fetter =
-                HomeResource.newBuilder()
-                        .setNextRefreshTime(home.getNextUpdateTime())
-                        .setStoreLimit(home.getMaxFetter(level))
-                        .setStoreValue(home.getStoredFetterExp())
-                        .build();
-
-        var notify =
-                HomeResourceNotifyOuterClass.HomeResourceNotify.newBuilder()
-                        .setFetterExp(fetter)
-                        .setHomeCoin(coin)
-                        .build();
-
-        this.setData(notify);
+        if (home == null) return HomeResource.getDefaultInstance();
+        synchronized (home) {
+            return HomeResource.newBuilder()
+                    .setNextRefreshTime(home.getNextUpdateTime())
+                    .setStoreLimit(coin ? home.getMaxCoin(home.getLevel()) : home.getMaxFetter(home.getLevel()))
+                    .setStoreValue(coin ? home.getStoredCoin() : home.getStoredFetterExp())
+                    .build();
+        }
     }
 }

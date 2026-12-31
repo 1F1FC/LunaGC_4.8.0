@@ -11,7 +11,12 @@ public class ExpeditionRewardDataList {
     public List<GameItem> getRewards() {
         List<GameItem> rewards = new ArrayList<>();
         if (expeditionRewardData != null) {
-            expeditionRewardData.forEach(data -> rewards.add(data.getReward()));
+            for (var row : expeditionRewardData) {
+                if (row == null || row.getMinCount() <= 0 || row.getMaxCount() < row.getMinCount()
+                        || !emu.grasscutter.game.inventory.RewardGrant.append(rewards, row.getItemId(),
+                                emu.grasscutter.utils.Utils.randomRange(row.getMinCount(), row.getMaxCount())))
+                    return List.of();
+            }
         }
         return rewards;
     }
