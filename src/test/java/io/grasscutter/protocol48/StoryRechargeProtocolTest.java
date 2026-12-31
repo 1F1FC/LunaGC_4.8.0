@@ -455,10 +455,17 @@ class StoryRechargeProtocolTest {
         var levels = (List<Message>) field((Message) field(activity(day, true), 2025), 6);
         assertEquals(6, levels.size());
         for (int i = 0; i < 6; i++) {
-            assertEquals(i + 1, field(levels.get(i), 1));
-            assertEquals(i < day, field(levels.get(i), 4));
-            assertEquals(0, field(levels.get(i), 2));
-            assertEquals(false, field(levels.get(i), 5));
+            var level = levels.get(i);
+            assertEquals(i + 1, field(level, 1));
+            assertEquals(i < day, field(level, 4));
+            assertEquals(0, field(level, 2));
+            assertEquals(false, field(level, 5));
+            // getField alone returns a default message even if the client would get null.
+            assertTrue(level.hasField(level.getDescriptorForType().findFieldByNumber(15)),
+                    "Missing Recharge Disk build for level " + (i + 1));
+            var build = (Message) field(level, 15);
+            assertEquals(0, field(build, 5), "No difficulty saved yet");
+            assertEquals(List.of(), field(build, 6), "No team saved yet");
         }
     }
 

@@ -3,6 +3,7 @@ package emu.grasscutter.net.proto48;
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 
 import com.google.gson.Gson;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -72,7 +73,10 @@ public final class RechargeDiskDetails48 {
         boolean active = begin > 0 && now >= number(info, 15) && now < number(info, 3) && number(info, 13) == 0;
         var levels = UnknownFieldSet.Field.newBuilder();
         for (var level : CONFIG.levels) {
-            var entry = UnknownFieldSet.newBuilder().addField(1, integer(level.levelId));
+            // 4.8 reads the build's difficulty on entry and iterates its teams on exit.
+            // An explicit empty build keeps the default difficulty and no saved team.
+            var entry = UnknownFieldSet.newBuilder().addField(1, integer(level.levelId))
+                    .mergeLengthDelimitedField(15, ByteString.EMPTY);
             if (active && day >= level.openDay && !GAME_OPTIONS.questing.enabled) entry.addField(4, integer(1));
             levels.addLengthDelimited(entry.build().toByteString());
         }
