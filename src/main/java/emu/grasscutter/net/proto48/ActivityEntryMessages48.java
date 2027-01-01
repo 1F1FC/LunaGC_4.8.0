@@ -61,6 +61,9 @@ public final class ActivityEntryMessages48 {
             case "CurrentGalleryScoreBoardNotify" -> 20458; // KLGMLEEMDCB
             case "FairyTalesCurrentSettleNotify" -> 7492; // MDKNOENPGIA
             case "EnterOceanCurrentNotify" -> 1808; // KEPDBNBBODH
+            case "InterruptGalleryReq" -> 28126; // GPMIBGCBGMP
+            case "PhotoActivityClientViewReq" -> 21751; // PPDHEIPECPD
+            case "PhotoActivityClientViewRsp" -> 26089; // NOAENGJJGGP
             case "RoleCombatGalleryStartNotify" -> 29611;
             case "RoleCombatGalleryStopNotify" -> 988;
             case "RoleCombatGetFriendRentAvatarRsp" -> 22757;
@@ -622,6 +625,17 @@ public final class ActivityEntryMessages48 {
                 new TheatrePacket(
                         "RoleCombatStartGalleryRsp", UnknownFieldSet.newBuilder().addField(9, number(result))));
         Grasscutter.getLogger().info("[RoleCombat] Start gallery 23525 -> 27938, result={}", result);
+    }
+
+    public static void viewPhoto(Player player, byte[] payload) throws IOException {
+        var ids = UnknownFieldSet.parseFrom(payload).getField(13).getVarintList();
+        long id = ids.size() == 1 ? ids.get(0) : 0;
+        var manager = player.getActivityManager();
+        boolean ok = id > 0 && id <= Integer.MAX_VALUE && manager != null && manager.viewPhoto((int) id);
+        var response = UnknownFieldSet.newBuilder();
+        if (id > 0 && id <= Integer.MAX_VALUE) response.addField(14, number(id));
+        if (!ok) response.addField(9, number(emu.grasscutter.net.proto.RetcodeOuterClass.Retcode.RET_SVR_ERROR_VALUE));
+        player.sendPacket(new TheatrePacket("PhotoActivityClientViewRsp", response));
     }
 
     public static void galleryStarted(Player player, int gallery) {

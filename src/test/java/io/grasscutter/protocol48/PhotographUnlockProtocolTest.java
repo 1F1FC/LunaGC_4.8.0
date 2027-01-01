@@ -83,6 +83,7 @@ class PhotographUnlockProtocolTest {
     @BeforeEach void setup()throws Exception{
         assertNotNull(Grasscutter.getConfig());
         originalQuesting = GAME_OPTIONS.questing.enabled;
+        GAME_OPTIONS.questing.enabled = true;
         var field=ActivityManager.class.getDeclaredField("activityConfigItemMap");field.setAccessible(true);
         configs=(Map<Integer,ActivityConfigItem>)field.get(null);oldConfigs=new HashMap<>(configs);configs.clear();
         oldGroups=new HashMap<>(GameData.getActivityCondGroupMap());
@@ -177,6 +178,26 @@ class PhotographUnlockProtocolTest {
             assertTrue(row.getUnknownFields().asMap().isEmpty());
         }
     }
+    @Test void missingObjectivesAreShownWithoutResettingAlreadyClaimedRewards() throws Exception {
+        GAME_OPTIONS.questing.enabled = false;
+        data.getWatcherInfoMap().put(15201008, PlayerActivityData.WatcherInfo.of()
+                .watcherId(15201008).curProgress(1).totalProgress(1).isTakenReward(true).build());
+        var reply = UnknownFieldSet.parseFrom(Protocol48.outbound("ActivityInfo",
+                player.activities.getInfoProtoByActivityId(5201).toByteArray()));
+        var rows = reply.getField(9).getLengthDelimitedList();
+        assertEquals(14, rows.size());
+        var ids = new HashSet<Long>();
+        for (var bytes : rows) {
+            var row = UnknownFieldSet.parseFrom(bytes);
+            long id = row.getField(4).getVarintList().get(0);
+            assertTrue(id >= 15201001 && id <= 15201014 && ids.add(id));
+            assertEquals(List.of(1L), row.getField(5).getVarintList());
+            assertEquals(id == 15201008, row.hasField(11));
+            assertEquals(id == 15201008, row.hasField(15));
+        }
+        assertEquals(1, data.getWatcherInfoMap().size());
+    }
+
     @Test void unfinishedEventDoesNotPublishOpenPhotoPositions()throws Exception{
         finished(39604);var rows=(List<?>)field((Message)field(info(),760),10);
         assertEquals(14,rows.size());for(var row:rows)assertEquals(false,field((Message)row,12));
@@ -202,19 +223,80 @@ class PhotographUnlockProtocolTest {
             assertTrue(bundle.getUnknownFields().asMap().isEmpty());
         }
     }
-    @Test void partialNavigationDoesNotInventWorktopCoordinates() throws Exception {
+    private List<?> queriedPositions() throws Exception {
+        var response = Protocol48.outbound(player.packets.get(player.packets.size() - 1));
+        assertEquals(3006, response.getOpcode());
+        var activity = UnknownFieldSet.parseFrom(response.getData()).getField(1).getLengthDelimitedList().get(0);
+        var info = DynamicMessage.parseFrom(NATIVE.findMessageTypeByName("PPEILGPDKBG"), activity);
+        return (List<?>) field((Message) field(info, 760), 10);
+    }
+
+    @Test void eachOpenPhotoPointsToTheSameMapCenterInBothNativePackets() throws Exception {
         finished(39604); finished(7451401);
         query(5201);
-        for (var value : bundles()) {
-            var bundle = (Message) value;
-            assertFalse(bundle.hasField(bundle.getDescriptorForType().findFieldByNumber(10)));
+        var markers = bundles();
+        var rows = queriedPositions();
+        assertEquals(14, rows.size());
+        assertEquals(14, markers.size());
+        float[][] expectedXZ = {
+            {1911, -1375}, {1457, 5499}, {1991, -555}, {3283, 3338}, {-665, 1988}, {2431, 4693},
+            {1792, 789}, {2643, 3915}, {-3006, -4024}, {2962, 5053}, {-1083, 3144}, {2155, 4492},
+            {-1824, 2485}, {3733, 3032}
+        };
+        for (int i = 0; i < rows.size(); i++) {
+            var row = (Message) rows.get(i);
+            var marker = (Message) markers.get(i);
+            assertEquals(29 + i, field(row, 7));
+            assertEquals(52010101 + (i / 2) * 100 + i % 2, field(marker, 14));
+            assertEquals(true, field(marker, 7), "Open pins must be visible before a gallery starts");
+            var center = (Message) field(marker, 10);
+            assertEquals(expectedXZ[i][0], (float) field(center, 1), 1f);
+            assertTrue((float) field(center, 2) > 0f);
+            assertEquals(expectedXZ[i][1], (float) field(center, 3), 1f);
+            assertEquals(center.toByteString(), ((Message) field(row, 11)).toByteString());
         }
-        var rows = (List<?>) field((Message) field(info(), 760), 10);
-        for (var value : rows) {
+    }
+
+    @Test void sandboxLoginAndPageHaveAllLocationsWithoutWritingQuestsOrChallenges() throws Exception {
+        GAME_OPTIONS.questing.enabled = false;
+        player.activities.sendActivityNavigation();
+        assertEquals(14, bundles().size());
+        player.packets.clear();
+        query(5201);
+        assertEquals(14, bundles().size());
+        assertTrue(((List<?>) field(info(), 14)).containsAll(List.of(5201001, 5201007, 5201008)));
+        for (var row : queriedPositions()) {
+            assertEquals(true, field((Message) row, 12));
+            assertFalse(((Message) field((Message) row, 11)).getAllFields().isEmpty());
+        }
+        assertTrue(player.quests.getMainQuests().isEmpty());
+        assertTrue(data.getWatcherInfoMap().isEmpty());
+    }
+
+    @Test void sandboxRespectsTheDayAndHidesClosedOrFutureDestinations() throws Exception {
+        GAME_OPTIONS.questing.enabled = false;
+        config.setBeginTime(new Date(System.currentTimeMillis() - 3600000L));
+        config.setOpenTime(config.getBeginTime());
+        query(5201);
+        assertEquals(List.of(52010101, 52010102), bundleIds());
+        var rows = queriedPositions();
+        assertEquals(14, rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            var row = (Message) rows.get(i);
+            assertEquals(i < 2, field(row, 12));
+            assertEquals(i < 2, row.hasField(row.getDescriptorForType().findFieldByNumber(11)));
+        }
+        player.packets.clear();
+        config.setCloseTime(new Date(1));
+        query(5201);
+        assertTrue(bundles().isEmpty());
+        for (var value : queriedPositions()) {
             var row = (Message) value;
+            assertEquals(false, field(row, 12));
             assertFalse(row.hasField(row.getDescriptorForType().findFieldByNumber(11)));
         }
     }
+
     @Test void loginNavigationDoesNotRequireThePlayerManagerFieldToBeAssignedYet() throws Exception {
         finished(39604); finished(7451401);
         var manager = player.activities;
@@ -278,6 +360,11 @@ class PhotographUnlockProtocolTest {
 
     // Both events use the same client-side GroupLink map, replaced by each CMD 23384.
     private ActivityConfigItem fairyTales(int day) {
+        player.activities.getPlayerActivityDataMap().remove(5201);
+        return fairyTalesWithPhotos(day);
+    }
+
+    private ActivityConfigItem fairyTalesWithPhotos(int day) {
         GAME_OPTIONS.questing.enabled = false;
         var fairy = new ActivityConfigItem();
         fairy.setActivityId(2032);
@@ -390,7 +477,7 @@ class PhotographUnlockProtocolTest {
     }
 
     @Test void eitherPageAndPhotoQuestRefreshKeepBothEventsInOneSnapshot() throws Exception {
-        fairyTales(6);
+        fairyTalesWithPhotos(6);
         finished(39604);
         finished(7451401);
         query(2032, 5201, 2032);
@@ -432,7 +519,7 @@ class PhotographUnlockProtocolTest {
     }
 
     @Test void aNewScheduleReplacesOldGiftBoxesAndRetainsOpenPhotoPoints() throws Exception {
-        var fairy = fairyTales(6);
+        var fairy = fairyTalesWithPhotos(6);
         finished(39604);
         finished(7451401);
         query(2032);

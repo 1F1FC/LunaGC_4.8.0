@@ -2,6 +2,7 @@ package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.quest.enums.QuestContent;
+import emu.grasscutter.game.world.PhotographScene48;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.SelectWorktopOptionReqOuterClass.SelectWorktopOptionReq;
 import emu.grasscutter.scripts.constants.EventType;
@@ -16,6 +17,7 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         SelectWorktopOptionReq req = SelectWorktopOptionReq.parseFrom(payload);
 
+        boolean accepted = true;
         try {
             var player = session.getPlayer();
             var scene = player.getScene();
@@ -23,6 +25,10 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
             GameEntity entity = scene.getEntityById(req.getGadgetEntityId());
 
             if (!(entity instanceof EntityGadget)) {
+                return;
+            }
+            if (entity instanceof PhotographScene48.Worktop photo) {
+                accepted = photo.select(player, req.getOptionId());
                 return;
             }
             scene.selectWorktopOptionWith(req);
@@ -38,7 +44,7 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
                             QuestContent.QUEST_CONTENT_WORKTOP_SELECT, entity.getConfigId(), req.getOptionId());
         } finally {
             // Always send packet
-            session.send(new PacketSelectWorktopOptionRsp(req.getGadgetEntityId(), req.getOptionId()));
+            session.send(new PacketSelectWorktopOptionRsp(req.getGadgetEntityId(), req.getOptionId(), accepted));
         }
     }
 }
