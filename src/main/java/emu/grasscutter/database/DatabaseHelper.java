@@ -17,6 +17,7 @@ import emu.grasscutter.game.home.GameHome;
 import emu.grasscutter.game.inventory.GameItem;
 import emu.grasscutter.game.mail.Mail;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.player.RedPointRecord;
 import emu.grasscutter.game.quest.GameMainQuest;
 import emu.grasscutter.game.world.SceneGroupInstance;
 import emu.grasscutter.utils.objects.Returnable;
@@ -235,6 +236,7 @@ public final class DatabaseHelper {
                     DatabaseManager.getGameDatabase().getCollection("gachas").deleteMany(eq("ownerId", uid));
                     DatabaseManager.getGameDatabase().getCollection("items").deleteMany(eq("ownerId", uid));
                     DatabaseManager.getGameDatabase().getCollection("quests").deleteMany(eq("ownerUid", uid));
+                    DatabaseManager.getGameDatabase().getCollection(RedPointRecord.COLLECTION).deleteOne(eq("_id", uid));
                     DatabaseManager.getGameDatabase()
                             .getCollection("battlepass")
                             .deleteMany(eq("ownerUid", uid));

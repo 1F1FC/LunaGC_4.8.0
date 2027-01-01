@@ -197,9 +197,17 @@ public class Avatar {
     }
 
     public void setOwner(Player player) {
+        setOwner(player, player.getNextGameGuid());
+    }
+
+    void setPermanentOwner(Player player) {
+        setOwner(player, player.getOwnedAvatarGuid(getAvatarId()));
+    }
+
+    private void setOwner(Player player, long guid) {
         this.owner = player;
         this.ownerId = player.getUid();
-        this.guid = player.getNextGameGuid();
+        this.guid = guid;
 
         if (this.getAvatarId() == player.getMainCharacterId()) {
             // Apply skill depot based on player resonance.

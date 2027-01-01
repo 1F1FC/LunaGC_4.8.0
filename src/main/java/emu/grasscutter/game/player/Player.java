@@ -50,6 +50,7 @@ import emu.grasscutter.net.proto.PlayerLocationInfoOuterClass.PlayerLocationInfo
 import emu.grasscutter.net.proto.ProfilePictureOuterClass.ProfilePicture;
 import emu.grasscutter.net.proto.PropChangeReasonOuterClass.PropChangeReason;
 import emu.grasscutter.net.proto.SocialDetailOuterClass.SocialDetail;
+import emu.grasscutter.net.proto48.RedPointMessages48;
 import emu.grasscutter.plugin.api.PlayerHook;
 import emu.grasscutter.scripts.ScriptLoader;
 import emu.grasscutter.scripts.data.SceneRegion;
@@ -156,7 +157,11 @@ public class Player implements PlayerHook, FieldFetch {
     @Getter @Setter private Map<Integer, Set<Integer>> unlockedScenePoints;
     @Getter @Setter private List<Integer> chatEmojiIdList;
 
-    @Transient private long nextGuid = 0;
+    // Owned avatars use the first slots, preserving the legacy login order on upgrade.
+    // Inventory, drops and trial characters must never consume a permanent slot.
+    private static final int OWNED_AVATAR_SLOTS = 0xffff;
+    private List<Integer> avatarGuidOrder = new ArrayList<>();
+    @Transient private long nextGuid = OWNED_AVATAR_SLOTS;
     @Transient @Getter @Setter private int peerId;
     @Transient private World world;  // Synchronized getter and setter
     @Transient @Getter @Setter private HomeWorld curHomeWorld;
@@ -459,7 +464,21 @@ public class Player implements PlayerHook, FieldFetch {
         this.id = id;
     }
 
-    public long getNextGameGuid() {
+    /** The client indexes checked talent levels by GUID, including after a restart. */
+    public synchronized long getOwnedAvatarGuid(int avatarId) {
+        int slot = avatarGuidOrder.indexOf(avatarId);
+        if (slot < 0) {
+            slot = avatarGuidOrder.size();
+            if (slot >= OWNED_AVATAR_SLOTS) throw new IllegalStateException("No free avatar GUID slots");
+            // Whole-player saves may be iterating the previous list on a database thread.
+            var updated = new ArrayList<>(avatarGuidOrder);
+            updated.add(avatarId);
+            avatarGuidOrder = updated;
+        }
+        return ((long) getUid() << 32) | (slot + 1L);
+    }
+
+    public synchronized long getNextGameGuid() {
         long nextId = ++this.nextGuid;
         return ((long) this.getUid() << 32) + nextId;
     }
@@ -1482,15 +1501,17 @@ public class Player implements PlayerHook, FieldFetch {
         this.getQuestManager().onTick();
     }
 
-    private synchronized void doDailyReset(boolean notifyResin) {
+    public boolean isDailyResetDue(LocalDate date) {
+        return date.isAfter(LocalDate.ofInstant(Instant.ofEpochSecond(getLastDailyReset()), ZoneId.systemDefault()));
+    }
+
+    private synchronized boolean doDailyReset(boolean notifyResin) {
         // Check if we should execute a daily reset on this tick.
         int currentTime = Utils.getCurrentSeconds();
 
         var currentDate = LocalDate.ofInstant(Instant.ofEpochSecond(currentTime), ZoneId.systemDefault());
-        var lastResetDate = LocalDate.ofInstant(Instant.ofEpochSecond(this.getLastDailyReset()), ZoneId.systemDefault());
-
-        if (!currentDate.isAfter(lastResetDate)) {
-            return;
+        if (!isDailyResetDue(currentDate)) {
+            return false;
         }
 
         // We should - now execute all the resetting logic we need.
@@ -1514,6 +1535,7 @@ public class Player implements PlayerHook, FieldFetch {
 
         // Done. Update last reset time.
         this.setLastDailyReset(currentTime);
+        return true;
     }
 
     public void resetSendPlayerLocTime() {
@@ -1522,9 +1544,9 @@ public class Player implements PlayerHook, FieldFetch {
 
     @PostLoad
     private void onLoad() {
-        this.getCodex().setPlayer(this);
+        if (this.getCodex() != null) this.getCodex().setPlayer(this);
         this.getProgressManager().setPlayer(this);
-        this.getTeamManager().setPlayer(this);
+        if (this.getTeamManager() != null) this.getTeamManager().setPlayer(this);
     }
 
     public void save() {
@@ -1540,6 +1562,9 @@ public class Player implements PlayerHook, FieldFetch {
         if (this.getCodex() == null) {
             this.codex = new PlayerCodex(this);
         }
+        // Some decoded saves still contain detached managers. Bind them before the
+        // inventory and avatar loaders run or scene setup cannot resolve the team.
+        if (this.teamManager.getPlayer() == null) onLoad();
         if (this.getProfile().getUid() == 0) {
             this.getProfile().syncWithCharacter(this);
         }
@@ -1603,7 +1628,7 @@ public class Player implements PlayerHook, FieldFetch {
         this.setProperty(PlayerProperty.PROP_IS_MP_MODE_AVAILABLE, 1, false);
 
         // Execute daily reset logic if this is a new day.
-        this.doDailyReset(false);
+        boolean firstLoginToday = this.doDailyReset(false);
 
         // Rewind active quests, and put the player to a rewind position it finds (if any) of an active quest
         getQuestManager().onLogin();
@@ -1612,10 +1637,11 @@ public class Player implements PlayerHook, FieldFetch {
         this.resinManager.onPlayerLogin();
 
         // Packets
-        session.send(new PacketPlayerDataNotify(this)); // Player data
+        session.send(new PacketPlayerDataNotify(this, firstLoginToday));
         session.send(new PacketStoreWeightLimitNotify());
         PacketPlayerStoreNotify.inventoryPackets(this.getInventory()).forEach(session::send);
         session.send(new PacketAvatarDataNotify(this));
+        session.send(RedPointMessages48.snapshot(RedPointRecord.load(getUid())));
 
         this.getProgressManager().onPlayerLogin();
 

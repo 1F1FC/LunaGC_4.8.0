@@ -367,7 +367,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                 // Duplicates cause problems
                 item.setCount(Math.max(item.getCount(), 1));
                 // Adds to inventory
-                this.putItem(item, tab);
+                this.putItem(item, tab, false);
                 // Set ownership and save to db
                 item.save();
                 return item;
@@ -406,7 +406,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         if (existing == null) {
             if (tab.getSize() >= tab.getMaxCapacity()) return null;
             item.setCount(Math.min(item.getCount(), item.getItemData().getInventoryStackLimit()));
-            this.putItem(item, tab);
+            this.putItem(item, tab, false);
             item.save();
             return item;
         }
@@ -419,11 +419,14 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
         return existing;
     }
 
-    private synchronized void putItem(GameItem item, InventoryTab tab) {
+    private synchronized void putItem(GameItem item, InventoryTab tab, boolean restoring) {
         this.player.getCodex().checkAddedItem(item);
-        // Set owner and guid FIRST!
-        item.setOwner(this.player);
-        item.checkIsNew(this);
+        if (restoring) {
+            item.restoreOwner(this.player);
+        } else {
+            item.setOwner(this.player);
+            item.checkIsNew(this);
+        }
         // Put in item store
         getItems().put(item.getGuid(), item);
         if (tab != null) {
@@ -741,7 +744,7 @@ public class Inventory extends BasePlayerManager implements Iterable<GameItem> {
                 tab = getInventoryTab(item.getItemData().getItemType());
             }
 
-            this.putItem(item, tab);
+            this.putItem(item, tab, true);
 
             // Equip to a character if possible
             if (item.isEquipped()) {

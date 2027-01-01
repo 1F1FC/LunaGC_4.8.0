@@ -46,7 +46,12 @@ public enum MaterialType {
     MATERIAL_ACTIVITY_GEAR(39),
     MATERIAL_ACTIVITY_JIGSAW(40),
     MATERIAL_ARANARA(41),
-    MATERIAL_DESHRET_MANUAL(46);
+    MATERIAL_DESHRET_MANUAL(46),
+    MATERIAL_RENAME_ITEM(47),
+    MATERIAL_GCG_EXCHANGE_ITEM(48),
+    MATERIAL_QUEST_EVENT_BOOK(49),
+    MATERIAL_PHOTO_DISPLAY_BOOK(52),
+    MATERIAL_REMUS_MUSIC_BOX(4601);
 
     private static final Int2ObjectMap<MaterialType> map = new Int2ObjectOpenHashMap<>();
     private static final Map<String, MaterialType> stringMap = new HashMap<>();

@@ -25,7 +25,7 @@ exit /b 1
 :check
 if not exist "%~1" exit /b 1
 set "GC_JAVA_VERSION="
-for /f "tokens=3" %%V in ('"%~1" -version 2^>^&1') do if not defined GC_JAVA_VERSION set "GC_JAVA_VERSION=%%~V"
+for /f "tokens=2,3" %%V in ('"%~1" -version 2^>^&1') do if /i "%%V"=="version" if not defined GC_JAVA_VERSION set "GC_JAVA_VERSION=%%~W"
 if not "%GC_JAVA_VERSION:~0,3%"=="17." exit /b 1
 set "GC_JAVA_EXE=%~1"
 exit /b 0
