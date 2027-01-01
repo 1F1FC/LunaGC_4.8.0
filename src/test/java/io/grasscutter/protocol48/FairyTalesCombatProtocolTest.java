@@ -2,11 +2,16 @@ package io.grasscutter.protocol48;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
+import static io.grasscutter.protocol48.NativeProtocolFixture.field;
+import static io.grasscutter.protocol48.NativeProtocolFixture.message;
+import static io.grasscutter.protocol48.NativeProtocolFixture.parse;
 
 import com.google.gson.*;
 import com.google.protobuf.*;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.binout.ScenePointEntry;
+import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.excels.dungeon.*;
 import emu.grasscutter.data.excels.scene.SceneData;
 import emu.grasscutter.game.activity.*;
@@ -14,11 +19,13 @@ import emu.grasscutter.game.avatar.*;
 import emu.grasscutter.game.dungeons.DungeonSystem;
 import emu.grasscutter.game.entity.EntityAvatar;
 import emu.grasscutter.game.player.*;
+import emu.grasscutter.game.quest.QuestManager;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
 import emu.grasscutter.net.proto48.*;
 import emu.grasscutter.server.game.*;
+import emu.grasscutter.server.packet.recv.HandlerDungeonEntryInfoReq;
 import emu.grasscutter.server.packet.recv.HandlerFairyTalesEnterDungeonReq;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.nio.file.*;
@@ -158,6 +165,96 @@ class FairyTalesCombatProtocolTest {
         router.registerPacketHandler(HandlerFairyTalesEnterDungeonReq.class);
     }
     @AfterEach void restoreQuesting(){GAME_OPTIONS.questing.enabled=oldQuesting;}
+
+    @Nested
+    class MapEntry {
+        static final String SCHEMA = "recharge-entry-4.8.pb";
+        static final int KEY = (100 << 16) + 25;
+        ScenePointEntry previous;
+
+        @BeforeEach void loadEntrance() throws Exception {
+            previous = GameData.getScenePointEntryMap().get(KEY);
+            var points = JsonParser.parseString(Files.readString(
+                    Path.of("resources/BinOutput/Scene/Point/scene100_point.json")))
+                    .getAsJsonObject().getAsJsonObject("points");
+            var point = JSON.fromJson(points.get("25"), PointData.class);
+            point.setId(25);
+            GameData.getScenePointEntryMap().put(KEY, new ScenePointEntry(100, point));
+            set(player, Player.class, "questManager", new QuestManager(player));
+            router.registerPacketHandler(HandlerDungeonEntryInfoReq.class);
+        }
+
+        @AfterEach void restoreEntrance() {
+            if (previous == null) GameData.getScenePointEntryMap().remove(KEY);
+            else GameData.getScenePointEntryMap().put(KEY, previous);
+        }
+
+        Message query(boolean batch) throws Exception {
+            var req = message(SCHEMA, "IFKHHBJGKLP");
+            if (batch) {
+                var point = message(SCHEMA, "HPBDBFGACJC", 1, 100, 2, 25).build();
+                var list = req.getDescriptorForType().findFieldByNumber(7);
+                req.addRepeatedField(list, point).addRepeatedField(list, point);
+            } else {
+                req = message(SCHEMA, "IFKHHBJGKLP", 10, 25, 14, 100);
+            }
+            player.packets.clear();
+            router.handle(session, 8842, new byte[0], req.build().toByteArray());
+            assertEquals(1, player.packets.size());
+            var wire = Protocol48.outbound(player.packets.get(0));
+            assertEquals(2485, wire.getOpcode());
+            assertEquals(0, world.transfers, "Looking at the map must not start a challenge");
+            return parse(SCHEMA, "GFENLGBIIIK", wire.getData());
+        }
+
+        void assertRoster(Message reply, List<Integer> expected) {
+            assertEquals(0, field(reply, 13));
+            assertEquals(25, field(reply, 4));
+            var points = (List<?>) field(reply, 6);
+            assertEquals(1, points.size());
+            var point = (Message) points.get(0);
+            assertEquals(100, field(point, 8));
+            assertEquals(25, field(point, 13));
+            var entries = (List<?>) field(reply, 14);
+            assertEquals(entries, field(point, 11));
+            assertEquals(expected, entries.stream().map(e -> field((Message) e, 4)).toList());
+        }
+
+        @Test void mapClickListsAllTrialsBeforeStartingTheSelectedOne() throws Exception {
+            assertNotNull(GameData.getScenePointEntryById(100, 25).getPointData().getTranPos());
+            assertRoster(query(false), List.of(9113, 9114, 9115, 9116));
+            assertEquals(0, route(request(2, 1)));
+            assertEquals(9114, world.requestedDungeon);
+        }
+
+        @ParameterizedTest @CsvSource({"4,1", "6,2", "8,4"})
+        void batchListsOnlyReleasedTrialsOnce(int day, int count) throws Exception {
+            int start = (int) (System.currentTimeMillis() / 1000 - (day - 1) * 86400 - 60);
+            player.activities.info = player.activities.info.toBuilder().setBeginTime(start).build();
+            assertRoster(query(true), List.of(9113, 9114, 9115, 9116).subList(0, count));
+        }
+
+        @Test void closedOrLockedTrialsAreNotListed() throws Exception {
+            player.activities.available = false;
+            assertEquals(505, field(query(false), 13));
+            player.activities.available = true;
+            player.activities.info = player.activities.info.toBuilder().setIsFinished(true).build();
+            assertEquals(505, field(query(true), 13));
+            player.activities.info = player.activities.info.toBuilder().setIsFinished(false).build();
+            GAME_OPTIONS.questing.enabled = true;
+            assertEquals(505, field(query(false), 13));
+        }
+
+        @Test void mapOmitsMissingDungeons() throws Exception {
+            var missing = GameData.getDungeonDataMap().remove(9114);
+            try {
+                assertRoster(query(false), List.of(9113, 9115, 9116));
+            } finally {
+                GameData.getDungeonDataMap().put(9114, missing);
+            }
+        }
+    }
+
     DynamicMessage request(int level,int difficulty,int[] first,int[] second){
         var type=NATIVE.findMessageTypeByName("ALOBOJGLIFF");var message=DynamicMessage.newBuilder(type)
                 .setField(type.findFieldByNumber(2),level).setField(type.findFieldByNumber(4),difficulty);

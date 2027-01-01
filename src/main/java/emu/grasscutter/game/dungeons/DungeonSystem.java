@@ -4,11 +4,13 @@ import emu.grasscutter.*;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.data.binout.ScenePointEntry;
 import emu.grasscutter.data.excels.dungeon.*;
+import emu.grasscutter.game.activity.FairyTalesCombat48;
 import emu.grasscutter.game.dungeons.handlers.DungeonBaseHandler;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.props.SceneType;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.packet.*;
+import emu.grasscutter.net.proto48.RechargeDiskDetails48;
 import emu.grasscutter.server.game.*;
 import emu.grasscutter.server.packet.send.PacketDungeonEntryInfoRsp;
 import it.unimi.dsi.fastutil.ints.*;
@@ -75,14 +77,17 @@ public final class DungeonSystem extends BaseGameSystem {
                         emu.grasscutter.net.proto.DungeonEntryPointInfoOuterClass.DungeonEntryPointInfo>();
         for (var point : requested.stream().distinct().toList()) {
             int sceneId = point.getKey(), pointId = point.getValue();
-            var ids =
-                    new java.util.LinkedHashSet<>(
-                            emu.grasscutter.net.proto48.RechargeDiskDetails48.dungeonsForEntry(
-                                    player, sceneId, pointId));
+            var ids = new java.util.LinkedHashSet<Integer>();
             var entry = GameData.getScenePointEntryById(sceneId, pointId);
-            if (sceneId == 3 && pointId == 1344 && ids.isEmpty()) continue;
-            if (ids.isEmpty() && entry == null) continue;
-            if (ids.isEmpty()) {
+            if (sceneId == 3 && pointId == 1344) {
+                ids.addAll(RechargeDiskDetails48.dungeonsForEntry(player, sceneId, pointId));
+            } else if (entry == null || entry.getPointData() == null) {
+                continue;
+            } else if (sceneId == FairyTalesCombat48.SCENE && pointId == FairyTalesCombat48.POINT) {
+                // Scene 100 stores the entrance coordinates only. The activity owns its dungeon list.
+                if (entry.getPointData().getTranPos() == null) continue;
+                ids.addAll(FairyTalesCombat48.dungeonsForEntry(player));
+            } else {
                 ids.addAll(DungeonEntryResolver.dungeonIds(sceneId, pointId));
                 ids.addAll(player.getQuestManager().questsForDungeon(entry));
             }

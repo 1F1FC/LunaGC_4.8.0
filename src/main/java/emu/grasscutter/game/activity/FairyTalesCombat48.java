@@ -5,7 +5,9 @@ import static emu.grasscutter.net.proto48.ClientPlayMessages48.integer;
 import com.google.gson.Gson;
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.data.excels.dungeon.DungeonData;
 import emu.grasscutter.game.dungeons.DungeonSystem;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.proto48.Protocol48;
@@ -47,24 +49,54 @@ public final class FairyTalesCombat48 {
         return values.stream().map(Long::intValue).toList();
     }
 
+    private record OpenTrials(int scheduleId, Set<Integer> levelIds) {
+        static final OpenTrials CLOSED = new OpenTrials(0, Set.of());
+    }
+
+    /** Use the same per-player unlock flags for the map and the challenge selection. */
+    private static OpenTrials openTrials(Player player) throws IOException {
+        var activities = player.getActivityManager();
+        if (activities == null || !activities.isActivityActive(ACTIVITY) || !activities.isActivityOpen(ACTIVITY))
+            return OpenTrials.CLOSED;
+        var info = activities.getInfoProtoByActivityId(ACTIVITY);
+        if (info == null || info.getIsFinished()) return OpenTrials.CLOSED;
+        var wire = UnknownFieldSet.parseFrom(Protocol48.outbound("ActivityInfo", info.toByteArray()));
+        var ids = new HashSet<Integer>();
+        for (var detailBytes : wire.getField(1128).getLengthDelimitedList()) {
+            for (var entryBytes : UnknownFieldSet.parseFrom(detailBytes).getField(10).getLengthDelimitedList()) {
+                var entry = UnknownFieldSet.parseFrom(entryBytes);
+                if (integer(entry, 6) == 1) ids.add(integer(entry, 13));
+            }
+        }
+        return new OpenTrials(info.getScheduleId(), ids);
+    }
+
+    private static boolean hasResources(DungeonData data) {
+        return data != null && GameData.getSceneDataMap().containsKey(data.getSceneId())
+                && (data.getPassCond() == 0 || GameData.getDungeonPassConfigDataMap().containsKey(data.getPassCond()));
+    }
+
+    public static List<Integer> dungeonsForEntry(Player player) {
+        try {
+            var trials = openTrials(player);
+            return CONFIG.levels.stream()
+                    .filter(level -> trials.levelIds().contains(level.levelId))
+                    .filter(level -> hasResources(GameData.getDungeonDataMap().get(level.dungeonId)))
+                    .map(level -> level.dungeonId)
+                    .toList();
+        } catch (IOException error) {
+            Grasscutter.getLogger().warn("[FairyCombat] Cannot read trial unlocks for UID {}", player.getUid(), error);
+            return List.of();
+        }
+    }
+
     public static int enter(Player player, DungeonSystem dungeons, UnknownFieldSet request) throws IOException {
         int levelId = integer(request, 2), difficultyId = integer(request, 4);
         var level = CONFIG.levels.stream().filter(row -> row.levelId == levelId).findFirst().orElse(null);
         var difficulty = CONFIG.difficulties.stream().filter(row -> row.id == difficultyId).findFirst().orElse(null);
-        var activities = player.getActivityManager();
-        if (level == null || difficulty == null || activities == null
-                || !activities.isActivityActive(ACTIVITY) || !activities.isActivityOpen(ACTIVITY)) return 13496;
-        var info = activities.getInfoProtoByActivityId(ACTIVITY);
-        if (info == null || info.getIsFinished()) return 13496;
-        var wire = UnknownFieldSet.parseFrom(Protocol48.outbound("ActivityInfo", info.toByteArray()));
-        boolean open = false;
-        for (var detailBytes : wire.getField(1128).getLengthDelimitedList()) {
-            for (var entryBytes : UnknownFieldSet.parseFrom(detailBytes).getField(10).getLengthDelimitedList()) {
-                var entry = UnknownFieldSet.parseFrom(entryBytes);
-                if (integer(entry, 13) == levelId && integer(entry, 6) == 1) open = true;
-            }
-        }
-        if (!open) return 13496;
+        if (level == null || difficulty == null) return 13496;
+        var trials = openTrials(player);
+        if (!trials.levelIds().contains(levelId)) return 13496;
         var first = team(request, 7);
         var second = team(request, 3);
         if (player.getAvatars() == null || player.getTeamManager() == null || player.isInMultiplayer()) return -1;
@@ -80,14 +112,12 @@ public final class FairyTalesCombat48 {
         }
         var source = player.getScene();
         var data = GameData.getDungeonDataMap().get(level.dungeonId);
-        var selection = new Selection(info.getScheduleId(), levelId, difficultyId,
+        var selection = new Selection(trials.scheduleId(), levelId, difficultyId,
                 difficulty.monsterLevel, first, second);
         if (source != null && data != null && source.getId() == data.getSceneId()
                 && source.getDungeonManager() != null
                 && selection.equals(source.getDungeonManager().getFairyTalesCombat())) return 0;
-        if (source == null || source.getId() != SCENE || dungeons == null || data == null
-                || !GameData.getSceneDataMap().containsKey(data.getSceneId())
-                || data.getPassCond() != 0 && !GameData.getDungeonPassConfigDataMap().containsKey(data.getPassCond())) return -1;
+        if (source == null || source.getId() != SCENE || dungeons == null || !hasResources(data)) return -1;
         // DungeonSystem historically returns true even if a teleport event rejects the transfer.
         // Verify the actual destination before installing teams or acknowledging success.
         if (!dungeons.enterDungeon(player, POINT, level.dungeonId, true)) return -1;
