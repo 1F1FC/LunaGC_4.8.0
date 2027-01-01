@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
 import emu.grasscutter.data.common.PointData;
 import emu.grasscutter.data.binout.ScenePointEntry;
 
@@ -17,7 +18,29 @@ import emu.grasscutter.data.binout.ScenePointEntry;
 public final class RechargeDiskDetails48 {
     static final int ACTIVITY_ID = 5202;
 
-    private static final class Level { int levelId; int openDay; int dungeonId; }
+    private static final int WORLD_LEVEL_CARRIER = 60007;
+    static final class Level {
+        int levelId, openDay, dungeonId, previewId;
+        List<Integer> trialIds;
+    }
+
+    static Level findLevel(int id, boolean preview) {
+        return CONFIG.levels.stream()
+                .filter(l -> (preview ? l.previewId : l.levelId) == id)
+                .findFirst().orElse(null);
+    }
+
+    static boolean isOpen(Player player, Level level) {
+        return level != null && dungeonsForEntry(player, ENTRY.sceneId, ENTRY.pointId).contains(level.dungeonId);
+    }
+
+    public static void attachTrainingLevel(ActivityInfo.Builder info, Player player) {
+        if (info.getActivityId() != ACTIVITY_ID || player == null) return;
+        // RechargeDiskTrainingExcelConfigData has rows for world levels 2 through 8.
+        int tier = Math.max(2, Math.min(8, player.getWorldLevel()));
+        info.mergeUnknownFields(UnknownFieldSet.newBuilder().mergeVarintField(WORLD_LEVEL_CARRIER, tier).build());
+    }
+
     private static final class Config { List<Level> levels; }
     private static final Config CONFIG = load();
     private static final class Entry { int sceneId; int pointId; PointData point; }
@@ -64,7 +87,7 @@ public final class RechargeDiskDetails48 {
         var values = fields.getField(tag).getVarintList(); return values.isEmpty() ? 0 : values.get(0);
     }
     private static UnknownFieldSet.Field integer(long n) { return UnknownFieldSet.Field.newBuilder().addVarint(n).build(); }
-    static byte[] complete(byte[] payload) throws IOException {
+    static byte[] complete(byte[] payload, UnknownFieldSet legacy) throws IOException {
         var info = UnknownFieldSet.parseFrom(payload);
         if (number(info, 1) != 4803 || number(info, 10) != ACTIVITY_ID || info.hasField(2025)) return payload;
         long now = System.currentTimeMillis() / 1000;
@@ -81,7 +104,12 @@ public final class RechargeDiskDetails48 {
             levels.addLengthDelimited(entry.build().toByteString());
         }
         var detail = UnknownFieldSet.newBuilder().addField(6, levels.build()).build();
-        return info.toBuilder().addField(2025, UnknownFieldSet.Field.newBuilder()
+        // The client uses ActivityInfo.HIBCPAFFBEO (1112) for both the recommendation
+        // score and the per-avatar energy thresholds. A missing table row gives zero.
+        var result = info.toBuilder();
+        long tier = number(legacy, WORLD_LEVEL_CARRIER);
+        if (tier > 0 && !info.hasField(1112)) result.addField(1112, integer(tier));
+        return result.addField(2025, UnknownFieldSet.Field.newBuilder()
                 .addLengthDelimited(detail.toByteString()).build()).build().toByteArray();
     }
 }

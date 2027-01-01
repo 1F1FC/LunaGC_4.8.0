@@ -65,6 +65,8 @@ public final class Protocol48 {
         if (name.equals("AllShareCDDataNotify")) return SharedCooldown48.OPCODE;
         int redPoint = RedPointMessages48.opcode(name);
         if (redPoint != 0) return redPoint;
+        int recharge = RechargeDiskMessages48.opcode(name);
+        if (recharge != 0) return recharge;
         int recommendation = GameplayRecommendation48.opcode(name);
         if (recommendation != 0) return recommendation;
         int combatOpcode = FairyTalesCombatMessages48.opcode(name);
@@ -100,6 +102,7 @@ public final class Protocol48 {
                 || packet instanceof ProfileMessages48.PictureListPacket
                 || packet instanceof ClientPlayMessages48.ClientPlayPacket
                 || packet instanceof ExpeditionMessages53.ExpeditionPacket
+                || packet instanceof RechargeDiskMessages48
                 || packet instanceof GameplayRecommendation48
                 || packet instanceof RedPointMessages48
                 || packet instanceof SharedCooldown48) return packet;
@@ -121,14 +124,14 @@ public final class Protocol48 {
 
     public static byte[] outbound(String name, byte[] payload) throws IOException {
         if (RedPointMessages48.opcode(name) != 0) return payload;
-        if (GameplayRecommendation48.opcode(name) != 0) return payload;
+        if (GameplayRecommendation48.opcode(name) != 0 || RechargeDiskMessages48.opcode(name) != 0) return payload;
         return ActivityEntryMessages48.opcode(name) != 0 || FairyTalesCombatMessages48.opcode(name) != 0 || FairyTalesToyMessages48.opcode(name) != 0 || MatchMessages48.opcode(name) != 0 || ProfileMessages48.opcode(name) != 0 || ClientPlayMessages48.opcode(name) != 0
                 ? payload : translate(name, payload, false, 0);
     }
 
     public static byte[] inbound(String name, byte[] payload) throws IOException {
         if (RedPointMessages48.opcode(name) != 0) return payload;
-        if (GameplayRecommendation48.opcode(name) != 0) return payload;
+        if (GameplayRecommendation48.opcode(name) != 0 || RechargeDiskMessages48.opcode(name) != 0) return payload;
         return FairyTalesCombatMessages48.opcode(name) != 0 || FairyTalesToyMessages48.opcode(name) != 0 || MatchMessages48.opcode(name) != 0 || NATIVE_LOGIN.contains(name) || ActivityEntryMessages48.opcode(name) != 0 || ProfileMessages48.opcode(name) != 0
                 || ClientPlayMessages48.opcode(name) != 0 || ExpeditionMessages53.nativeRequest(name)
                 ? payload : translate(name, payload, true, 0);

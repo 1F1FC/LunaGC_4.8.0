@@ -5,32 +5,68 @@
     {
       "levelId": 1,
       "dungeonId": 9121,
-      "openDay": 1
+      "openDay": 1,
+      "previewId": 52021,
+      "trialIds": [
+        6084,
+        6056,
+        6048
+      ]
     },
     {
       "levelId": 2,
       "dungeonId": 9122,
-      "openDay": 2
+      "openDay": 2,
+      "previewId": 52022,
+      "trialIds": [
+        6081,
+        6037,
+        6010
+      ]
     },
     {
       "levelId": 3,
       "dungeonId": 9123,
-      "openDay": 3
+      "openDay": 3,
+      "previewId": 52023,
+      "trialIds": [
+        6080,
+        6042,
+        6077
+      ]
     },
     {
       "levelId": 4,
       "dungeonId": 9124,
-      "openDay": 4
+      "openDay": 4,
+      "previewId": 52024,
+      "trialIds": [
+        6039,
+        6006,
+        6018
+      ]
     },
     {
       "levelId": 5,
       "dungeonId": 9125,
-      "openDay": 5
+      "openDay": 5,
+      "previewId": 52025,
+      "trialIds": [
+        6071,
+        6062,
+        6051
+      ]
     },
     {
       "levelId": 6,
       "dungeonId": 9126,
-      "openDay": 6
+      "openDay": 6,
+      "previewId": 52026,
+      "trialIds": [
+        6079,
+        6038,
+        6019
+      ]
     }
   ]
 }

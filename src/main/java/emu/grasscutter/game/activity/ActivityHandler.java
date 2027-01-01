@@ -145,6 +145,8 @@ public abstract class ActivityHandler {
                 proto.putAllActivityCoinMap(playerActivityData.getFairyTalesCoins(
                         activityConfigItem.getScheduleId()));
             }
+            emu.grasscutter.net.proto48.RechargeDiskDetails48.attachTrainingLevel(
+                    proto, playerActivityData.getPlayer());
             proto.addAllWatcherInfoList(playerActivityData.getAllWatcherInfoList());
             // Legacy opaque field bridged to 4.8 ActivityInfo.is_play_open_anim (tag 5).
             proto.setDKJDABCNGBP(playerActivityData.hasPlayedOpenAnimation(

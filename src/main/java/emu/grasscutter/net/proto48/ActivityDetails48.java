@@ -203,9 +203,9 @@ public final class ActivityDetails48 {
     }
 
     static byte[] complete(byte[] payload, byte[] legacyPayload) throws IOException {
-        payload = RechargeDiskDetails48.complete(payload);
-        payload = BirdBallDetails48.complete(payload, legacyPayload);
         var legacy = UnknownFieldSet.parseFrom(legacyPayload);
+        payload = RechargeDiskDetails48.complete(payload, legacy);
+        payload = BirdBallDetails48.complete(payload, legacyPayload);
         var currentPlay = legacy.getField(60002).getLengthDelimitedList();
         if (!currentPlay.isEmpty()) {
             payload = UnknownFieldSet.parseFrom(payload).toBuilder().addField(480,
