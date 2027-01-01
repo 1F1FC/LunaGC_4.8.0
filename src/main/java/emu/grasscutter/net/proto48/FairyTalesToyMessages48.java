@@ -14,6 +14,9 @@ public final class FairyTalesToyMessages48 {
 
     public static int opcode(String name) {
         return switch (name) {
+            case "FairyTalesToyPlaceReq" -> 24437; // CFHAPPBJOFF
+            case "FairyTalesToyPlaceRsp" -> 26928; // LDPLJFIKJKH
+            case "GadgetCustomTreeInfoNotify" -> 26909; // PKEEHCINAAO
             case "FairyTalesToyDrawReq" -> 27582; // MHGFPBHMKJB
             case "FairyTalesToyDrawRsp" -> 20465; // CLGBHFOOGOH
             case "FairyTalesGetGiftStockReq" -> 4853; // PFFCOIOJJDO
@@ -26,6 +29,16 @@ public final class FairyTalesToyMessages48 {
             case "FairyTalesGetRecvGiftListRsp" -> 9196; // EBNJGGANJEE
             default -> 0;
         };
+    }
+
+    public static ToyPacket placementReply(int entityId, int result) {
+        return new ToyPacket("FairyTalesToyPlaceRsp", UnknownFieldSet.newBuilder()
+                .addField(2, integerField(entityId)).addField(4, integerField(result)).build());
+    }
+
+    public static ToyPacket shelfUpdate(int entityId, ByteString tree) {
+        return new ToyPacket("GadgetCustomTreeInfoNotify", UnknownFieldSet.newBuilder()
+                .addField(5, integerField(entityId)).addField(8, messageField(tree)).build());
     }
 
     public static ToyPacket drawReply(int area, int count, Retcode result, List<Integer> ids) {

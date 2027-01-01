@@ -4,7 +4,9 @@ import static io.grasscutter.protocol48.NativeProtocolFixture.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.Message;
+import com.google.protobuf.UnknownFieldSet;
 import com.mongodb.client.*;
 import dev.morphia.*;
 import dev.morphia.mapping.*;
@@ -160,6 +162,118 @@ class FairyTalesToyDrawTest extends FairyTalesGiftBoxFixture {
     private void visit(int area) {
         host.getPosition().set(host.activities.getOpenGiftBoxes().get(area - 1).center());
         assertNotNull(tick());
+    }
+
+    // Build the 4.8 fields independently of the server's generated custom gadget classes.
+    private static ByteString node(int part, String slot, int parent) {
+        return UnknownFieldSet.newBuilder()
+                .addField(1, UnknownFieldSet.Field.newBuilder().addVarint(parent).build())
+                .mergeVarintField(2, part)
+                .mergeLengthDelimitedField(3, ByteString.copyFromUtf8(slot)).build().toByteString();
+    }
+
+    private static ByteString tree(ByteString... nodes) {
+        var tree = UnknownFieldSet.newBuilder();
+        for (var node : nodes) tree.mergeLengthDelimitedField(1, node);
+        return tree.build().toByteString();
+    }
+
+    private void place(int id, ByteString tree, boolean success) throws Exception {
+        var request = UnknownFieldSet.newBuilder().mergeVarintField(13, id);
+        if (tree != null) request.mergeLengthDelimitedField(12, tree);
+        host.sent.clear();
+        router.handle(session, 24437, new byte[0], request.build().toByteArray());
+        var response = message(26928);
+        assertEquals(id, number(response, 2));
+        assertEquals(success, number(response, 4) == 0);
+        if (success) {
+            var update = message(26909);
+            assertEquals(id, number(update, 5));
+            assertEquals(tree, child(update, 8).toByteString());
+            assertEquals(26928, host.sent.get(host.sent.size() - 1).getOpcode());
+        } else {
+            assertEquals(1, host.sent.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void shelfPlacementSurvivesReloadAndClearingKeepsCompletedProgress(int area) throws Exception {
+        visit(area);
+        host.getPosition().set(shelf().getPosition());
+        int item = 374740 + 13 * (area - 1);
+        int part = 10120 + 13 * (area - 1);
+        int watcher = 12032303 + 3 * (area - 1);
+        int entity = shelf().getId();
+        var nodes = new ByteString[8];
+        data.addFairyTalesCoins(SCHEDULE, 176, 10);
+        for (int i = 0; i < 8; i++) {
+            assertTrue(host.getInventory().addItem(item + i));
+            nodes[i] = node(part + i, "Booth" + area + (i + 1), -1);
+        }
+        place(entity, tree(nodes[0]), true);
+        place(entity, tree(nodes[0]), true);
+        assertEquals(1, data.getWatcherInfoMap().get(watcher).getCurProgress());
+        place(entity, tree(nodes), true);
+        assertEquals(8, data.getWatcherInfoMap().get(watcher).getCurProgress());
+        assertTrue(data.getWatcherInfoMap().get(watcher).isFinished());
+        assertEquals(10, balance());
+        for (int i = 0; i < 8; i++)
+            assertEquals(1, host.getInventory().getItemById(item + i).getCount());
+        assertTrue(data.getFairyTalesDraws(SCHEDULE).isEmpty());
+        flushWrites();
+        assertTrue(saves.stream().anyMatch(PlayerActivityData.class::isInstance));
+        data = mapper.fromDocument(PlayerActivityData.class, mapper.toDocument(data));
+        host.activities.getPlayerActivityDataMap().put(2032, data);
+        visit(area % 3 + 1);
+        assertEquals(0, shelf().toProto().getGadget().getCustomGadgetTreeInfo().getNodeListCount());
+        host.sent.clear();
+        visit(area);
+        assertNotEquals(entity, shelf().getId());
+        var entry = UnknownFieldSet.parseFrom(message(21014).getField(8).getLengthDelimitedList().get(1));
+        assertEquals(tree(nodes), child(child(entry, 13), 60).toByteString());
+        host.getPosition().set(shelf().getPosition());
+        place(entity, tree(), false);
+        place(shelf().getId(), tree(), true);
+        assertTrue(data.getWatcherInfoMap().get(watcher).isFinished());
+        assertEquals(0, shelf().toProto().getGadget().getCustomGadgetTreeInfo().getNodeListCount());
+        data.getWatcherInfoMap().get(watcher).setTakenReward(true);
+        schedule.setScheduleId(SCHEDULE + 1);
+        current();
+        assertFalse(data.getWatcherInfoMap().get(watcher).isTakenReward());
+        assertFalse(data.getWatcherInfoMap().get(watcher).isFinished());
+        assertNull(data.getFairyTalesShelf(SCHEDULE, area));
+    }
+
+    @Test
+    void rejectsInvalidShelvesWithoutChangingTheLastLayout() throws Exception {
+        visit(1);
+        var stand = shelf();
+        int id = stand.getId();
+        host.getPosition().set(stand.getPosition());
+        var first = node(10120, "Booth11", -1);
+        place(id, tree(first), false);
+        assertTrue(host.getInventory().addItem(374740));
+        assertTrue(host.getInventory().addItem(374753));
+        place(id, tree(first), true);
+        place(id, null, false);
+        place(id, ByteString.copyFrom(new byte[] {10, -128}), false);
+        place(id, tree(first, first), false);
+        place(id, tree(first, node(10120, "Booth12", -1)), false);
+        place(id, tree(node(10120, "Booth11", 0)), false);
+        place(id, tree(node(10120, "Booth19", -1)), false);
+        place(id, tree(node(10120, "Booth21", -1)), false);
+        place(id, tree(node(10133, "Booth11", -1)), false);
+        place(tick().getId(), tree(), false);
+        host.getPosition().addY(10);
+        place(id, tree(), false);
+        host.getPosition().addY(-10);
+        schedule.setScheduleId(SCHEDULE + 1);
+        place(id, tree(), false);
+        assertEquals(tree(first), stand.toProto().getGadget().getCustomGadgetTreeInfo().toByteString());
+        assertArrayEquals(tree(first).toByteArray(), data.getFairyTalesShelf(SCHEDULE, 1));
+        assertNull(data.getFairyTalesShelf(SCHEDULE + 1, 1));
+        assertEquals(1, data.getWatcherInfoMap().get(12032303).getCurProgress());
     }
 
     private int balance() { return data.getFairyTalesCoins(SCHEDULE).getOrDefault(176, 0); }

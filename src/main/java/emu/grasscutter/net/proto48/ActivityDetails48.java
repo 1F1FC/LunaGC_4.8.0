@@ -32,9 +32,16 @@ public final class ActivityDetails48 {
         public Position center() { return center.clone(); }
     }
     public static final class GiftBox extends MapLevel {
-        private int gadgetId;
+        private int gadgetId, shelfGadgetId, shelfConfigId;
+        private Position shelfPosition;
+        private float yaw, shelfYaw;
 
         public int gadgetId() { return gadgetId; }
+        public int shelfGadgetId() { return shelfGadgetId; }
+        public int shelfConfigId() { return shelfConfigId; }
+        public Position shelfPosition() { return shelfPosition.clone(); }
+        public float yaw() { return yaw; }
+        public float shelfYaw() { return shelfYaw; }
     }
     public static final class CurrentLevel extends MapLevel {
         private int galleryId, routeId;
