@@ -121,6 +121,14 @@ public class GameItem {
         this.guid = player.getNextGameGuid();
     }
 
+    // The 4.8 client removes a restored item's "new" mark by comparing a uint32
+    // from MDIDKEAIOKN to the full inventory GUID. Use the session counter alone.
+    void restoreOwner(Player player) {
+        setOwner(player);
+        this.guid &= 0xffff_ffffL;
+        this.newItem = false;
+    }
+
     public void checkIsNew(Inventory inventory) {
         // display notification when player obtain new item
         if (inventory.getItemById(this.itemId) == null) {
