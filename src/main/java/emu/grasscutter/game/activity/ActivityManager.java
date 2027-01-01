@@ -130,6 +130,10 @@ public class ActivityManager extends BasePlayerManager {
         return ActivityDetails48.openCurrentLevels(getOpenFairyTalesConfig());
     }
 
+    public List<ActivityDetails48.GiftBox> getOpenGiftBoxes() {
+        return ActivityDetails48.openGiftBoxes(getOpenFairyTalesConfig());
+    }
+
     /** GroupLinkAllNotify replaces the map cache. Always publish both events together. */
     public final void sendActivityNavigation() {
         var bundles = new ArrayList<GroupLinkBundle>();

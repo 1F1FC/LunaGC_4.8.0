@@ -5,8 +5,8 @@ public class SavedActivityV64 extends PlayerActivityData {
 
     public SavedActivityV64() {
         super(
-                null, 0, 0, null, null, 0, 0, null, 0, null, 0, null, 0, null, 0, null, null, null, 0, null, null,
-                null);
+                null, 0, 0, null, null, 0, 0, null, 0, null, 0, null, 0, null,
+                0, null, null, 0, null, null, null, 0, null, null, null);
     }
 
     @Override

@@ -38,6 +38,9 @@ public class PlayerActivityData {
     Map<Integer, Integer> fairyTalesCoins;
     int fairyTalesToyScheduleId;
     Map<Integer, Integer> fairyTalesToyWishes;
+    int fairyTalesDrawScheduleId;
+    Map<Integer, Integer> fairyTalesDrawsByArea;
+    Set<Integer> fairyTalesDrawnToys;
     int birdBallScheduleId;
     Map<Integer, Integer> birdBallScores;
     Map<Integer, Integer> birdBallStatistics;
@@ -84,6 +87,81 @@ public class PlayerActivityData {
         fairyTalesToyScheduleId = scheduleId;
         fairyTalesToyWishes = new HashMap<>(wishes);
         save();
+    }
+
+    // Draw history is independent of gifts, wishes and the current furniture inventory.
+    public synchronized Map<Integer, Integer> getFairyTalesDraws(int scheduleId) {
+        return scheduleId > 0 && scheduleId == fairyTalesDrawScheduleId && fairyTalesDrawsByArea != null
+                ? Map.copyOf(fairyTalesDrawsByArea) : Map.of();
+    }
+
+    public synchronized Set<Integer> getFairyTalesDrawnToys(int scheduleId) {
+        return scheduleId > 0 && scheduleId == fairyTalesDrawScheduleId && fairyTalesDrawnToys != null
+                ? Set.copyOf(fairyTalesDrawnToys) : Set.of();
+    }
+
+    /** Called with this activity locked, after validating the whole furniture grant. */
+    synchronized List<WatcherInfo> recordToyDraw(int schedule, int area, List<Integer> ids, int cost) {
+        var draws = new HashMap<>(getFairyTalesDraws(schedule));
+        var toys = new HashSet<>(getFairyTalesDrawnToys(schedule));
+        draws.merge(area, ids.size(), Integer::sum);
+        toys.addAll(ids);
+        var changed = updateToyObjectives(draws, fairyTalesDrawScheduleId != 0 && fairyTalesDrawScheduleId != schedule);
+        fairyTalesDrawScheduleId = schedule;
+        fairyTalesDrawsByArea = draws;
+        fairyTalesDrawnToys = toys;
+        addFairyTalesCoins(schedule, FairyTalesToyDraw48.COIN, -cost);
+        save();
+        return changed;
+    }
+
+    public synchronized boolean synchronizeToyObjectives(int schedule) {
+        if (activityId != 2032 || schedule <= 0 || fairyTalesDrawScheduleId == 0) return false;
+        if (schedule != fairyTalesDrawScheduleId) {
+            updateToyObjectives(Map.of(), true);
+            fairyTalesDrawScheduleId = schedule;
+            fairyTalesDrawsByArea = null;
+            fairyTalesDrawnToys = null;
+            return true;
+        }
+        return !updateToyObjectives(getFairyTalesDraws(schedule), false).isEmpty();
+    }
+
+    private List<WatcherInfo> updateToyObjectives(Map<Integer, Integer> draws, boolean rollover) {
+        var changed = new ArrayList<WatcherInfo>();
+        int total = draws.values().stream().mapToInt(Integer::intValue).sum();
+        for (int id : FairyTalesToyDraw48.OBJECTIVES) {
+            var metadata = GameData.getActivityWatcherDataMap().get(id);
+            if (metadata == null || metadata.getTriggerConfig() == null || metadata.getProgress() <= 0) continue;
+            var trigger = metadata.getTriggerConfig();
+            int progress;
+            if ("TRIGGER_FAIRY_TALES_TOTAL_LOTTER_CNT_REACH".equals(trigger.getTriggerType())) {
+                progress = total;
+            } else if ("TRIGGER_FAIRY_TALES_AREA_LOTTER_CNT_REACH".equals(trigger.getTriggerType())) {
+                var params = trigger.getParamList();
+                if (params == null || params.isEmpty()) continue;
+                try {
+                    progress = draws.getOrDefault(Integer.parseInt(params.get(0)), 0);
+                } catch (NumberFormatException invalid) { continue; }
+            } else continue;
+            int target = metadata.getProgress();
+            progress = Math.min(progress, target);
+            var watcher = watcherInfoMap == null ? null : watcherInfoMap.get(id);
+            if (watcher == null) {
+                if (progress == 0) continue;
+                if (watcherInfoMap == null) watcherInfoMap = new HashMap<>();
+                watcher = WatcherInfo.of().watcherId(id).build();
+                watcherInfoMap.put(id, watcher);
+            }
+            if (watcher.getCurProgress() != progress || watcher.getTotalProgress() != target
+                    || (rollover && watcher.isTakenReward())) {
+                watcher.setCurProgress(progress);
+                watcher.setTotalProgress(target);
+                if (rollover) watcher.setTakenReward(false);
+                changed.add(watcher);
+            }
+        }
+        return changed;
     }
 
     public synchronized Map<Integer, Integer> getBirdBallScores(int scheduleId) {

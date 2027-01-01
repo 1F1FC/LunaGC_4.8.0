@@ -236,32 +236,55 @@ public class GameHome {
     }
 
     private void fixModuleIdIfInvalid() {
-        if (this.player.hasSentLoginPackets() || this.player.getRealmList() == null) {
-            return;
+        if (player.hasSentLoginPackets()) return;
+
+        var world = player.getCurHomeWorld();
+        var modules = GameData.getHomeWorldModuleDataMap();
+        if (modules.isEmpty()) return; // A resource load failure must not erase unlocks.
+
+        var saved = player.getRealmList();
+        var realms = new TreeSet<Integer>();
+        if (saved != null) {
+            for (var id : saved) {
+                if (id != null && modules.containsKey(id.intValue())) realms.add(id);
+            }
         }
 
-        this.player
-                .getRealmList()
-                .removeIf(integer -> !HOME_MODULE_IDS.contains(integer)); // Delete invalid module ids.
-
-        if (this.player.getRealmList().isEmpty()) {
-            this.player.setRealmList(null);
-            this.player.save();
-            return;
+        // An old player document may retain the selected module but lose realmList.
+        // Inspect existing records only: the normal home accessors create default layouts.
+        int current = player.getCurrentRealmId();
+        if (current > 0 && !realms.contains(current)) {
+            boolean missingList = realms.isEmpty();
+            for (var module : modules.values()) {
+                int id = module.getId();
+                int outdoorId = module.getWorldSceneId();
+                var outdoor = sceneMap.get(outdoorId);
+                if (id <= 0 || outdoor == null || outdoor.getSceneId() != outdoorId) continue;
+                // Non-active modules need a saved indoor/outdoor pair. A layout query alone
+                // can populate the outdoor cache for an unselected realm.
+                var indoor = mainHouseMap.get(outdoorId);
+                if (id == current || (missingList && indoor != null && indoor.isRoom())) {
+                    realms.add(id);
+                }
+            }
         }
 
-        if (this.player.getCurrentRealmId() <= 0 || !this.player.getCurHomeWorld().isRealmIdValid()) {
-            int firstRId = this.player.getRealmList().iterator().next();
-            this.player.setCurrentRealmId(firstRId);
-            this.player.save();
-            Grasscutter.getLogger()
-                    .info(
-                            "Set player {}'s current realm id to {} cuz the id is invalid.",
-                            this.player.getUid(),
-                            firstRId);
+        if (realms.isEmpty()) return;
+        if (!realms.contains(current) || !world.isRealmIdValid()) {
+            int replacement = realms.stream()
+                    .filter(id -> world.getSceneById(modules.get(id.intValue()).getWorldSceneId()) != null)
+                    .findFirst().orElse(0);
+            if (replacement == 0) return;
+            player.setCurrentRealmId(replacement);
         }
-
-        this.player.getCurHomeWorld().refreshModuleManager(); // Apply module id fix.
+        if (!realms.equals(saved) || current != player.getCurrentRealmId()) {
+            player.setRealmList(realms);
+            player.save();
+            Grasscutter.getLogger().info(
+                    "[Home] Restored realms for UID {}: {} (active {})",
+                    player.getUid(), realms, player.getCurrentRealmId());
+        }
+        world.refreshModuleManager();
     }
 
     public void onPlayerChangedAvatarCostume(Avatar avatar) {

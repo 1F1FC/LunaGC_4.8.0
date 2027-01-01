@@ -152,11 +152,10 @@ public class HomeWorldMPSystem extends BaseGameSystem {
         var scene = world.getSceneById(realmId);
         targetHome.save();
 
-        Position pos;
-        if (scene != null) {
-            pos = toSafe ? scene.getScriptManager().getConfig().born_pos : item.getBornPos();
-        } else {
-            pos = item.getBornPos();
+        Position pos = item.getBornPos();
+        if (toSafe) {
+            var config = scene.getScriptManager().getConfig();
+            if (config != null && config.born_pos != null) pos = config.born_pos;
         }
 
         if (teleportPoint != 0) {

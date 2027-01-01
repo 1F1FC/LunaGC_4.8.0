@@ -137,6 +137,7 @@ public abstract class ActivityHandler {
                 int schedule = activityConfigItem.getScheduleId();
                 boolean changed = playerActivityData.synchronizeFairyTalesHatWatchers(schedule);
                 changed |= playerActivityData.synchronizeCurrentObjectives(schedule);
+                changed |= playerActivityData.synchronizeToyObjectives(schedule);
                 if (changed) {
                     playerActivityData.save();
                 }
@@ -155,6 +156,8 @@ public abstract class ActivityHandler {
             emu.grasscutter.net.proto48.ActivityDetails48.attachCurrentScores(
                     proto, playerActivityData.getFairyTalesCurrentScores(activityConfigItem.getScheduleId()));
             emu.grasscutter.net.proto48.ActivityDetails48.attachHatRecords(
+                    proto, playerActivityData, activityConfigItem.getScheduleId());
+            emu.grasscutter.net.proto48.ActivityDetails48.attachToyDraws(
                     proto, playerActivityData, activityConfigItem.getScheduleId());
             emu.grasscutter.net.proto48.ActivityDetails48.attachToyWishes(
                     proto, playerActivityData, activityConfigItem.getScheduleId());

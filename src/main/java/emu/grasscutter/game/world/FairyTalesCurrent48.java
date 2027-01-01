@@ -1,5 +1,7 @@
 package emu.grasscutter.game.world;
 
+import static emu.grasscutter.game.world.FairyTalesScene48.*;
+
 import emu.grasscutter.GameConstants;
 import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
@@ -24,9 +26,7 @@ import emu.grasscutter.server.packet.send.PacketAbilityChangeNotify;
 import emu.grasscutter.server.packet.send.PacketActivityInfoNotify;
 import emu.grasscutter.server.packet.send.PacketGadgetInteractRsp;
 import emu.grasscutter.server.packet.send.PacketServerGlobalValueChangeNotify;
-import emu.grasscutter.utils.FileUtils;
 import emu.grasscutter.utils.Utils;
-import java.nio.file.Files;
 import java.util.List;
 
 /**
@@ -132,22 +132,12 @@ public final class FairyTalesCurrent48 {
     }
 
     private List<CurrentLevel> levels(Player player) {
-        if (scene.getId() != 100
-                || player == null
-                || player.getScene() != scene
-                || scene.getHost() != player
-                || scene.getPlayerCount() != 1
-                || !scene.getPlayers().contains(player)
-                || player.isInMultiplayer()
-                || player.getSceneLoadState() != Player.SceneLoadState.LOADED
-                || player.getActivityManager() == null) return List.of();
+        if (!soloHost(scene, player)) return List.of();
         return player.getActivityManager().getOpenCurrentLevels();
     }
 
     private boolean missing(CurrentLevel level) {
-        return scene.getScriptManager().getGroupInstanceById(level.groupId()) == null
-                && !Files.exists(
-                        FileUtils.getScriptPath("Scene/100/scene100_group" + level.groupId() + ".lua"))
+        return missingGroup(scene, level.groupId())
                 && scene.getEntities().values().stream()
                         .noneMatch(
                                 entity ->
@@ -161,19 +151,6 @@ public final class FairyTalesCurrent48 {
         entrance = null;
         if (gate != null && scene.getEntities().get(gate.getId()) == gate)
             scene.removeEntity(gate, VisionType.VISION_TYPE_REMOVE);
-    }
-
-    private static boolean grounded(EntityAvatar avatar) {
-        if (avatar == null || avatar.getMotionState() == null) return false;
-        return switch (avatar.getMotionState()) {
-            case MOTION_STATE_STANDBY,
-                    MOTION_STATE_STANDBY_MOVE,
-                    MOTION_STATE_WALK,
-                    MOTION_STATE_RUN,
-                    MOTION_STATE_DASH,
-                    MOTION_STATE_FALL_ON_GROUND -> true;
-            default -> false;
-        };
     }
 
     public void tick() {
@@ -246,10 +223,6 @@ public final class FairyTalesCurrent48 {
                 && active.avatar.getMotionState() == MotionState.MOTION_STATE_OCEAN_CURRENT
                 && levels(player).contains(active.level)
                 && active.schedule == player.getActivityManager().getCurrentScheduleId();
-    }
-
-    private static double horizontal(Position a, Position b) {
-        return Math.hypot(a.getX() - b.getX(), a.getZ() - b.getZ());
     }
 
     private Spawn plan(Player player, List<CurrentLevel> open) {

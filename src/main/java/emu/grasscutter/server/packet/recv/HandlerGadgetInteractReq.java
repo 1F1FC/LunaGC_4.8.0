@@ -1,6 +1,8 @@
 package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.game.quest.enums.QuestContent;
+import emu.grasscutter.game.world.FairyTalesCurrent48;
+import emu.grasscutter.game.world.FairyTalesGiftBoxes48;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.GadgetInteractReqOuterClass.GadgetInteractReq;
 import emu.grasscutter.server.game.GameSession;
@@ -20,8 +22,8 @@ public class HandlerGadgetInteractReq extends PacketHandler {
             session.send(new emu.grasscutter.server.packet.send.PacketGadgetInteractRsp());
             return;
         }
-        if (target instanceof emu.grasscutter.game.world.FairyTalesCurrent48.Entrance entrance) {
-            entrance.onInteract(session.getPlayer(), req);
+        if (target instanceof FairyTalesCurrent48.Entrance || target instanceof FairyTalesGiftBoxes48.Box) {
+            target.onInteract(session.getPlayer(), req);
             return;
         }
         if (target instanceof emu.grasscutter.game.entity.EntityWidget widget

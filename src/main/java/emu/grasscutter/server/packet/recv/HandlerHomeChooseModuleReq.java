@@ -29,6 +29,7 @@ public class HandlerHomeChooseModuleReq extends PacketHandler {
         session.send(new PacketHomeChooseModuleRsp(req.getModuleId()));
         session.send(new PacketPlayerHomeCompInfoNotify(session.getPlayer()));
         session.send(new PacketHomeComfortInfoNotify(session.getPlayer()));
+        session.send(new PacketHomeMarkPointNotify(player));
         session.send(new PacketHomeBasicInfoNotify(player, false));
     }
 }

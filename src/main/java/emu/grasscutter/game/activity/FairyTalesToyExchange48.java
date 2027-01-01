@@ -22,11 +22,19 @@ public final class FairyTalesToyExchange48 {
             if (input == null) throw new IllegalStateException("Missing Fairy Tales toy config");
             CONFIG = new Gson().fromJson(new InputStreamReader(input, StandardCharsets.UTF_8), Config.class);
             var toys = new HashSet<Integer>();
-            CONFIG.areas.forEach(area -> toys.addAll(area.toyIds));
+            for (var area : CONFIG.areas) {
+                area.toyIds = List.copyOf(area.toyIds);
+                toys.addAll(area.toyIds);
+            }
             TOYS = Set.copyOf(toys);
         } catch (Exception exception) { throw new ExceptionInInitializerError(exception); }
     }
     private FairyTalesToyExchange48() {}
+
+    static List<Integer> pool(int areaId) {
+        for (var area : CONFIG.areas) if (area.id == areaId) return area.toyIds;
+        return List.of();
+    }
 
     private static PlayerActivityData data(Player player, int schedule) {
         if (player == null || player.getActivityManager() == null || schedule <= 0) return null;
