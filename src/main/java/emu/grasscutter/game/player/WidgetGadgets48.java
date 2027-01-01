@@ -18,6 +18,8 @@ public final class WidgetGadgets48 {
     public record Definition(
             int materialId, int gadgetId, int lifetime, boolean consume, int maxCount, String jsonName) {}
 
+    private static final int ASAGIRI_KAMERA = 220102;
+
     private record Placed(EntityWidget entity, long expires) {}
 
     private static final Map<Integer, Definition> DEFINITIONS = load();
@@ -39,7 +41,7 @@ public final class WidgetGadgets48 {
     }
 
     public static boolean supports(int material) {
-        return DEFINITIONS.containsKey(material);
+        return material == ASAGIRI_KAMERA || DEFINITIONS.containsKey(material);
     }
 
     private static Map<Integer, Definition> load() {
@@ -69,6 +71,12 @@ public final class WidgetGadgets48 {
 
     public Retcode use(WidgetDoBagReq req) {
         synchronized (player) {
+            // The 4.8 client takes the shot with its confirmed camera settings. Acknowledge
+            // both entry points without consuming the camera or starting a new gallery.
+            if (req.getMaterialId() == ASAGIRI_KAMERA) {
+                return player.getInventory().hasItem(ASAGIRI_KAMERA, 1)
+                        ? Retcode.RET_SUCC : Retcode.RET_ITEM_NOT_EXIST;
+            }
             var def = DEFINITIONS.get(req.getMaterialId());
             if (def == null) return Retcode.RET_INVALID_WIDGET_MATERIAL_ID;
             tick();

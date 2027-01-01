@@ -523,6 +523,54 @@ class WidgetPlacementV71Test {
     }
 
     @Test
+    void asagiriCameraCanTakeRepeatedShotsWithoutConsumingOrPlacingIt() throws Exception {
+        final int camera = 220102;
+        own(camera);
+        var item = player.inventory.getFirstItem(camera);
+        item.setCount(1);
+        player.inventory.getInventoryTab(ItemType.ITEM_MATERIAL).onAddItem(item);
+        equip(camera, true);
+        for (int i = 0; i < 3; i++) {
+            player.packets.clear();
+            var request = raw("JPNOMFCJILO", 499, raw("IGKBLHJLLPK", 10, 0x04000001 + i));
+            router.handle(session, 27030, new byte[0], request.toByteArray());
+            var response = nativePacket(PacketQuickUseWidgetRsp.class, "HEBKOJEGKBI", 22542);
+            assertEquals(0, field(response, 5));
+            assertEquals(camera, field(response, 10));
+            assertEquals(1, player.packets.size());
+            assertEquals(1, item.getCount());
+            assertEquals(camera, player.getWidgetId());
+            assertTrue(player.scene.entities.isEmpty());
+        }
+        item.setCount(0);
+        player.packets.clear();
+        router.handle(session, 27030, new byte[0], new byte[0]);
+        var missing = nativePacket(PacketQuickUseWidgetRsp.class, "HEBKOJEGKBI", 22542);
+        assertEquals(RetcodeOuterClass.Retcode.RET_ITEM_NOT_EXIST.getNumber(), field(missing, 5));
+    }
+
+    @Test
+    void bagRecognizesAsagiriCameraAndChecksOwnership() throws Exception {
+        var camera = 220102;
+        var request = raw("HHBJCMMJBHK", 5, camera);
+        for (boolean owned : new boolean[] {false, true}) {
+            if (owned) own(camera);
+            player.packets.clear();
+            router.handle(session, 24229, new byte[0], request.toByteArray());
+            assertEquals(1, player.packets.size());
+            var packet = Protocol48.outbound(player.packets.get(0));
+            assertEquals(22606, packet.getOpcode());
+            var reply = DynamicMessage.parseFrom(
+                    schema("widgets-score-photo-4.8.pb").findMessageTypeByName("ICFKDDODPGD"),
+                    packet.getData());
+            assertEquals(owned ? 0 : RetcodeOuterClass.Retcode.RET_ITEM_NOT_EXIST.getNumber(), field(reply, 2));
+            assertEquals(camera, field(reply, 10));
+            if (owned) assertEquals(3, player.inventory.getFirstItem(camera).getCount());
+            assertTrue(player.scene.entities.isEmpty());
+        }
+    }
+
+    @Test
     void creatorReplacementRetractAndQuickLocationUseTheRequestedPosition() throws Exception {
         var location = raw("LGHOCLDKEEC", 4, raw("BNLPFBMPCMG", 1, 12f, 2, 20f, 3, 32f));
         var creator = raw("LFIAPNCAMDM", 3, location, 14, 2);

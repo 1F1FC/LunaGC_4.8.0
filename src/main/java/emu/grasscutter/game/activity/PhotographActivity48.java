@@ -1,5 +1,6 @@
 package emu.grasscutter.game.activity;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import emu.grasscutter.game.activity.condition.ActivityConditionExecutor;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
@@ -15,10 +16,16 @@ import java.util.*;
 
 /** Dew-Kissed Chapter uses one map marker per open photo position. */
 public final class PhotographActivity48 {
+    public record Target(int configId, Vector position) {}
     public record Spot(int id, int openDay, int groupId, int configId, int galleryId,
-                       int watcherId, GroupLinkBundle marker) {}
+                       int watcherId, GroupLinkBundle marker, List<Target> targets) {}
     private static final List<Spot> POSITIONS = load();
     private PhotographActivity48() {}
+
+    private static Vector position(JsonObject point) {
+        return Vector.newBuilder().setX(point.get("x").getAsFloat())
+                .setY(point.get("y").getAsFloat()).setZ(point.get("z").getAsFloat()).build();
+    }
 
     private static List<Spot> load() {
         var result = new ArrayList<Spot>();
@@ -26,19 +33,24 @@ public final class PhotographActivity48 {
             if (input == null) throw new IllegalStateException("Missing photo positions");
             for (var element : JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonArray()) {
                 var row = element.getAsJsonObject();
-                // The scene group and worktop IDs are known. Centers are map estimates.
-                var center = row.getAsJsonObject("center");
+                // The camera UI looks up three local presets by gallery ID. Each has the same
+                // fixed pivot. The fallback targets are in the intersection of their views.
+                var targets = new ArrayList<Target>();
+                for (var entry : row.getAsJsonArray("targets")) {
+                    var point = entry.getAsJsonObject();
+                    targets.add(new Target(point.get("configId").getAsInt(), position(point)));
+                }
                 var marker = GroupLinkBundle.newBuilder()
                         .setBundleId(row.get("groupLinkId").getAsInt())
                         .setSceneId(row.get("sceneID").getAsInt())
                         .setIsActivated(true)
                         .setRadius(row.get("hintRadius").getAsInt())
-                        .setCenter(Vector.newBuilder().setX(center.get("x").getAsFloat())
-                                .setY(center.get("y").getAsFloat()).setZ(center.get("z").getAsFloat()))
+                        .setCenter(position(row.getAsJsonObject("center")))
                         .build();
                 result.add(new Spot(row.get("id").getAsInt(), row.get("openDay").getAsInt(),
                         row.get("groupId").getAsInt(), row.get("configId").getAsInt(),
-                        row.get("galleryId").getAsInt(), row.get("watcherId").getAsInt(), marker));
+                        row.get("galleryId").getAsInt(), row.get("watcherId").getAsInt(), marker,
+                        List.copyOf(targets)));
             }
             return List.copyOf(result);
         } catch (java.io.IOException exception) { throw new ExceptionInInitializerError(exception); }

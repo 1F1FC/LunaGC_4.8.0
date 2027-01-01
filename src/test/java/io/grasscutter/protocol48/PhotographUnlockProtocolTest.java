@@ -238,10 +238,15 @@ class PhotographUnlockProtocolTest {
         var rows = queriedPositions();
         assertEquals(14, rows.size());
         assertEquals(14, markers.size());
-        float[][] expectedXZ = {
-            {1911, -1375}, {1457, 5499}, {1991, -555}, {3283, 3338}, {-665, 1988}, {2431, 4693},
-            {1792, 789}, {2643, 3915}, {-3006, -4024}, {2962, 5053}, {-1083, 3144}, {2155, 4492},
-            {-1824, 2485}, {3733, 3032}
+        // Indexed by position ID, not the order of the client preset table.
+        float[][] pivots = {
+            {1910.743f, 197.367f, -1374.388f}, {1456.615f, 463.538f, 5498.539f},
+            {1989.570f, 267.930f, -554.975f}, {3282.045f, 441.299f, 3338.171f},
+            {-665.825f, 236.741f, 1987.644f}, {2430.163f, 477.492f, 4692.934f},
+            {1791.540f, 229.261f, 786.483f}, {2643.226f, 439.988f, 3914.986f},
+            {-3006.444f, 217.596f, -4024.421f}, {2961.119f, 528.896f, 5053.154f},
+            {-1082.833f, 283.751f, 3144.095f}, {2153.942f, 447.763f, 4491.641f},
+            {-1973.347f, 219.349f, 2557.054f}, {3732.674f, 520.527f, 3031.754f}
         };
         for (int i = 0; i < rows.size(); i++) {
             var row = (Message) rows.get(i);
@@ -250,9 +255,9 @@ class PhotographUnlockProtocolTest {
             assertEquals(52010101 + (i / 2) * 100 + i % 2, field(marker, 14));
             assertEquals(true, field(marker, 7), "Open pins must be visible before a gallery starts");
             var center = (Message) field(marker, 10);
-            assertEquals(expectedXZ[i][0], (float) field(center, 1), 1f);
-            assertTrue((float) field(center, 2) > 0f);
-            assertEquals(expectedXZ[i][1], (float) field(center, 3), 1f);
+            for (int axis = 0; axis < 3; axis++) {
+                assertEquals(pivots[i][axis], (float) field(center, axis + 1), 0.001f);
+            }
             assertEquals(center.toByteString(), ((Message) field(row, 11)).toByteString());
         }
     }
