@@ -61,7 +61,11 @@ public final class AbilityMessages48 {
 
     public static void process(Player player, AbilityInvokeEntry entry) {
         try {
-            player.getAbilityManager().onAbilityInvoke(forServer(entry));
+            var decoded = forServer(entry);
+            var scene = player.getScene();
+            if (scene != null && scene.getFairyTalesCurrent() != null
+                    && scene.getFairyTalesCurrent().onAbility(player, decoded)) return;
+            player.getAbilityManager().onAbilityInvoke(decoded);
         } catch (Exception exception) {
             // A server action failure must not drop the remaining valid events or the raw relay.
             Grasscutter.getLogger()

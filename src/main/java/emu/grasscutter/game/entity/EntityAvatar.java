@@ -399,6 +399,8 @@ public class EntityAvatar extends GameEntity {
             }
         }
         getPlayer().getTeamManager().getFishing().addAvatarAbilities(this, abilityControlBlock);
+        if (getScene() != null && getScene().getFairyTalesCurrent() != null)
+            getScene().getFairyTalesCurrent().addAbility(this, abilityControlBlock);
         return abilityControlBlock.build();
     }
 

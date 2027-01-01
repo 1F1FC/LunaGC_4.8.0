@@ -57,6 +57,10 @@ public final class ActivityEntryMessages48 {
             case "RoleCombatResetStageReq" -> 5270;
             case "RoleCombatAgainReq" -> 20780;
             case "RoleCombatStageSettleNotify" -> 1764;
+            case "CurrentGalleryInfoNotify" -> 2993; // APFHKMNEGCO
+            case "CurrentGalleryScoreBoardNotify" -> 20458; // KLGMLEEMDCB
+            case "FairyTalesCurrentSettleNotify" -> 7492; // MDKNOENPGIA
+            case "EnterOceanCurrentNotify" -> 1808; // KEPDBNBBODH
             case "RoleCombatGalleryStartNotify" -> 29611;
             case "RoleCombatGalleryStopNotify" -> 988;
             case "RoleCombatGetFriendRentAvatarRsp" -> 22757;
@@ -629,6 +633,57 @@ public final class ActivityEntryMessages48 {
                                 .addField(7, number(Instant.now().getEpochSecond()))
                                 .addField(14, number(gallery))
                                 .addField(15, number(player.getUid()))));
+    }
+
+    private static final int CURRENT_SCORE_ROW = 40803002;
+    private static final ByteString CURRENT_SCORE_KEY = ByteString.copyFromUtf8("score");
+
+    // The row's first argument is a key, not a literal. The client replaces #1# with
+    // the named scoreboard's current value (field 4). Field 8 tells it which row to redraw.
+    private static UnknownFieldSet.Builder currentScoreBoard(int score) {
+        return UnknownFieldSet.newBuilder()
+                .mergeLengthDelimitedField(1, CURRENT_SCORE_KEY)
+                .addField(4, number(score))
+                .mergeVarintField(8, CURRENT_SCORE_ROW)
+                .mergeLengthDelimitedField(1411, ByteString.EMPTY); // normal scoreboard oneof
+    }
+
+    public static void currentBoard(Player player, int gallery, long started) {
+        var board = UnknownFieldSet.newBuilder()
+                .addField(1, message(currentScoreBoard(0)))
+                .mergeVarintField(11, 1);
+        for (int id = 40803000; id <= CURRENT_SCORE_ROW; id++) {
+            var row = UnknownFieldSet.newBuilder().mergeVarintField(8, id);
+            if (id == CURRENT_SCORE_ROW) row.mergeLengthDelimitedField(11, CURRENT_SCORE_KEY);
+            board.mergeVarintField(3, id).mergeLengthDelimitedField(9, row.build().toByteString());
+        }
+        var info = UnknownFieldSet.newBuilder().addField(4, number(gallery))
+                .addField(6, number(player.getUid())).addField(9, message(board)).addField(10, number(started));
+        player.sendPacket(new TheatrePacket("CurrentGalleryInfoNotify",
+                UnknownFieldSet.newBuilder().addField(4, message(info))));
+    }
+
+    public static void currentScore(Player player, int gallery, int score) {
+        player.sendPacket(new TheatrePacket("CurrentGalleryScoreBoardNotify", UnknownFieldSet.newBuilder()
+                .addField(3, message(currentScoreBoard(score))).addField(9, number(gallery))));
+    }
+
+    public static void currentResult(Player player, int level, int score, boolean best,
+            int regular, int charged, int explosive) {
+        // The active gallery handles the result before GalleryStopNotify disposes it.
+        player.sendPacket(new TheatrePacket("FairyTalesCurrentSettleNotify", UnknownFieldSet.newBuilder()
+                .addField(5, number(1)).addField(7, number(level)).addField(9, number(score))
+                .addField(15, number(best ? 1 : 0)).addField(1, number(regular))
+                .addField(12, number(charged)).addField(11, number(explosive))));
+    }
+
+    /** The 4.8 curve loader consumes a zero-based array index, not a point's editor ID. */
+    public static void enterOceanCurrent(Player player, int curveId, float speed) {
+        player.sendPacket(new TheatrePacket("EnterOceanCurrentNotify", UnknownFieldSet.newBuilder()
+                .addField(6, UnknownFieldSet.Field.newBuilder().addFixed32(Float.floatToIntBits(speed)).build())
+                .addField(10, number(curveId))
+                .addField(12, number(0))
+                .addField(13, number(1))));
     }
 
     public static void galleryStopped(Player player, int gallery, int reason) {

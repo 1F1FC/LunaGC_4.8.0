@@ -12,9 +12,16 @@ public class HandlerGadgetInteractReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         GadgetInteractReq req = GadgetInteractReq.parseFrom(payload);
 
-        var target = session.getPlayer().getScene().getEntityById(req.getGadgetEntityId());
+        var scene = session.getPlayer().getScene();
+        var target = scene == null ? null : scene.getEntityById(req.getGadgetEntityId());
         if (target == null) {
+            if (scene != null && scene.getFairyTalesCurrent() != null
+                    && scene.getFairyTalesCurrent().acknowledge(session.getPlayer(), req)) return;
             session.send(new emu.grasscutter.server.packet.send.PacketGadgetInteractRsp());
+            return;
+        }
+        if (target instanceof emu.grasscutter.game.world.FairyTalesCurrent48.Entrance entrance) {
+            entrance.onInteract(session.getPlayer(), req);
             return;
         }
         if (target instanceof emu.grasscutter.game.entity.EntityWidget widget

@@ -30,6 +30,8 @@ public class PlayerActivityData {
     /** The schedule whose opening animation / new-activity hint has been viewed. */
     int openAnimationPlayedScheduleId;
 
+    int fairyTalesCurrentScheduleId;
+    Map<Integer, Integer> fairyTalesCurrentScores;
     int fairyTalesScheduleId;
     Map<Integer, FairyTalesHatRecord> fairyTalesHatRecords;
     int fairyTalesRewardScheduleId;
@@ -147,6 +149,80 @@ public class PlayerActivityData {
         return newRecord;
     }
 
+    public synchronized Map<Integer, Integer> getFairyTalesCurrentScores(int scheduleId) {
+        return scheduleId > 0 && scheduleId == fairyTalesCurrentScheduleId && fairyTalesCurrentScores != null
+                ? Map.copyOf(fairyTalesCurrentScores) : Map.of();
+    }
+
+    /** A stored zero is a completed flight. Abandoned runs never get a record. */
+    public synchronized boolean recordCurrentResult(int scheduleId, int levelId, int score) {
+        if (activityId != 2032 || scheduleId <= 0 || levelId < 1 || levelId > 3 || score < 0)
+            throw new IllegalArgumentException("Invalid Boreal Flurry result");
+        if (fairyTalesCurrentScheduleId != scheduleId || fairyTalesCurrentScores == null) {
+            fairyTalesCurrentScores = new HashMap<>();
+        }
+        var previous = fairyTalesCurrentScores.get(levelId);
+        if (previous != null && score <= previous) return false;
+        fairyTalesCurrentScores.put(levelId, score);
+        // Sync before replacing the schedule so old objective claims reset only on rollover.
+        syncCurrentObjectives(scheduleId, fairyTalesCurrentScores);
+        fairyTalesCurrentScheduleId = scheduleId;
+        save();
+        return score > 0;
+    }
+
+    public synchronized boolean synchronizeCurrentObjectives(int scheduleId) {
+        if (fairyTalesCurrentScheduleId == 0 || activityId != 2032 || scheduleId <= 0) return false;
+        if (fairyTalesCurrentScheduleId != scheduleId) {
+            syncCurrentObjectives(scheduleId, Map.of());
+            fairyTalesCurrentScheduleId = scheduleId;
+            fairyTalesCurrentScores = null;
+            return true;
+        }
+        return syncCurrentObjectives(scheduleId, getFairyTalesCurrentScores(scheduleId));
+    }
+
+    private boolean syncCurrentObjectives(int scheduleId, Map<Integer, Integer> scores) {
+        boolean changed = false;
+        boolean rollover = fairyTalesCurrentScheduleId != 0 && fairyTalesCurrentScheduleId != scheduleId;
+        for (int id = 12032101; id <= 12032109; id++) {
+            var watcher = watcherInfoMap == null ? null : watcherInfoMap.get(id);
+            if (rollover && watcher != null) {
+                watcher.setCurProgress(0);
+                watcher.setTakenReward(false);
+            }
+            var metadata = GameData.getActivityWatcherDataMap().get(id);
+            if (metadata == null || metadata.getTriggerConfig() == null || metadata.getProgress() <= 0) continue;
+            var trigger = metadata.getTriggerConfig();
+            var params = trigger.getParamList();
+            if (params == null || params.isEmpty()) continue;
+            try {
+                var score = scores.get(Integer.parseInt(params.get(0)));
+                if (score == null) continue;
+                boolean completed = "TRIGGER_FAIRY_TALES_CURRENT_FINISH_LEVEL".equals(trigger.getTriggerType());
+                boolean reached = "TRIGGER_FAIRY_TALES_CURRENT_SCORE_REACH".equals(trigger.getTriggerType())
+                        && params.size() >= 2 && score >= Integer.parseInt(params.get(1));
+                if (!completed && !reached) continue;
+            } catch (NumberFormatException invalid) {
+                continue;
+            }
+            // Old saves may predate these watchers. Restore only earned entries and
+            // keep any existing claims, including those from other games in 2032.
+            int total = metadata.getProgress();
+            if (watcher == null) {
+                watcher = WatcherInfo.of().watcherId(id).build();
+                if (watcherInfoMap == null) watcherInfoMap = new HashMap<>();
+                watcherInfoMap.put(id, watcher);
+            }
+            if (watcher.getCurProgress() != total || watcher.getTotalProgress() != total) {
+                watcher.setTotalProgress(total);
+                watcher.setCurProgress(total);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     public synchronized boolean recordFairyTalesHatResult(int scheduleId, int levelId, int score) {
         if (fairyTalesScheduleId != scheduleId || fairyTalesHatRecords == null) {
             fairyTalesScheduleId = scheduleId;
@@ -247,7 +323,7 @@ public class PlayerActivityData {
         getPlayer().sendPacket(new PacketActivityUpdateWatcherNotify(activityId, watcherInfo));
     }
 
-    public List<ActivityWatcherInfoOuterClass.ActivityWatcherInfo> getAllWatcherInfoList() {
+    public synchronized List<ActivityWatcherInfoOuterClass.ActivityWatcherInfo> getAllWatcherInfoList() {
         return watcherInfoMap.values().stream().map(WatcherInfo::toProto).toList();
     }
 

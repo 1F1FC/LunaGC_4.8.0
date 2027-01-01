@@ -3,6 +3,9 @@ package emu.grasscutter.net.proto48;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
 import com.google.gson.Gson;
+import emu.grasscutter.game.activity.ActivityConfigItem;
+import emu.grasscutter.game.world.Position;
+import emu.grasscutter.net.proto.GroupLinkBundleOuterClass.GroupLinkBundle;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -12,10 +15,25 @@ import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 /** Supplies required 4.8 activity objects absent from the legacy Java schema. */
 public final class ActivityDetails48 {
     // Internal carrier removed by Protocol48 before writing the native ActivityInfo.
+    private static final int CURRENT_RECORD_CARRIER = 60005;
     private static final int HAT_RECORD_CARRIER = 60000;
     private static final int TOY_WISH_CARRIER = 60003;
-    private static final class Level { int levelId; int openDay; }
-    private static final class Levels { List<Level> current; List<Level> hat; List<Level> combat; }
+    private static class Level { int levelId; int openDay; }
+    public static final class CurrentLevel extends Level {
+        private int groupLinkId, galleryId, groupId, configId, routeId;
+        private float speed;
+        private Position center, end;
+
+        public int levelId() { return levelId; }
+        public int galleryId() { return galleryId; }
+        public int groupId() { return groupId; }
+        public int configId() { return configId; }
+        public int routeId() { return routeId; }
+        public float speed() { return speed; }
+        public Position center() { return center.clone(); }
+        public boolean atEnd(Position pos) { return pos.computeDistance(end) <= 10; }
+    }
+    private static final class Levels { List<CurrentLevel> current; List<Level> hat; List<Level> combat; }
     private static final Levels LEVELS = loadLevels();
 
     private ActivityDetails48() {}
@@ -36,7 +54,29 @@ public final class ActivityDetails48 {
         return UnknownFieldSet.Field.newBuilder().addVarint(value).build();
     }
 
-    private static void addLevels(UnknownFieldSet.Builder detail, List<Level> levels,
+    private static long activityDay(long now, long firstDayStart) {
+        return Math.floorDiv(now - firstDayStart, 86400) + 1;
+    }
+
+    public static List<CurrentLevel> openCurrentLevels(ActivityConfigItem config) {
+        if (GAME_OPTIONS.questing.enabled || config == null || config.getActivityId() != 2032
+                || config.getActivityType() != 4802 || config.getScheduleId() <= 0) return List.of();
+        // ActivityHandler uses beginTime for firstDayStartTime, even with a later openTime.
+        long begin = config.getBeginTime().getTime() / 1000;
+        if (begin <= 0) return List.of();
+        long day = activityDay(System.currentTimeMillis() / 1000, begin);
+        return LEVELS.current.stream().filter(level -> day >= level.openDay).toList();
+    }
+
+    /** Boreal Flurry looks up a point marker by groupLinkId before it can open the map. */
+    public static void appendCurrentNavigation(List<CurrentLevel> levels, List<GroupLinkBundle> bundles) {
+        for (var level : levels) {
+            bundles.add(GroupLinkBundle.newBuilder().setBundleId(level.groupLinkId)
+                    .setSceneId(100).setCenter(level.center.toProto()).setIsActivated(true).build());
+        }
+    }
+
+    private static void addLevels(UnknownFieldSet.Builder detail, List<? extends Level> levels,
             int listTag, int idTag, int openTag, long activityDay, boolean active) {
         var entries = UnknownFieldSet.Field.newBuilder();
         for (var level : levels) {
@@ -45,6 +85,18 @@ public final class ActivityDetails48 {
             entries.addLengthDelimited(entry.build().toByteString());
         }
         detail.addField(listTag, entries.build());
+    }
+
+    public static void attachCurrentScores(emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo.Builder info,
+            java.util.Map<Integer, Integer> scores) {
+        if (scores.isEmpty()) return;
+        var records = UnknownFieldSet.newBuilder();
+        for (var level : LEVELS.current) {
+            var score = scores.get(level.levelId);
+            if (score != null) records.addField(level.levelId, integer(score));
+        }
+        info.mergeUnknownFields(UnknownFieldSet.newBuilder()
+                .mergeLengthDelimitedField(CURRENT_RECORD_CARRIER, records.build().toByteString()).build());
     }
 
     public static void attachHatRecords(
@@ -99,11 +151,11 @@ public final class ActivityDetails48 {
         if (value(info, 10) == 2032 && !GAME_OPTIONS.questing.enabled) {
             // Sandbox servers cannot finish the story prerequisites. Supply each
             // configured level, using the schedule for day gates, without inventing
-            // scores, completions or reward claims. Actual plays require scene scripts.
+            // scores, completions or reward claims. Merge only saved results below.
             long now = System.currentTimeMillis() / 1000;
             long begin = value(info, 1157);
             if (begin == 0) begin = value(info, 15);
-            long day = Math.floorDiv(now - begin, 86400) + 1;
+            long day = activityDay(now, begin);
             boolean active = begin > 0 && value(info, 15) > 0 && now >= value(info, 15)
                     && now < value(info, 3)
                     && value(info, 13) == 0;
@@ -118,7 +170,17 @@ public final class ActivityDetails48 {
             }
             detail.clearField(9).addField(9, UnknownFieldSet.Field.newBuilder().addLengthDelimited(
                     UnknownFieldSet.newBuilder().addField(14, toyAreas.build()).build().toByteString()).build());
-            addLevels(detail, LEVELS.current, 1, 6, 5, day, active);
+            var scores = UnknownFieldSet.parseFrom(legacyPayload)
+                    .getField(CURRENT_RECORD_CARRIER).getLengthDelimitedList();
+            var savedScores = scores.isEmpty() ? UnknownFieldSet.getDefaultInstance()
+                    : UnknownFieldSet.parseFrom(scores.get(0));
+            for (var level : LEVELS.current) {
+                var entry = UnknownFieldSet.newBuilder().addField(6, integer(level.levelId));
+                if (active && day >= level.openDay) entry.addField(5, integer(1));
+                if (savedScores.hasField(level.levelId)) entry.addField(2, integer(1))
+                        .addField(7, integer(value(savedScores, level.levelId)));
+                detail.mergeLengthDelimitedField(1, entry.build().toByteString());
+            }
             addLevels(detail, LEVELS.combat, 10, 13, 6, day, active);
             addLevels(detail, LEVELS.hat, 13, 15, 5, day, active);
             var saved = UnknownFieldSet.parseFrom(legacyPayload)

@@ -86,7 +86,7 @@ class FairyTalesHatRewardsProtocolTest {
         oldItems = new HashMap<>(GameData.getItemDataMap());
         for (var row : rows("NewActivityWatcherConfigData")) {
             int id = row.getAsJsonObject().get("id").getAsInt();
-            if (id < 12032201 || id > 12032209) continue;
+            if ((id < 12032201 || id > 12032209) && (id < 12032101 || id > 12032109)) continue;
             var watcher = JSON.fromJson(row, ActivityWatcherData.class);
             watcher.onLoad();
             GameData.getActivityWatcherDataMap().put(id, watcher);
@@ -94,7 +94,7 @@ class FairyTalesHatRewardsProtocolTest {
         var itemIds = new HashSet<Integer>();
         for (var row : rows("RewardExcelConfigData")) {
             int id = row.getAsJsonObject().get("rewardId").getAsInt();
-            if (id < 3103301 || id > 3103309) continue;
+            if ((id < 3103301 || id > 3103309) && (id < 3103201 || id > 3103209)) continue;
             var reward = JSON.fromJson(row, RewardData.class);
             reward.onLoad();
             GameData.getRewardDataMap().put(id, reward);
@@ -254,6 +254,60 @@ class FairyTalesHatRewardsProtocolTest {
             }
         }
     }
+
+    @ParameterizedTest
+    @ValueSource(ints = {12032101, 12032102, 12032103, 12032104, 12032105, 12032106, 12032107, 12032108, 12032109})
+    void aCompletedFlightRestoresMissingObjectivesAtTheirActualThreshold(int id) throws Exception {
+        var params = GameData.getActivityWatcherDataMap().get(id).getTriggerConfig().getParamList();
+        int level = Integer.parseInt(params.get(0));
+        int threshold = params.size() == 1 ? 0 : Integer.parseInt(params.get(1));
+        assertFalse(data.getWatcherInfoMap().containsKey(id));
+        query();
+        assertFalse(ready().contains(id));
+        if (threshold > 0) {
+            data.recordCurrentResult(SCHEDULE, level, threshold - 1);
+            assertFalse(ready().contains(id));
+        }
+        data.recordCurrentResult(SCHEDULE, level, threshold);
+        assertTrue(ready().contains(id));
+        assertTrue(ready().stream().allMatch(i -> (i - 12032101) / 3 + 1 == level));
+        assertEquals(0, field(claimSingle(ACTIVITY, id), 14));
+        query();
+        assertTrue(data.getWatcherInfoMap().get(id).isTakenReward());
+        assertEquals(866, field(claimSingle(ACTIVITY, id), 14));
+    }
+
+    @Test void currentScoresSurviveBsonAndShareOnlyEarnedRewardsWithHat() throws Exception {
+        for (int id = 12032101; id <= 12032109; id++) data.getWatcherInfoMap().put(id,
+                PlayerActivityData.WatcherInfo.of().watcherId(id).totalProgress(1).build());
+        storedScore(1, 500);
+        assertFalse(data.recordCurrentResult(SCHEDULE, 1, 0));
+        assertTrue(data.recordCurrentResult(SCHEDULE, 2, 1499));
+        assertTrue(data.recordCurrentResult(SCHEDULE, 3, 3000));
+        assertFalse(data.recordCurrentResult(SCHEDULE, 3, 1000));
+        query();
+        assertEquals(Set.of(12032101, 12032104, 12032107, 12032108, 12032109, 12032201), ready());
+        assertTrue(data.recordCurrentResult(SCHEDULE, 2, 1500));
+        assertTrue(data.getWatcherInfoMap().get(12032105).isFinished());
+        flushWrites();
+        var restored = mapper.fromDocument(PlayerActivityData.class, mapper.toDocument(data));
+        assertEquals(Map.of(1, 0, 2, 1500, 3, 3000), restored.getFairyTalesCurrentScores(SCHEDULE));
+        assertTrue(restored.getFairyTalesCurrentScores(SCHEDULE + 1).isEmpty());
+        assertEquals(500, restored.getFairyTalesHatRecords(SCHEDULE).get(1).getScore());
+        claim(ACTIVITY, 12032101);
+        assertEquals(0, field(claimReply(), 4));
+        int before = player.getPrimogems();
+        assertTrue(before > 0);
+        claim(ACTIVITY, 12032101);
+        assertEquals(866, field(claimReply(), 4));
+        assertEquals(before, player.getPrimogems());
+        assertTrue(data.recordCurrentResult(SCHEDULE, 1, 1500));
+        assertTrue(data.getWatcherInfoMap().get(12032101).isTakenReward());
+        assertTrue(data.synchronizeCurrentObjectives(SCHEDULE + 1));
+        assertEquals(Set.of(12032201), ready());
+        assertFalse(data.getWatcherInfoMap().get(12032101).isTakenReward());
+    }
+
     @Test void v36ScoresBecomeClaimableAfterBsonReloadWithoutReplaying() throws Exception {
         storedScore(1, 1500); storedScore(2, 2500); storedScore(3, 3200);
         var legacy = mapper.toDocument(data); legacy.remove("fairyTalesRewardScheduleId"); legacy.remove("fairyTalesCoins");
