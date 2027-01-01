@@ -26,6 +26,7 @@ import emu.grasscutter.net.proto48.AbilityMessages48;
 import emu.grasscutter.net.proto48.Protocol48;
 import emu.grasscutter.scripts.SceneScriptManager;
 import emu.grasscutter.scripts.data.ScriptArgs;
+import emu.grasscutter.server.game.GameServer;
 import emu.grasscutter.server.game.GameServerPacketHandler;
 import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.utils.Utils;
@@ -41,7 +42,7 @@ class BorealFlurryV135Test {
     static final int GATE = 70331522;
     static final Gson JSON = new Gson();
     static final int SHOOT = Utils.abilityHash("ActivityAbility_OceanCurrent_Shoot_V4_8_Air");
-    private static final int CONTROL = 70360001, START = 990;
+    private static final int CONTROL = 70360001;
     static GadgetData gateData, controlData;
     static final Map<Integer, GadgetData> templates = new HashMap<>();
     final Map<Integer, GadgetData> replaced = new HashMap<>();
@@ -168,6 +169,9 @@ class BorealFlurryV135Test {
     @SuppressWarnings("unchecked")
     @BeforeEach
     void prepare() throws Exception {
+        // The real gadget table also contains the v144 worktop. All tests must exercise this case.
+        assertNotNull(controlData);
+        replaced.put(CONTROL, GameData.getGadgetDataMap().put(CONTROL, controlData));
         questing = GAME_OPTIONS.questing.enabled;
         GAME_OPTIONS.questing.enabled = false;
         previous = GameData.getGadgetDataMap().put(GATE, gateData);
@@ -350,163 +354,268 @@ class BorealFlurryV135Test {
         return gate;
     }
 
-    private void enableControl() {
-        assertNotNull(controlData);
-        replaced.put(CONTROL, GameData.getGadgetDataMap().put(CONTROL, controlData));
-        current.tick();
-    }
+    private static final int GATE_HASH = Utils.abilityHash("SceneObj_Air_OceanCurrent_Entrance");
 
-    private EntityGadget control() {
-        var controls = scene.getEntities().values().stream()
-                .filter(e -> e instanceof EntityGadget g && g.getGadgetId() == CONTROL)
-                .map(EntityGadget.class::cast)
-                .toList();
-        assertEquals(1, controls.size(), "Expected one Boreal Flurry start option");
-        return controls.get(0);
-    }
-
-    private void select(int entityId, int option) {
-        var request = UnknownFieldSet.newBuilder()
-                .mergeVarintField(12, entityId)
-                .mergeVarintField(10, option)
+    private UnknownFieldSet gateChange(int gate, int slot, int instance, UnknownFieldSet change) {
+        var head = UnknownFieldSet.newBuilder()
+                .mergeVarintField(9, gate)
+                .mergeVarintField(14, slot)
+                .mergeVarintField(3, instance)
                 .build();
-        router.handle(session, 25393, new byte[0], request.toByteArray());
+        return UnknownFieldSet.newBuilder()
+                .mergeVarintField(1, avatar.getId())
+                .mergeVarintField(4, 7)
+                .mergeVarintField(14, 1)
+                .mergeLengthDelimitedField(15, head.toByteString())
+                .mergeLengthDelimitedField(3, change.toByteString())
+                .build();
+    }
+
+    private static UnknownFieldSet abilityPacket(UnknownFieldSet... events) {
+        var packet = UnknownFieldSet.newBuilder();
+        for (var event : events) packet.mergeLengthDelimitedField(1, event.toByteString());
+        return packet.build();
+    }
+
+    private void changes(UnknownFieldSet... events) {
+        router.handle(session, 1379, new byte[0], abilityPacket(events).toByteArray());
     }
 
     @ParameterizedTest
     @CsvSource({
-        "213.4,446.40875,-601.7,78101,910002004",
+        "213.4,447.02936,-601.7,78101,910002004",
         "251.8,391,311.5,78102,910002002",
         "953.6,245.71677,636.3,78103,910002003"
     })
-    void worktopStartsEachRouteWithoutAbility(float x, float y, float z, int gallery, int route)
-            throws Exception {
+    void originalButtonOnlyEvenWithWorktopResources(
+            float x, float y, float z, int gallery, int route) throws Exception {
         host.getPosition().set(x, y, z);
-        enableControl();
+        current.tick();
         current.tick();
         var gate = assertGate();
-        var key = control();
-        var appear = message(21014).getField(8).getLengthDelimitedList();
-        assertEquals(2, appear.size());
-        var model = child(UnknownFieldSet.parseFrom(appear.get(0)), 13);
-        var button = child(UnknownFieldSet.parseFrom(appear.get(1)), 13);
+        assertEquals(2, scene.getEntities().size());
+        var appear = message(21014);
+        assertEquals(1, appear.getField(8).getLengthDelimitedList().size());
+        var model = child(child(appear, 8), 13);
         assertEquals(GATE, number(model, 1));
-        assertEquals(0, number(model, 10), "Only the worktop should offer an interaction");
-        assertEquals(CONTROL, number(button, 1));
-        assertEquals(1, number(button, 10));
-        assertEquals(number(model, 2), number(button, 2));
-        assertNotEquals(number(model, 3), number(button, 3));
-        var options = child(button, 14).getField(1).getLengthDelimitedList();
-        assertEquals(1, options.size());
-        var input = options.get(0).newCodedInput();
-        assertEquals(START, input.readUInt32());
-        assertTrue(input.isAtEnd());
-        assertEquals(0, key.getPosition().computeDistance(host.getPosition()), 0.01);
+        assertEquals(1, number(model, 10));
+        assertFalse(model.hasField(14), "The original widget must not carry worktop options");
         host.sent.clear();
-        select(key.getId(), START);
-        message(1747);
+        gateInvoke(avatar.getId(), gate.getId(), 1, 0, modifier(GATE_HASH, 2, 0));
+        assertEquals(gallery, number(message(29611), 14));
+        assertEquals(route, number(message(1808), 10));
+        assertEquals(1, scene.getEntities().size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,78101,910002004", "1,78102,910002002", "2,78103,910002003"})
+    void originalButtonCanStartFromItsTwoClickActionsWithoutSign(
+            int index, int gallery, int route) throws Exception {
+        host.getPosition().set(host.activities.getOpenCurrentLevels().get(index).center());
+        current.tick();
+        int gate = assertGate().getId();
+        host.sent.clear();
+        var reset = gateChange(gate, 1, 31, modifier(GATE_HASH, 1, 0));
+        var check = gateChange(gate, 1, 32, modifier(GATE_HASH, 0, 0));
+        if (index == 1) {
+            changes(reset);
+            assertTrue(host.sent.isEmpty());
+            changes(check);
+        } else {
+            changes(reset, check);
+        }
+        assertNull(gate());
+        changes(reset, check, gateChange(gate, 1, 33, modifier(GATE_HASH, 2, 0)));
         assertEquals(gallery, number(message(29611), 14));
         assertEquals(route, number(message(1808), 10));
         assertEquals(avatar.getId(), number(message(81), 1));
-        assertEquals(1, scene.getEntities().size());
-        assertNull(gate());
-        host.sent.clear();
-        select(key.getId(), START);
-        gateInvoke(gate.getId(), 0, 112, 18, null);
-        interact(gate.getId(), GATE);
-        assertEquals(0, number(message(20442), 10));
-        message(1747);
-        assertEquals(2, host.sent.size(), "Duplicate inputs must not restart the gallery");
+        assertTrue(progress.getWatcherInfoMap().isEmpty());
     }
 
-    @Test
-    void worktopRejectsWrongOptionDistanceAvatarAndClosedSchedule() throws Exception {
-        enableControl();
-        var key = control();
-        host.sent.clear();
-        select(key.getId(), START + 1);
-        host.getPosition().addY(7);
-        select(key.getId(), START);
-        host.getPosition().addY(-7);
-        scene.getEntities().remove(avatar.getId());
-        select(key.getId(), START);
-        scene.getEntities().put(avatar.getId(), avatar);
-        set(host.getWorld(), World.class, "isMultiplayer", true);
-        select(key.getId(), START);
-        set(host.getWorld(), World.class, "isMultiplayer", false);
-        schedule.setCloseTime(new Date(0));
-        select(key.getId(), START);
-        assertSame(key, control());
-        assertEquals(5, host.sent.size());
-        assertTrue(host.sent.stream().allMatch(p -> p.getOpcode() == 1747));
+    @ParameterizedTest(name = "UnionCmdNotify original button, gallery {1}, route {2}")
+    @CsvSource({"0,78101,910002004", "1,78102,910002002", "2,78103,910002003"})
+    void originalButtonInUnionWithInterleavedStateReset(int index, int gallery, int route)
+            throws Exception {
+        var server = (GameServer) memory.allocateInstance(GameServer.class);
+        set(server, GameServer.class, "packetHandler", router);
+        set(session, GameSession.class, "server", server);
+        host.getPosition().set(host.activities.getOpenCurrentLevels().get(index).center());
         current.tick();
-        assertEquals(1, scene.getEntities().size());
+        int gate = assertGate().getId();
+        host.sent.clear();
+
+        // Observed on the first course: ResetGV, an untargeted GV_StateValid=0, then
+        // PreShootStateCheck. The gate is referenced in both the head and the change.
+        var parent = modifier(GATE_HASH, 0, 0).toBuilder()
+                .clearField(4).clearField(8).mergeVarintField(9, gate).build();
+        var reset = gateChange(gate, 1, 24, parent.toBuilder().mergeVarintField(4, 1).build());
+        var zero = UnknownFieldSet.newBuilder()
+                .mergeVarintField(1, avatar.getId())
+                .mergeVarintField(4, 7)
+                .mergeVarintField(14, 7)
+                .mergeLengthDelimitedField(3, scalarValue("GV_StateValid", 0).toBuilder()
+                        .clearField(3).build().toByteString())
+                .build();
+        var check = gateChange(gate, 1, 25, parent);
+        unionAbilities(zero);
+        assertEquals(gate, assertGate().getId());
+        assertTrue(host.sent.isEmpty());
+        if (index == 1) {
+            unionAbilities(reset, zero);
+            assertEquals(gate, assertGate().getId());
+            assertTrue(host.sent.isEmpty());
+            unionAbilities(check);
+        } else {
+            unionAbilities(reset, zero, check);
+        }
+        assertNull(gate());
+        unionAbilities(reset, zero, check);
+        assertEquals(gallery, number(message(29611), 14));
+        assertEquals(route, number(message(1808), 10));
+        assertTrue(progress.getWatcherInfoMap().isEmpty());
+    }
+
+    private void unionAbilities(UnknownFieldSet... events) {
+        var command = UnknownFieldSet.newBuilder()
+                .mergeVarintField(12, 1379)
+                .mergeLengthDelimitedField(7, abilityPacket(events).toByteString())
+                .build();
+        var union = UnknownFieldSet.newBuilder()
+                .mergeLengthDelimitedField(7, command.toByteString()).build();
+        router.handle(session, 21127, new byte[0], union.toByteArray());
     }
 
     @Test
-    void worktopReplacedWithGateOnLandingAndRemovedOnExit() throws Exception {
+    void originalButtonAlsoWorksInClientAbilityChangeWithDefaultFieldsOmitted() throws Exception {
+        current.tick();
+        int gate = assertGate().getId();
+        host.sent.clear();
+        var reset = gateChange(gate, 1, 31, modifier(GATE_HASH, 1, 0));
+        // Added and PreShootStateCheck both have wire value zero.
+        var check = gateChange(gate, 1, 32, modifier(GATE_HASH, 0, 0).toBuilder()
+                .clearField(4).clearField(8).build());
+        var change = UnknownFieldSet.newBuilder()
+                .mergeVarintField(15, avatar.getId())
+                .mergeLengthDelimitedField(5, reset.toByteString())
+                .mergeLengthDelimitedField(5, check.toByteString())
+                .build();
+        router.handle(session, 23417, new byte[0], change.toByteArray());
+        assertEquals(78101, number(message(29611), 14));
+        assertEquals(910002004, number(message(1808), 10));
+    }
+
+    @Test
+    void staleRemovedOrReusedResetCannotStartTheNextCheck() throws Exception {
+        current.tick();
+        var entrance = assertGate();
+        int gate = entrance.getId();
+        host.sent.clear();
+        var reset = gateChange(gate, 1, 31, modifier(GATE_HASH, 1, 0));
+        var check = gateChange(gate, 1, 32, modifier(GATE_HASH, 0, 0));
+        changes(reset, gateChange(gate, 1, 31, modifier(GATE_HASH, 0, 0)));
+        changes(reset, gateChange(gate, 1, 31, modifier(GATE_HASH, 1, 1)), check);
         avatar.setMotionState(MotionState.MOTION_STATE_FLY);
-        enableControl();
-        var old = control();
+        changes(reset, check);
+        avatar.setMotionState(MotionState.MOTION_STATE_STANDBY);
+        changes(reset);
+        set(entrance, FairyTalesCurrent48.Entrance.class, "resetAt", System.nanoTime() - 1_000_000_000L);
+        changes(check);
+        assertTrue(host.sent.isEmpty());
+        assertSame(entrance, gate());
+        changes(reset, check);
+        assertEquals(78101, number(message(29611), 14));
+    }
+
+    @Test
+    void validationValueMustComeFromTheActiveAvatarAndTargetTheLiveGate() throws Exception {
+        current.tick();
+        int id = assertGate().getId();
+        host.sent.clear();
+        var valid = scalarValue("GV_StateValid", 1);
+        gateInvoke(avatar.getId(), 0, 7, 0, valid);
+        gateInvoke(avatar.getId(), id + 1, 7, 0, valid);
+        gateInvoke(avatar.getId() + 1, id, 7, 0, valid);
+        gateInvoke(avatar.getId(), id, 7, 0, scalarValue("GV_StateValid", 0));
+        gateInvoke(avatar.getId(), id, 7, 0, scalarValue("GV_Dead", 1));
+        assertTrue(host.sent.isEmpty());
+        assertEquals(id, assertGate().getId());
+        gateInvoke(avatar.getId(), id, 7, 0, valid);
+        gateInvoke(avatar.getId(), id, 7, 0, valid);
+        assertEquals(78101, number(message(29611), 14));
+        assertEquals(910002004, number(message(1808), 10));
+        assertTrue(progress.getWatcherInfoMap().isEmpty());
+    }
+
+    @Test
+    void originalButtonSupportsAnImplicitParentOnlyOnTheLiveGateAbility() throws Exception {
+        current.tick();
+        int gate = assertGate().getId();
+        host.sent.clear();
+        var sign = UnknownFieldSet.newBuilder().mergeVarintField(4, 2).build();
+        changes(gateChange(gate + 1, 1, 23, sign), gateChange(gate, 2, 24, sign),
+                gateChange(gate, 1, 25, modifier(SHOOT, 2, 0)), gateChange(0, 1, 26, sign));
+        assertTrue(host.sent.isEmpty());
+        changes(gateChange(gate, 1, 27, sign));
+        assertEquals(78101, number(message(29611), 14));
+    }
+
+    @Test
+    void originalButtonCanReferenceTheGateInTheApplyField() throws Exception {
+        current.tick();
+        int gate = assertGate().getId();
+        host.sent.clear();
+        var sign = modifier(GATE_HASH, 2, 0).toBuilder().mergeVarintField(9, gate).build();
+        changes(gateChange(gate + 1, 1, 32, sign));
+        assertTrue(host.sent.isEmpty());
+        changes(gateChange(0, 1, 33, sign));
+        assertEquals(78101, number(message(29611), 14));
+    }
+
+    @Test
+    void clickActionsCannotCrossGatesOrUseRemovalsAndEffects() throws Exception {
+        current.tick();
+        int gate = assertGate().getId();
+        host.sent.clear();
+        var reset = gateChange(gate, 1, 31, modifier(GATE_HASH, 1, 0));
+        var check = gateChange(gate, 1, 32, modifier(GATE_HASH, 0, 0));
+        changes(check, reset, gateChange(gate, 1, 32, modifier(GATE_HASH, 0, 1)),
+                gateChange(gate, 1, 34, modifier(GATE_HASH, 3, 0)),
+                gateChange(gate, 1, 35, modifier(GATE_HASH, 4, 0)));
+        assertTrue(host.sent.isEmpty());
+        host.getPosition().addY(22);
+        current.tick();
+        int fresh = assertGate().getId();
+        assertNotEquals(gate, fresh);
+        host.sent.clear();
+        changes(check, gateChange(fresh, 1, 36, modifier(GATE_HASH, 0, 0)));
+        assertTrue(host.sent.isEmpty());
+        host.getPosition().addY(7);
+        changes(gateChange(fresh, 1, 37, modifier(GATE_HASH, 1, 0)),
+                gateChange(fresh, 1, 38, modifier(GATE_HASH, 0, 0)));
+        host.getPosition().addY(-7);
+        changes(gateChange(fresh, 1, 39, modifier(GATE_HASH, 0, 0)));
+        assertTrue(host.sent.isEmpty());
+        assertEquals(fresh, assertGate().getId());
+    }
+
+    @Test
+    void noWorktopAfterLandingRetryOrExit() throws Exception {
+        avatar.setMotionState(MotionState.MOTION_STATE_FLY);
+        current.tick();
         var first = assertGate();
         host.getPosition().setY(446.4f);
         avatar.setMotionState(MotionState.MOTION_STATE_RUN);
         current.tick();
         assertNotSame(first, assertGate());
-        assertNotSame(old, control());
-        assertEquals(446.4f, control().getPosition().getY());
-        assertEquals(3, scene.getEntities().size());
-        host.sent.clear();
-        select(old.getId(), START);
-        assertEquals(1, host.sent.size());
-        message(1747);
-        var active = control();
-        scene.removeEntity(active, VisionType.VISION_TYPE_REMOVE);
-        current.tick();
-        assertNotSame(active, control());
-        assertEquals(3, scene.getEntities().size());
-        scene.removePlayer(host);
-        assertTrue(scene.getEntities().isEmpty());
-    }
-
-    @Test
-    void worktopDirectInteractionAcknowledgesBothPhasesAndAllowsRetry() throws Exception {
-        enableControl();
-        var key = control();
-        host.sent.clear();
-        interact(key.getId(), GATE);
-        assertNotEquals(0, number(message(20442), 10));
-        assertSame(key, control());
-        host.sent.clear();
-        interact(key.getId(), CONTROL);
-        assertEquals(key.getId(), number(message(20442), 3));
-        assertEquals(910002004, number(message(1808), 10));
-        host.sent.clear();
-        interact(key.getId(), CONTROL);
-        assertEquals(0, number(message(20442), 10));
-        assertEquals(1, host.sent.size());
+        assertEquals(2, scene.getEntities().size());
+        assertTrue(assertGate().isInteractEnabled());
+        interact(assertGate().getId(), GATE);
         for (int i = 0; i < 12; i++) current.tick();
         assertEquals(6, number(message(988), 12));
-        var fresh = control();
-        assertNotSame(key, fresh);
-        host.sent.clear();
-        select(fresh.getId(), START);
-        assertEquals(78101, number(message(29611), 14));
-    }
-
-    @Test
-    void worktopAndNativeSignUseTheSameRun() throws Exception {
-        enableControl();
-        var gate = assertGate();
-        var key = control();
-        host.sent.clear();
-        gateInvoke(avatar.getId(), gate.getId(), 1, 0,
-                modifier(Utils.abilityHash("SceneObj_Air_OceanCurrent_Entrance"), 2, 0));
-        select(key.getId(), START);
-        assertEquals(78101, number(message(29611), 14));
-        assertEquals(910002004, number(message(1808), 10));
-        assertEquals(1, scene.getEntities().size());
-        assertTrue(progress.getWatcherInfoMap().isEmpty());
+        assertEquals(2, scene.getEntities().size());
+        assertTrue(assertGate().isInteractEnabled());
+        scene.removePlayer(host);
+        assertTrue(scene.getEntities().isEmpty());
     }
 
     @Test
@@ -656,7 +765,7 @@ class BorealFlurryV135Test {
     }
 
     @Test
-    void onlyGateOwnedSuccessfulAvatarSignCountsAsClick() throws Exception {
+    void unrelatedOrReversedModifiersNeverCountAsAClick() throws Exception {
         current.tick();
         int gate = assertGate().getId(), actor = avatar.getId();
         int parent = Utils.abilityHash("SceneObj_Air_OceanCurrent_Entrance");
@@ -874,16 +983,18 @@ class BorealFlurryV135Test {
                 .toList();
     }
 
-    private void scalar(int id, String name, float value) {
+    private static UnknownFieldSet scalarValue(String name, float value) {
         var key = UnknownFieldSet.newBuilder().mergeVarintField(2, Utils.abilityHash(name)).build();
-        var data =
-                UnknownFieldSet.newBuilder()
-                        .mergeLengthDelimitedField(1, key.toByteString())
-                        .addField(
-                                3,
-                                UnknownFieldSet.Field.newBuilder().addFixed32(Float.floatToIntBits(value)).build())
-                        .build();
-        gateInvoke(id, 0, 7, 0, data);
+        return UnknownFieldSet.newBuilder()
+                .mergeLengthDelimitedField(1, key.toByteString())
+                .addField(
+                        3,
+                        UnknownFieldSet.Field.newBuilder().addFixed32(Float.floatToIntBits(value)).build())
+                .build();
+    }
+
+    private void scalar(int id, String name, float value) {
+        gateInvoke(id, 0, 7, 0, scalarValue(name, value));
     }
 
     // The client resolves the first text parameter as a scoreboard key, then uses

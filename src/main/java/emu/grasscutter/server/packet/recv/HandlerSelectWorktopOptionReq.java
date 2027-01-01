@@ -2,7 +2,6 @@ package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.game.entity.*;
 import emu.grasscutter.game.quest.enums.QuestContent;
-import emu.grasscutter.game.world.FairyTalesCurrent48;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.SelectWorktopOptionReqOuterClass.SelectWorktopOptionReq;
 import emu.grasscutter.scripts.constants.EventType;
@@ -23,28 +22,18 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
             if (scene == null) return;
             GameEntity entity = scene.getEntityById(req.getGadgetEntityId());
 
-            // This synthetic control belongs to the host and has no quest or Lua event.
-            if (entity instanceof FairyTalesCurrent48.StartControl control) {
-                control.select(player, req.getOptionId());
-                return;
-            }
             if (!(entity instanceof EntityGadget)) {
                 return;
             }
-            session.getPlayer().getScene().selectWorktopOptionWith(req);
-            session
-                    .getPlayer()
-                    .getScene()
-                    .getScriptManager()
+            scene.selectWorktopOptionWith(req);
+            scene.getScriptManager()
                     .callEvent(
                             new ScriptArgs(
                                     entity.getGroupId(),
                                     EventType.EVENT_SELECT_OPTION,
                                     entity.getConfigId(),
                                     req.getOptionId()));
-            session
-                    .getPlayer()
-                    .getQuestManager()
+            player.getQuestManager()
                     .queueEvent(
                             QuestContent.QUEST_CONTENT_WORKTOP_SELECT, entity.getConfigId(), req.getOptionId());
         } finally {
