@@ -50,6 +50,7 @@ import javax.annotation.Nullable;
 import lombok.*;
 
 public class Scene {
+    @Getter private final PhotographScene48 photograph;
     @Getter private final FairyTalesCurrent48 fairyTalesCurrent;
     @Getter private final FairyTalesGiftBoxes48 fairyTalesGiftBoxes;
     private final WorldBossSpawn48 worldBossSpawns = new WorldBossSpawn48();
@@ -90,6 +91,7 @@ public class Scene {
     public Scene(World world, SceneData sceneData) {
         this.world = world;
         this.sceneData = sceneData;
+        this.photograph = getId() == 3 ? new PhotographScene48(this) : null;
         this.fairyTalesCurrent = getId() == 100 ? new FairyTalesCurrent48(this) : null;
         this.fairyTalesGiftBoxes = getId() == 100 ? new FairyTalesGiftBoxes48(this) : null;
         this.players = new CopyOnWriteArrayList<>();
@@ -257,6 +259,7 @@ public class Scene {
     }
 
     public synchronized void removePlayer(Player player) {
+        if (photograph != null && player == getHost()) photograph.clear();
         if (fairyTalesCurrent != null) fairyTalesCurrent.leave(player);
         if (fairyTalesGiftBoxes != null && player == getHost()) fairyTalesGiftBoxes.clear();
         // Remove from challenge if leaving
@@ -613,6 +616,8 @@ public class Scene {
             // TEMPORARY
             this.checkSpawns();
         }
+
+        if (photograph != null) photograph.tick();
 
         // Missing scene 100 block scripts must not prevent the sandbox entrances from loading.
         if (fairyTalesCurrent != null) fairyTalesCurrent.tick();

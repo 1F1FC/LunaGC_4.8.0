@@ -24,6 +24,8 @@ public class ActivityManager extends BasePlayerManager {
     private final Map<Integer, PlayerActivityData> playerActivityDataMap;
     private final ActivityConditionExecutor conditionExecutor;
     private boolean navigationPublished;
+    // Per-login, per-schedule view state. Viewing a card never updates quest or reward progress.
+    @Getter(lombok.AccessLevel.NONE) private volatile Map<Integer, Integer> viewedPhotos = Map.of();
 
     static {
         activityConfigItemMap = new HashMap<>();
@@ -132,6 +134,38 @@ public class ActivityManager extends BasePlayerManager {
 
     public List<ActivityDetails48.GiftBox> getOpenGiftBoxes() {
         return ActivityDetails48.openGiftBoxes(getOpenFairyTalesConfig());
+    }
+
+    public int openPhotoSchedule(PhotographActivity48.Spot spot) {
+        var config = activityConfigItemMap.get(5201);
+        if (config == null || config.getScheduleId() <= 0 || !playerActivityDataMap.containsKey(5201)
+                || !isActivityActive(5201) || !isActivityOpen(5201)
+                || !meetsCondition(5201000 + spot.openDay())) return 0;
+        return config.getScheduleId();
+    }
+
+    boolean hasViewedPhoto(int schedule, int id) {
+        var views = viewedPhotos;
+        return views != null && Objects.equals(views.get(id), schedule);
+    }
+
+    public boolean viewPhoto(int id) {
+        var spot = PhotographActivity48.spots().stream().filter(row -> row.id() == id).findFirst().orElse(null);
+        if (spot == null) return false;
+        int schedule = openPhotoSchedule(spot);
+        if (schedule == 0) return false;
+        synchronized (this) {
+            if (hasViewedPhoto(schedule, id)) return true;
+            var views = viewedPhotos == null ? new HashMap<Integer, Integer>() : new HashMap<>(viewedPhotos);
+            views.put(id, schedule);
+            viewedPhotos = Map.copyOf(views);
+        }
+        // The client can open a cached page without requesting the activity again after scene load.
+        sendActivityNavigation();
+        player.sendPacket(new PacketActivityInfoNotify(getInfoProtoByActivityId(5201)));
+        Grasscutter.getLogger().info("[Photograph] view pos={} bundle={} scene={}",
+                id, spot.marker().getBundleId(), spot.marker().getSceneId());
+        return true;
     }
 
     /** GroupLinkAllNotify replaces the map cache. Always publish both events together. */

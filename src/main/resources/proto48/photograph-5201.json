@@ -4,97 +4,223 @@
     "openDay": 1,
     "groupLinkId": 52010101,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133001245,
+    "configId": 245001,
+    "galleryId": 78201,
+    "watcherId": 15201001,
+    "center": {
+      "x": 1911.3,
+      "y": 197,
+      "z": -1374.6
+    }
   },
   {
     "id": 30,
     "openDay": 1,
     "groupLinkId": 52010102,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133405114,
+    "configId": 114001,
+    "galleryId": 78202,
+    "watcherId": 15201002,
+    "center": {
+      "x": 1456.7,
+      "y": 465,
+      "z": 5498.8
+    }
   },
   {
     "id": 31,
     "openDay": 2,
     "groupLinkId": 52010201,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133002159,
+    "configId": 159001,
+    "galleryId": 78203,
+    "watcherId": 15201003,
+    "center": {
+      "x": 1990.6,
+      "y": 219,
+      "z": -554.9
+    }
   },
   {
     "id": 32,
     "openDay": 2,
     "groupLinkId": 52010202,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133402029,
+    "configId": 29001,
+    "galleryId": 78204,
+    "watcherId": 15201004,
+    "center": {
+      "x": 3282.8,
+      "y": 441,
+      "z": 3338.2
+    }
   },
   {
     "id": 33,
     "openDay": 3,
     "groupLinkId": 52010301,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133106471,
+    "configId": 471001,
+    "galleryId": 78205,
+    "watcherId": 15201005,
+    "center": {
+      "x": -664.9,
+      "y": 237,
+      "z": 1987.9
+    }
   },
   {
     "id": 34,
     "openDay": 3,
     "groupLinkId": 52010302,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133403799,
+    "configId": 799001,
+    "galleryId": 78206,
+    "watcherId": 15201006,
+    "center": {
+      "x": 2431.0,
+      "y": 478,
+      "z": 4693.0
+    }
   },
   {
     "id": 35,
     "openDay": 4,
     "groupLinkId": 52010401,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133102282,
+    "configId": 282001,
+    "galleryId": 78207,
+    "watcherId": 15201007,
+    "center": {
+      "x": 1791.9,
+      "y": 232,
+      "z": 788.9
+    }
   },
   {
     "id": 36,
     "openDay": 4,
     "groupLinkId": 52010402,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133404796,
+    "configId": 796001,
+    "galleryId": 78208,
+    "watcherId": 15201008,
+    "center": {
+      "x": 2643.4,
+      "y": 445,
+      "z": 3915.2
+    }
   },
   {
     "id": 37,
     "openDay": 5,
     "groupLinkId": 52010501,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133213543,
+    "configId": 543001,
+    "galleryId": 78209,
+    "watcherId": 15201009,
+    "center": {
+      "x": -3005.5,
+      "y": 202,
+      "z": -4024.3
+    }
   },
   {
     "id": 38,
     "openDay": 5,
     "groupLinkId": 52010502,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133403800,
+    "configId": 800001,
+    "galleryId": 78210,
+    "watcherId": 15201010,
+    "center": {
+      "x": 2962.3,
+      "y": 531,
+      "z": 5053.4
+    }
   },
   {
     "id": 39,
     "openDay": 6,
     "groupLinkId": 52010601,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133303672,
+    "configId": 672001,
+    "galleryId": 78211,
+    "watcherId": 15201011,
+    "center": {
+      "x": -1082.6,
+      "y": 284,
+      "z": 3144.5
+    }
   },
   {
     "id": 40,
     "openDay": 6,
     "groupLinkId": 52010602,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133403801,
+    "configId": 801001,
+    "galleryId": 78212,
+    "watcherId": 15201012,
+    "center": {
+      "x": 2154.5,
+      "y": 445,
+      "z": 4491.7
+    }
   },
   {
     "id": 41,
     "openDay": 7,
     "groupLinkId": 52010701,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133306002,
+    "configId": 2001,
+    "galleryId": 78213,
+    "watcherId": 15201013,
+    "center": {
+      "x": -1823.7,
+      "y": 213,
+      "z": 2484.6
+    }
   },
   {
     "id": 42,
     "openDay": 7,
     "groupLinkId": 52010702,
     "sceneID": 3,
-    "hintRadius": 20
+    "hintRadius": 20,
+    "groupId": 133412209,
+    "configId": 209001,
+    "galleryId": 78214,
+    "watcherId": 15201014,
+    "center": {
+      "x": 3733.1,
+      "y": 520,
+      "z": 3031.7
+    }
   }
 ]

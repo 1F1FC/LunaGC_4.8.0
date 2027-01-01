@@ -178,7 +178,9 @@ public abstract class ActivityHandler {
             }
         }
         if (activityConfigItem.getActivityId() == 5201 && playerActivityData != null) {
-            PhotographActivity48.attach(proto, activityConfigItem, conditionExecutor);
+            var owner = playerActivityData.getPlayer();
+            PhotographActivity48.attach(proto, activityConfigItem, conditionExecutor,
+                    owner == null ? null : owner.getActivityManager());
         }
         if (playerActivityData != null && playerActivityData.getPlayer() != null
                 && (activityConfigItem.getActivityId() == 5200 || activityConfigItem.getActivityId() == 2032)) {
