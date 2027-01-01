@@ -45,6 +45,9 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
                 .trace("Loaded Scene {} Quest(s) Groupsuite(s): {}", player.getSceneId(), questGroupSuites);
         session.send(new PacketGroupSuiteNotify(questGroupSuites));
 
+        var dungeon = player.getScene().getDungeonManager();
+        if (dungeon != null) dungeon.ensureFairyTrial();
+
         // Reset timer for sending player locations
         player.resetSendPlayerLocTime();
 

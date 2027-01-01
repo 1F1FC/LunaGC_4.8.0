@@ -237,6 +237,20 @@ public final class DungeonSystem extends BaseGameSystem {
         var prevScene = scene.getPrevScene();
         var pointId = scene.getPrevScenePoint();
 
+        // Preserve the selected teams and difficulty on retry. Let the transfer event
+        // run before removing the old encounter, so a rejected retry leaves it intact.
+        if (dungeonManager.getFairyTalesCombat() != null) {
+            boolean keepScene = scene.isDontDestroyWhenEmpty();
+            if (player.getWorld().transferPlayerToScene(player, sceneId, dungeonData)
+                    && player.getScene() == scene) {
+                // World keeps a same-scene transfer alive during removal. Restore its normal
+                // lifetime so the next exit discards the old encounter and settle listener.
+                scene.setDontDestroyWhenEmpty(keepScene);
+                dungeonManager.restartDungeon();
+            }
+            return;
+        }
+
         // Destroy then create scene again to reinitialize script state
         scene.getPlayers().forEach(scene::removePlayer);
         if (player.getWorld().transferPlayerToScene(player, sceneId, dungeonData)) {

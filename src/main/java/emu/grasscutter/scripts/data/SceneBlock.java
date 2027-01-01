@@ -7,6 +7,8 @@ import emu.grasscutter.game.entity.gadget.FishingData48;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.scripts.*;
 import emu.grasscutter.server.event.game.SceneBlockLoadedEvent;
+import emu.grasscutter.utils.FileUtils;
+import java.nio.file.Files;
 import java.util.Map;
 import java.util.Collections;
 import java.util.stream.Collectors;
@@ -50,9 +52,15 @@ public class SceneBlock {
         this.sceneId = sceneId;
         this.setLoaded(true);
 
-        CompiledScript cs =
-                ScriptLoader.getScript(
-                        "Scene/" + sceneId + "/scene" + sceneId + "_block" + this.id + ".lua");
+        String path = "Scene/" + sceneId + "/scene" + sceneId + "_block" + this.id + ".lua";
+        // Metropole Trials can use a server-managed encounter with only scene metadata.
+        // Keep the empty block index in that case. Supplied Lua always takes priority.
+        if (this.id == sceneId && sceneId >= 47817 && sceneId <= 47820
+                && Files.notExists(FileUtils.getScriptPath(path))) {
+            Grasscutter.getLogger().debug("[FairyCombat] No scripted encounter for scene {}", sceneId);
+            return this;
+        }
+        CompiledScript cs = ScriptLoader.getScript(path);
 
         if (cs == null) {
             return this;
