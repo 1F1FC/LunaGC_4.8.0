@@ -119,18 +119,22 @@ public class ActivityManager extends BasePlayerManager {
         return config == null ? 0 : config.getScheduleId();
     }
 
+    private ActivityConfigItem getOpenFairyTalesConfig() {
+        if (!playerActivityDataMap.containsKey(2032) || !isActivityActive(2032) || !isActivityOpen(2032))
+            return null;
+        return activityConfigItemMap.get(2032);
+    }
+
     /** Scene 100 entrances and their map markers use the same schedule and unlock days. */
     public List<ActivityDetails48.CurrentLevel> getOpenCurrentLevels() {
-        if (!playerActivityDataMap.containsKey(2032) || !isActivityActive(2032) || !isActivityOpen(2032))
-            return List.of();
-        return ActivityDetails48.openCurrentLevels(activityConfigItemMap.get(2032));
+        return ActivityDetails48.openCurrentLevels(getOpenFairyTalesConfig());
     }
 
     /** GroupLinkAllNotify replaces the map cache. Always publish both events together. */
     public final void sendActivityNavigation() {
         var bundles = new ArrayList<GroupLinkBundle>();
         PhotographActivity48.appendNavigation(this, bundles);
-        ActivityDetails48.appendCurrentNavigation(getOpenCurrentLevels(), bundles);
+        ActivityDetails48.appendFairyTalesNavigation(getOpenFairyTalesConfig(), bundles);
         // Clear a previous snapshot once when its last stage closes.
         if (bundles.isEmpty() && !navigationPublished) return;
         player.sendPacket(new PacketGroupLinkAllNotify(bundles));

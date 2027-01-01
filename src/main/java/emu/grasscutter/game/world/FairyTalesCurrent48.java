@@ -5,7 +5,10 @@ import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.entity.EntityAvatar;
 import emu.grasscutter.game.entity.EntityGadget;
+import emu.grasscutter.game.entity.GameEntity;
+import emu.grasscutter.game.entity.gadget.GadgetWorktop;
 import emu.grasscutter.game.player.Player;
+import emu.grasscutter.game.props.EntityType;
 import emu.grasscutter.net.proto.AbilityControlBlockOuterClass.AbilityControlBlock;
 import emu.grasscutter.net.proto.AbilityEmbryoOuterClass.AbilityEmbryo;
 import emu.grasscutter.net.proto.AbilityInvokeArgumentOuterClass.AbilityInvokeArgument;
@@ -34,6 +37,8 @@ import java.util.List;
  */
 public final class FairyTalesCurrent48 {
     private static final int GATE = 70331522;
+    // Invisible operator with the "Start Challenge" option. Target config IDs start at 90000.
+    private static final int CONTROL = 70360001, START_OPTION = 990, CONTROL_CONFIG = 89999;
     private static final String SHOOT = "ActivityAbility_OceanCurrent_Shoot_V4_8_Air";
     private static final int[] SKILLS = {
         Utils.abilityHash(SHOOT),
@@ -107,6 +112,7 @@ public final class FairyTalesCurrent48 {
 
     public final class Entrance extends EntityGadget {
         private final CurrentLevel level;
+        private final StartControl control;
         private int traceCount;
 
         private Entrance(CurrentLevel level, Position position) {
@@ -115,11 +121,66 @@ public final class FairyTalesCurrent48 {
             setGroupId(level.groupId());
             setConfigId(level.configId());
             setLockHP(true);
+            var data = GameData.getGadgetDataMap().get(CONTROL);
+            control = data != null && data.getType() == EntityType.Worktop && data.isInteractive()
+                    ? new StartControl(this) : null;
+        }
+
+        // Keep the original model and effects. Only expose its widget if the worktop is unavailable.
+        @Override
+        public boolean isInteractEnabled() {
+            return control == null && super.isInteractEnabled();
+        }
+
+        private List<GameEntity> parts() {
+            return control == null ? List.of(this) : List.of(this, control);
+        }
+
+        private boolean present() {
+            return isAlive() && getScene().getEntities().get(getId()) == this
+                    && (control == null || (control.isAlive()
+                            && getScene().getEntities().get(control.getId()) == control));
+        }
+
+        private boolean enabled() {
+            return super.isInteractEnabled() && (control == null || control.isInteractEnabled());
+        }
+
+        private EntityGadget requestedPart(GadgetInteractReq request) {
+            int id = request.getGadgetEntityId();
+            EntityGadget part = id == getId() ? this : control;
+            if (part == null || id != part.getId()) return null;
+            int gadget = request.getGadgetId();
+            return gadget == 0 || gadget == part.getGadgetId() ? part : null;
         }
 
         @Override
         public void onInteract(Player player, GadgetInteractReq request) {
             start(player, this, request, "interact");
+        }
+    }
+
+    /** A native worktop selection reaches the server even when the local widget emits no sign. */
+    public final class StartControl extends EntityGadget {
+        private final Entrance gate;
+
+        private StartControl(Entrance gate) {
+            super(gate.getScene(), CONTROL, gate.getPosition());
+            this.gate = gate;
+            setGroupId(gate.getGroupId());
+            setConfigId(CONTROL_CONFIG);
+            setLockHP(true);
+            buildContent();
+            ((GadgetWorktop) getContent()).addWorktopOptions(new int[] {START_OPTION});
+        }
+
+        public void select(Player player, int option) {
+            if (option == START_OPTION) start(player, gate, null, "worktop");
+        }
+
+        @Override
+        public void onInteract(Player player, GadgetInteractReq request) {
+            start(player, gate, request, "worktop-interact");
         }
     }
 
@@ -151,8 +212,12 @@ public final class FairyTalesCurrent48 {
     private void removeEntrance() {
         var gate = entrance;
         entrance = null;
-        if (gate != null && scene.getEntities().get(gate.getId()) == gate)
-            scene.removeEntity(gate, VisionType.VISION_TYPE_REMOVE);
+        if (gate != null) {
+            var live = gate.parts().stream()
+                    .filter(part -> scene.getEntities().get(part.getId()) == part)
+                    .toList();
+            scene.removeEntities(live, VisionType.VISION_TYPE_REMOVE);
+        }
     }
 
     private static boolean grounded(EntityAvatar avatar) {
@@ -218,12 +283,13 @@ public final class FairyTalesCurrent48 {
                     || !(horizontal(spawn.player.getPosition(), spawn.position) <= 70)) return;
             removeEntrance();
             entrance = candidate;
-            scene.addEntity(entrance);
+            scene.addEntities(entrance.parts());
             Grasscutter.getLogger()
                     .info(
-                            "[BorealFlurry] spawned gallery={} entity={} pos={}",
+                            "[BorealFlurry] spawned gallery={} entity={} control={} pos={}",
                             spawn.level.galleryId(),
                             entrance.getId(),
+                            entrance.control == null ? 0 : entrance.control.getId(),
                             spawn.position);
         }
     }
@@ -253,11 +319,7 @@ public final class FairyTalesCurrent48 {
         for (var level : open) {
             var center = level.center();
             double distance = horizontal(pos, center);
-            boolean same =
-                    entrance != null
-                            && entrance.level == level
-                            && scene.getEntities().get(entrance.getId()) == entrance
-                            && entrance.isAlive();
+            boolean same = entrance != null && entrance.level == level && entrance.present();
             if (!(distance <= (same ? 70 : 50)) || !Float.isFinite(pos.getY()) || !missing(level))
                 continue;
 
@@ -277,14 +339,11 @@ public final class FairyTalesCurrent48 {
     /** A second interaction phase may arrive after the active gate has disappeared. */
     public boolean acknowledge(Player player, GadgetInteractReq request) {
         synchronized (scene) {
-            if (run == null
-                    || run.owner != player
-                    || run.ticks > 3
-                    || request.getGadgetEntityId() != run.gate.getId()
-                    || (request.getGadgetId() != 0 && request.getGadgetId() != GATE)) return false;
+            if (run == null || run.owner != player || run.ticks > 3) return false;
+            var part = run.gate.requestedPart(request);
+            if (part == null) return false;
             player.sendPacket(
-                    new PacketGadgetInteractRsp(
-                            run.gate, InteractType.INTERACT_TYPE_NONE, request.getOpType()));
+                    new PacketGadgetInteractRsp(part, InteractType.INTERACT_TYPE_NONE, request.getOpType()));
             return true;
         }
     }
@@ -366,14 +425,12 @@ public final class FairyTalesCurrent48 {
     private void start(Player player, Entrance gate, GadgetInteractReq request, String via) {
         synchronized (scene) {
             if (request != null && acknowledge(player, request)) return;
+            var part = request == null ? gate : gate.requestedPart(request);
             if (gate != entrance
                     || run != null
-                    || !gate.isAlive()
-                    || !gate.isInteractEnabled()
-                    || scene.getEntities().get(gate.getId()) != gate
-                    || (request != null
-                            && (request.getGadgetEntityId() != gate.getId()
-                                    || (request.getGadgetId() != 0 && request.getGadgetId() != GATE)))
+                    || part == null
+                    || !gate.present()
+                    || !gate.enabled()
                     || !levels(player).contains(gate.level)
                     || !missing(gate.level)
                     || !(player.getPosition().computeDistance(gate.getPosition()) <= 6)) {
@@ -402,7 +459,7 @@ public final class FairyTalesCurrent48 {
             if (request != null)
                 player.sendPacket(
                         new PacketGadgetInteractRsp(
-                                gate, InteractType.INTERACT_TYPE_NONE, request.getOpType()));
+                                part, InteractType.INTERACT_TYPE_NONE, request.getOpType()));
             run = new Run(player, avatar, gate);
             removeEntrance();
             player.sendPacket(new PacketAbilityChangeNotify(avatar));

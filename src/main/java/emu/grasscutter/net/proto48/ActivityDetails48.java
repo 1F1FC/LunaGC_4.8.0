@@ -19,10 +19,14 @@ public final class ActivityDetails48 {
     private static final int HAT_RECORD_CARRIER = 60000;
     private static final int TOY_WISH_CARRIER = 60003;
     private static class Level { int levelId; int openDay; }
-    public static final class CurrentLevel extends Level {
-        private int groupLinkId, galleryId, groupId, configId, routeId;
+    private static class MapLevel extends Level {
+        int groupLinkId;
+        Position center;
+    }
+    public static final class CurrentLevel extends MapLevel {
+        private int galleryId, groupId, configId, routeId;
         private float speed;
-        private Position center, end;
+        private Position end;
 
         public int levelId() { return levelId; }
         public int galleryId() { return galleryId; }
@@ -33,7 +37,12 @@ public final class ActivityDetails48 {
         public Position center() { return center.clone(); }
         public boolean atEnd(Position pos) { return pos.computeDistance(end) <= 10; }
     }
-    private static final class Levels { List<CurrentLevel> current; List<Level> hat; List<Level> combat; }
+    private static final class Levels {
+        List<CurrentLevel> current;
+        List<MapLevel> toy;
+        List<Level> hat;
+        List<Level> combat;
+    }
     private static final Levels LEVELS = loadLevels();
 
     private ActivityDetails48() {}
@@ -58,19 +67,31 @@ public final class ActivityDetails48 {
         return Math.floorDiv(now - firstDayStart, 86400) + 1;
     }
 
-    public static List<CurrentLevel> openCurrentLevels(ActivityConfigItem config) {
+    private static long navigationDay(ActivityConfigItem config) {
         if (GAME_OPTIONS.questing.enabled || config == null || config.getActivityId() != 2032
-                || config.getActivityType() != 4802 || config.getScheduleId() <= 0) return List.of();
+                || config.getActivityType() != 4802 || config.getScheduleId() <= 0) return 0;
         // ActivityHandler uses beginTime for firstDayStartTime, even with a later openTime.
         long begin = config.getBeginTime().getTime() / 1000;
-        if (begin <= 0) return List.of();
-        long day = activityDay(System.currentTimeMillis() / 1000, begin);
+        return begin > 0 ? activityDay(System.currentTimeMillis() / 1000, begin) : 0;
+    }
+
+    public static List<CurrentLevel> openCurrentLevels(ActivityConfigItem config) {
+        long day = navigationDay(config);
+        if (day < 1) return List.of();
         return LEVELS.current.stream().filter(level -> day >= level.openDay).toList();
     }
 
-    /** Boreal Flurry looks up a point marker by groupLinkId before it can open the map. */
-    public static void appendCurrentNavigation(List<CurrentLevel> levels, List<GroupLinkBundle> bundles) {
+    /** Both Boreal Flurry and the gift boxes resolve a groupLinkId before opening the map. */
+    public static void appendFairyTalesNavigation(ActivityConfigItem config, List<GroupLinkBundle> bundles) {
+        long day = navigationDay(config);
+        if (day < 1) return;
+        appendPoints(LEVELS.current, day, bundles);
+        appendPoints(LEVELS.toy, day, bundles);
+    }
+
+    private static void appendPoints(List<? extends MapLevel> levels, long day, List<GroupLinkBundle> bundles) {
         for (var level : levels) {
+            if (day < level.openDay) continue;
             bundles.add(GroupLinkBundle.newBuilder().setBundleId(level.groupLinkId)
                     .setSceneId(100).setCenter(level.center.toProto()).setIsActivated(true).build());
         }
@@ -161,15 +182,9 @@ public final class ActivityDetails48 {
                     && value(info, 13) == 0;
             // KNMDIBENAAE.MCOJAFEPMGL exits before initializing its schedule and
             // selectable toys if this native area list is absent. Do not mark toys owned.
-            var toyAreas = UnknownFieldSet.Field.newBuilder();
-            for (int area = 1; area <= 3; area++) {
-                int openDay = area == 1 ? 1 : area == 2 ? 4 : 6;
-                var state = UnknownFieldSet.newBuilder().addField(2, integer(area));
-                if (active && day >= openDay) state.addField(13, integer(1));
-                toyAreas.addLengthDelimited(state.build().toByteString());
-            }
-            detail.clearField(9).addField(9, UnknownFieldSet.Field.newBuilder().addLengthDelimited(
-                    UnknownFieldSet.newBuilder().addField(14, toyAreas.build()).build().toByteString()).build());
+            var toy = UnknownFieldSet.newBuilder();
+            addLevels(toy, LEVELS.toy, 14, 2, 13, day, active);
+            detail.clearField(9).mergeLengthDelimitedField(9, toy.build().toByteString());
             var scores = UnknownFieldSet.parseFrom(legacyPayload)
                     .getField(CURRENT_RECORD_CARRIER).getLengthDelimitedList();
             var savedScores = scores.isEmpty() ? UnknownFieldSet.getDefaultInstance()

@@ -301,6 +301,45 @@ class PhotographUnlockProtocolTest {
         return bundles().stream().map(b -> (Integer) field((Message) b, 14)).toList();
     }
 
+    private UnknownFieldSet fairyDetail() throws Exception {
+        var response = UnknownFieldSet.parseFrom(Protocol48.outbound(player.packets.get(1)).getData());
+        var activity = UnknownFieldSet.parseFrom(response.getField(1).getLengthDelimitedList().get(0));
+        return UnknownFieldSet.parseFrom(activity.getField(1128).getLengthDelimitedList().get(0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", "3,1", "4,2", "5,2", "6,3", "10,3"})
+    void everyOpenToyAreaHasItsOwnActivatedGiftBoxOnTheScene100Map(int day, int count) throws Exception {
+        fairyTales(day);
+        query(2032);
+        var toy = UnknownFieldSet.parseFrom(fairyDetail().getField(9).getLengthDelimitedList().get(0));
+        var areas = toy.getField(14).getLengthDelimitedList();
+        assertEquals(3, areas.size());
+        var snapshot = bundles();
+        assertEquals(count * 2, snapshot.size());
+        float[][] xz = {{-106.4f, -844.5f}, {266.2f, 205.4f}, {929.8f, 775.0f}};
+        for (int i = 0; i < areas.size(); i++) {
+            var area = UnknownFieldSet.parseFrom(areas.get(i));
+            assertEquals(List.of(i + 1L), area.getField(2).getVarintList());
+            assertEquals(i < count, area.getField(13).getVarintList().contains(1L));
+            assertFalse(area.hasField(5), "Navigation must not grant toys");
+            int id = 20320201 + i;
+            var matches = snapshot.stream().map(Message.class::cast)
+                    .filter(bundle -> field(bundle, 14).equals(id)).toList();
+            assertEquals(i < count ? 1 : 0, matches.size(), "Gift box " + id);
+            if (i >= count) continue;
+            var marker = matches.get(0);
+            assertTrue(marker.getUnknownFields().asMap().isEmpty());
+            assertEquals(100, field(marker, 13));
+            assertEquals(true, field(marker, 7));
+            assertEquals(0, field(marker, 3));
+            var center = (Message) field(marker, 10);
+            assertEquals(xz[i][0], (float) field(center, 1), 0.5f);
+            assertTrue((float) field(center, 2) > 130f);
+            assertEquals(xz[i][1], (float) field(center, 3), 0.5f);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"1,1", "3,1", "4,2", "5,2", "6,3", "10,3"})
     void borealFlurryPublishesOnePointPerOpenLevelBeforeTheDetails(int day, int count) throws Exception {
@@ -308,7 +347,9 @@ class PhotographUnlockProtocolTest {
         query(2032);
         assertEquals(List.of("PacketGroupLinkAllNotify", "PacketGetActivityInfoRsp"),
                 player.packets.stream().map(p -> p.getClass().getSimpleName()).toList());
-        assertEquals(List.of(20320101, 20320102, 20320103).subList(0, count), bundleIds());
+        var expected = new ArrayList<>(List.of(20320101, 20320102, 20320103).subList(0, count));
+        expected.addAll(List.of(20320201, 20320202, 20320203).subList(0, count));
+        assertEquals(expected, bundleIds());
         var snapshot = bundles();
         float[][] xz = {{213.4f, -601.7f}, {251.8f, 311.5f}, {953.6f, 636.3f}};
         for (int i = 0; i < count; i++) {
@@ -322,9 +363,7 @@ class PhotographUnlockProtocolTest {
             assertTrue((float) field(center, 2) > 130f);
             assertEquals(xz[i][1], (float) field(center, 3), 0.5f);
         }
-        var response = UnknownFieldSet.parseFrom(Protocol48.outbound(player.packets.get(1)).getData());
-        var activity = UnknownFieldSet.parseFrom(response.getField(1).getLengthDelimitedList().get(0));
-        var detail = UnknownFieldSet.parseFrom(activity.getField(1128).getLengthDelimitedList().get(0));
+        var detail = fairyDetail();
         var levels = detail.getField(1).getLengthDelimitedList();
         assertEquals(3, levels.size());
         for (int i = 0; i < levels.size(); i++) {
@@ -335,19 +374,19 @@ class PhotographUnlockProtocolTest {
         }
     }
 
-    @Test void loginSendsAllThreeCurrentPointsBeforeThePlayerManagerIsAssigned() throws Exception {
+    @Test void loginSendsCurrentAndGiftBoxPointsBeforeThePlayerManagerIsAssigned() throws Exception {
         fairyTales(6);
         var manager = player.activities;
         player.activities = null;
         manager.sendActivityNavigation();
-        assertEquals(List.of(20320101, 20320102, 20320103), bundleIds());
+        assertEquals(List.of(20320101, 20320102, 20320103, 20320201, 20320202, 20320203), bundleIds());
     }
 
     @Test void aLaterPageOpeningUsesTheSameDayAsTheLevelList() throws Exception {
         var fairy = fairyTales(6);
         fairy.setOpenTime(new Date(System.currentTimeMillis() - 3600000L));
         query(2032);
-        assertEquals(List.of(20320101, 20320102, 20320103), bundleIds());
+        assertEquals(List.of(20320101, 20320102, 20320103, 20320201, 20320202, 20320203), bundleIds());
     }
 
     @Test void eitherPageAndPhotoQuestRefreshKeepBothEventsInOneSnapshot() throws Exception {
@@ -357,8 +396,10 @@ class PhotographUnlockProtocolTest {
         query(2032, 5201, 2032);
         assertEquals(2, player.packets.size());
         var expected = bundleIds();
-        assertEquals(17, new HashSet<>(expected).size());
-        assertTrue(expected.containsAll(List.of(20320101, 20320102, 20320103, 52010101, 52010702)));
+        assertEquals(20, expected.size());
+        assertEquals(20, new HashSet<>(expected).size());
+        assertTrue(expected.containsAll(List.of(20320101, 20320102, 20320103,
+                20320201, 20320202, 20320203, 52010101, 52010702)));
         for (int id : new int[]{5201, 2032}) {
             player.packets.clear();
             query(id);
@@ -390,10 +431,46 @@ class PhotographUnlockProtocolTest {
         assertTrue(player.packets.stream().allMatch(p -> p.getClass().getSimpleName().equals("PacketGetActivityInfoRsp")));
     }
 
+    @Test void aNewScheduleReplacesOldGiftBoxesAndRetainsOpenPhotoPoints() throws Exception {
+        var fairy = fairyTales(6);
+        finished(39604);
+        finished(7451401);
+        query(2032);
+        assertEquals(20, bundleIds().size());
+        fairy.setScheduleId(2032002);
+        fairy.setBeginTime(new Date(System.currentTimeMillis() - 3600000L));
+        fairy.setOpenTime(fairy.getBeginTime());
+        player.packets.clear();
+        query(5201);
+        var ids = bundleIds();
+        assertEquals(16, ids.size());
+        assertTrue(ids.containsAll(List.of(52010101, 52010702, 20320101, 20320201)));
+        assertTrue(Collections.disjoint(ids, List.of(20320102, 20320103, 20320202, 20320203)));
+        fairy.setCloseTime(new Date(1));
+        player.packets.clear();
+        query(2032);
+        assertEquals(14, bundleIds().size());
+        assertTrue(bundleIds().stream().allMatch(id -> id / 10000 == 5201));
+    }
+
+    @Test void invalidOrFutureSchedulesDoNotPublishFairyTalesLocations() throws Exception {
+        var fairy = fairyTales(6);
+        fairy.setScheduleId(0);
+        query(2032);
+        fairy.setScheduleId(2032001);
+        fairy.setActivityType(4801);
+        query(2032);
+        fairy.setActivityType(4802);
+        fairy.setOpenTime(new Date(System.currentTimeMillis() + 3600000L));
+        query(2032);
+        assertEquals(3, player.packets.size());
+        assertTrue(player.packets.stream().allMatch(p -> p.getClass().getSimpleName().equals("PacketGetActivityInfoRsp")));
+    }
+
     @Test void closingTheLastVisibleEventClearsStaleMarkersOnlyOnce() throws Exception {
         var fairy = fairyTales(6);
         query(2032);
-        assertEquals(3, bundles().size());
+        assertEquals(6, bundles().size());
         fairy.setCloseTime(new Date(1));
         player.packets.clear();
         query(2032);

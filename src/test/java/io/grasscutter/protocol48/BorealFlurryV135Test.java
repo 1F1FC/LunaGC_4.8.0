@@ -41,7 +41,8 @@ class BorealFlurryV135Test {
     static final int GATE = 70331522;
     static final Gson JSON = new Gson();
     static final int SHOOT = Utils.abilityHash("ActivityAbility_OceanCurrent_Shoot_V4_8_Air");
-    static GadgetData gateData;
+    private static final int CONTROL = 70360001, START = 990;
+    static GadgetData gateData, controlData;
     static final Map<Integer, GadgetData> templates = new HashMap<>();
     final Map<Integer, GadgetData> replaced = new HashMap<>();
     static GameServerPacketHandler router;
@@ -58,6 +59,7 @@ class BorealFlurryV135Test {
                                 Files.readString(Path.of("resources/ExcelBinOutput/GadgetExcelConfigData.json")))
                         .getAsJsonArray()) {
             int id = row.getAsJsonObject().get("id").getAsInt();
+            if (id == CONTROL) controlData = JSON.fromJson(row, GadgetData.class);
             if (id == GATE) gateData = JSON.fromJson(row, GadgetData.class);
             if (Set.of(70291191, 70291192, 70291205, 70291204).contains(id))
                 templates.put(id, JSON.fromJson(row, GadgetData.class));
@@ -346,6 +348,165 @@ class BorealFlurryV135Test {
         var gate = gate();
         assertNotNull(gate);
         return gate;
+    }
+
+    private void enableControl() {
+        assertNotNull(controlData);
+        replaced.put(CONTROL, GameData.getGadgetDataMap().put(CONTROL, controlData));
+        current.tick();
+    }
+
+    private EntityGadget control() {
+        var controls = scene.getEntities().values().stream()
+                .filter(e -> e instanceof EntityGadget g && g.getGadgetId() == CONTROL)
+                .map(EntityGadget.class::cast)
+                .toList();
+        assertEquals(1, controls.size(), "Expected one Boreal Flurry start option");
+        return controls.get(0);
+    }
+
+    private void select(int entityId, int option) {
+        var request = UnknownFieldSet.newBuilder()
+                .mergeVarintField(12, entityId)
+                .mergeVarintField(10, option)
+                .build();
+        router.handle(session, 25393, new byte[0], request.toByteArray());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "213.4,446.40875,-601.7,78101,910002004",
+        "251.8,391,311.5,78102,910002002",
+        "953.6,245.71677,636.3,78103,910002003"
+    })
+    void worktopStartsEachRouteWithoutAbility(float x, float y, float z, int gallery, int route)
+            throws Exception {
+        host.getPosition().set(x, y, z);
+        enableControl();
+        current.tick();
+        var gate = assertGate();
+        var key = control();
+        var appear = message(21014).getField(8).getLengthDelimitedList();
+        assertEquals(2, appear.size());
+        var model = child(UnknownFieldSet.parseFrom(appear.get(0)), 13);
+        var button = child(UnknownFieldSet.parseFrom(appear.get(1)), 13);
+        assertEquals(GATE, number(model, 1));
+        assertEquals(0, number(model, 10), "Only the worktop should offer an interaction");
+        assertEquals(CONTROL, number(button, 1));
+        assertEquals(1, number(button, 10));
+        assertEquals(number(model, 2), number(button, 2));
+        assertNotEquals(number(model, 3), number(button, 3));
+        var options = child(button, 14).getField(1).getLengthDelimitedList();
+        assertEquals(1, options.size());
+        var input = options.get(0).newCodedInput();
+        assertEquals(START, input.readUInt32());
+        assertTrue(input.isAtEnd());
+        assertEquals(0, key.getPosition().computeDistance(host.getPosition()), 0.01);
+        host.sent.clear();
+        select(key.getId(), START);
+        message(1747);
+        assertEquals(gallery, number(message(29611), 14));
+        assertEquals(route, number(message(1808), 10));
+        assertEquals(avatar.getId(), number(message(81), 1));
+        assertEquals(1, scene.getEntities().size());
+        assertNull(gate());
+        host.sent.clear();
+        select(key.getId(), START);
+        gateInvoke(gate.getId(), 0, 112, 18, null);
+        interact(gate.getId(), GATE);
+        assertEquals(0, number(message(20442), 10));
+        message(1747);
+        assertEquals(2, host.sent.size(), "Duplicate inputs must not restart the gallery");
+    }
+
+    @Test
+    void worktopRejectsWrongOptionDistanceAvatarAndClosedSchedule() throws Exception {
+        enableControl();
+        var key = control();
+        host.sent.clear();
+        select(key.getId(), START + 1);
+        host.getPosition().addY(7);
+        select(key.getId(), START);
+        host.getPosition().addY(-7);
+        scene.getEntities().remove(avatar.getId());
+        select(key.getId(), START);
+        scene.getEntities().put(avatar.getId(), avatar);
+        set(host.getWorld(), World.class, "isMultiplayer", true);
+        select(key.getId(), START);
+        set(host.getWorld(), World.class, "isMultiplayer", false);
+        schedule.setCloseTime(new Date(0));
+        select(key.getId(), START);
+        assertSame(key, control());
+        assertEquals(5, host.sent.size());
+        assertTrue(host.sent.stream().allMatch(p -> p.getOpcode() == 1747));
+        current.tick();
+        assertEquals(1, scene.getEntities().size());
+    }
+
+    @Test
+    void worktopReplacedWithGateOnLandingAndRemovedOnExit() throws Exception {
+        avatar.setMotionState(MotionState.MOTION_STATE_FLY);
+        enableControl();
+        var old = control();
+        var first = assertGate();
+        host.getPosition().setY(446.4f);
+        avatar.setMotionState(MotionState.MOTION_STATE_RUN);
+        current.tick();
+        assertNotSame(first, assertGate());
+        assertNotSame(old, control());
+        assertEquals(446.4f, control().getPosition().getY());
+        assertEquals(3, scene.getEntities().size());
+        host.sent.clear();
+        select(old.getId(), START);
+        assertEquals(1, host.sent.size());
+        message(1747);
+        var active = control();
+        scene.removeEntity(active, VisionType.VISION_TYPE_REMOVE);
+        current.tick();
+        assertNotSame(active, control());
+        assertEquals(3, scene.getEntities().size());
+        scene.removePlayer(host);
+        assertTrue(scene.getEntities().isEmpty());
+    }
+
+    @Test
+    void worktopDirectInteractionAcknowledgesBothPhasesAndAllowsRetry() throws Exception {
+        enableControl();
+        var key = control();
+        host.sent.clear();
+        interact(key.getId(), GATE);
+        assertNotEquals(0, number(message(20442), 10));
+        assertSame(key, control());
+        host.sent.clear();
+        interact(key.getId(), CONTROL);
+        assertEquals(key.getId(), number(message(20442), 3));
+        assertEquals(910002004, number(message(1808), 10));
+        host.sent.clear();
+        interact(key.getId(), CONTROL);
+        assertEquals(0, number(message(20442), 10));
+        assertEquals(1, host.sent.size());
+        for (int i = 0; i < 12; i++) current.tick();
+        assertEquals(6, number(message(988), 12));
+        var fresh = control();
+        assertNotSame(key, fresh);
+        host.sent.clear();
+        select(fresh.getId(), START);
+        assertEquals(78101, number(message(29611), 14));
+    }
+
+    @Test
+    void worktopAndNativeSignUseTheSameRun() throws Exception {
+        enableControl();
+        var gate = assertGate();
+        var key = control();
+        host.sent.clear();
+        gateInvoke(avatar.getId(), gate.getId(), 1, 0,
+                modifier(Utils.abilityHash("SceneObj_Air_OceanCurrent_Entrance"), 2, 0));
+        select(key.getId(), START);
+        assertEquals(78101, number(message(29611), 14));
+        assertEquals(910002004, number(message(1808), 10));
+        assertEquals(1, scene.getEntities().size());
+        assertTrue(progress.getWatcherInfoMap().isEmpty());
     }
 
     @Test
