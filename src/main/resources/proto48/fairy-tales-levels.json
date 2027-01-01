@@ -2,15 +2,63 @@
   "current": [
     {
       "levelId": 1,
-      "openDay": 1
+      "openDay": 1,
+      "groupLinkId": 20320101,
+      "center": {
+        "x": 213.4,
+        "y": 423,
+        "z": -601.7
+      },
+      "galleryId": 78101,
+      "groupId": 610002018,
+      "configId": 18057,
+      "routeId": 910002004,
+      "speed": 6.0,
+      "end": {
+        "x": 55.1,
+        "y": 455.76,
+        "z": -519.61
+      }
     },
     {
       "levelId": 2,
-      "openDay": 4
+      "openDay": 4,
+      "groupLinkId": 20320102,
+      "center": {
+        "x": 251.8,
+        "y": 391,
+        "z": 311.5
+      },
+      "galleryId": 78102,
+      "groupId": 610002005,
+      "configId": 5002,
+      "routeId": 910002002,
+      "speed": 6.0,
+      "end": {
+        "x": 177.36,
+        "y": 394.0,
+        "z": 1.71
+      }
     },
     {
       "levelId": 3,
-      "openDay": 6
+      "openDay": 6,
+      "groupLinkId": 20320103,
+      "center": {
+        "x": 953.6,
+        "y": 254,
+        "z": 636.3
+      },
+      "galleryId": 78103,
+      "groupId": 610002004,
+      "configId": 4002,
+      "routeId": 910002003,
+      "speed": 8.1,
+      "end": {
+        "x": 916.73,
+        "y": 244.3,
+        "z": 823.72
+      }
     }
   ],
   "hat": [

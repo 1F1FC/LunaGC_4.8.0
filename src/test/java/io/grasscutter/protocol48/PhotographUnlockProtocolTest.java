@@ -1,5 +1,6 @@
 package io.grasscutter.protocol48;
 
+import static emu.grasscutter.config.Configuration.GAME_OPTIONS;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
@@ -26,6 +27,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import sun.misc.Unsafe;
 
 class PhotographUnlockProtocolTest {
@@ -62,6 +65,7 @@ class PhotographUnlockProtocolTest {
         @Override public SessionState getState() { return SessionState.ACTIVE; }
         @Override public void send(BasePacket packet) { owner.sendPacket(packet); }
     }
+    private boolean originalQuesting;
     private TestPlayer player;
     private PlayerActivityData data;
     private ActivityConfigItem config;
@@ -78,6 +82,7 @@ class PhotographUnlockProtocolTest {
     @SuppressWarnings("unchecked")
     @BeforeEach void setup()throws Exception{
         assertNotNull(Grasscutter.getConfig());
+        originalQuesting = GAME_OPTIONS.questing.enabled;
         var field=ActivityManager.class.getDeclaredField("activityConfigItemMap");field.setAccessible(true);
         configs=(Map<Integer,ActivityConfigItem>)field.get(null);oldConfigs=new HashMap<>(configs);configs.clear();
         oldGroups=new HashMap<>(GameData.getActivityCondGroupMap());
@@ -114,6 +119,7 @@ class PhotographUnlockProtocolTest {
         set(player.activities,ActivityManager.class,"conditionExecutor",conditions);
     }
     @AfterEach void restore(){
+        GAME_OPTIONS.questing.enabled = originalQuesting;
         configs.clear();configs.putAll(oldConfigs);
         GameData.getActivityCondGroupMap().clear();GameData.getActivityCondGroupMap().putAll(oldGroups);
         GameData.getActivityCondExcelConfigDataMap().clear();GameData.getActivityCondExcelConfigDataMap().putAll(oldConditions);
@@ -132,14 +138,16 @@ class PhotographUnlockProtocolTest {
         return DynamicMessage.parseFrom(NATIVE.findMessageTypeByName("PPEILGPDKBG"),
                 Protocol48.outbound("ActivityInfo",player.activities.getInfoProtoByActivityId(5201).toByteArray()));
     }
-    private void query(int activityId) throws Exception {
+    private void query(int... activityIds) throws Exception {
         var session = (TestSession) MEMORY.allocateInstance(TestSession.class);
         session.owner = player;
         var router = (GameServerPacketHandler) MEMORY.allocateInstance(GameServerPacketHandler.class);
         set(router, GameServerPacketHandler.class, "handlers", new Int2ObjectOpenHashMap<PacketHandler>());
         router.registerPacketHandler(HandlerGetActivityInfoReq.class);
         var request = DynamicMessage.newBuilder(NAVIGATION.findMessageTypeByName("CAKPJOLBPPN"));
-        request.addRepeatedField(request.getDescriptorForType().findFieldByNumber(14), activityId);
+        for (int activityId : activityIds) {
+            request.addRepeatedField(request.getDescriptorForType().findFieldByNumber(14), activityId);
+        }
         router.handle(session, 23697, new byte[0], request.build().toByteArray());
     }
     private List<?> bundles() throws Exception {
@@ -211,7 +219,7 @@ class PhotographUnlockProtocolTest {
         finished(39604); finished(7451401);
         var manager = player.activities;
         player.activities = null;
-        assertDoesNotThrow(() -> PhotographActivity48.sendNavigation(player, manager));
+        assertDoesNotThrow(manager::sendActivityNavigation);
         assertEquals(14, bundles().size());
         player.activities = manager;
     }
@@ -266,5 +274,132 @@ class PhotographUnlockProtocolTest {
     @Test void bothMissingGroupsArePackagedWithTheirCompleteConditionIds(){
         assertEquals(17,GameData.getActivityCondGroupMap().get(520001).getCondIds().size());
         assertEquals(9,GameData.getActivityCondGroupMap().get(520101).getCondIds().size());
+    }
+
+    // Both events use the same client-side GroupLink map, replaced by each CMD 23384.
+    private ActivityConfigItem fairyTales(int day) {
+        GAME_OPTIONS.questing.enabled = false;
+        var fairy = new ActivityConfigItem();
+        fairy.setActivityId(2032);
+        fairy.setActivityType(4802);
+        fairy.setScheduleId(2032001);
+        fairy.setBeginTime(new Date(System.currentTimeMillis() - (day - 1L) * 86400000L - 3600000L));
+        fairy.setOpenTime(fairy.getBeginTime());
+        fairy.setEndTime(config.getEndTime());
+        fairy.setCloseTime(fairy.getEndTime());
+        var handler = new TestHandler();
+        handler.setActivityConfigItem(fairy);
+        fairy.setActivityHandler(handler);
+        configs.put(2032, fairy);
+        player.activities.getPlayerActivityDataMap().put(2032, PlayerActivityData.of()
+                .uid(3333).activityId(2032).player(player).activityHandler(handler)
+                .watcherInfoMap(new HashMap<>()).build());
+        return fairy;
+    }
+
+    private List<Integer> bundleIds() throws Exception {
+        return bundles().stream().map(b -> (Integer) field((Message) b, 14)).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1", "3,1", "4,2", "5,2", "6,3", "10,3"})
+    void borealFlurryPublishesOnePointPerOpenLevelBeforeTheDetails(int day, int count) throws Exception {
+        fairyTales(day);
+        query(2032);
+        assertEquals(List.of("PacketGroupLinkAllNotify", "PacketGetActivityInfoRsp"),
+                player.packets.stream().map(p -> p.getClass().getSimpleName()).toList());
+        assertEquals(List.of(20320101, 20320102, 20320103).subList(0, count), bundleIds());
+        var snapshot = bundles();
+        float[][] xz = {{213.4f, -601.7f}, {251.8f, 311.5f}, {953.6f, 636.3f}};
+        for (int i = 0; i < count; i++) {
+            var bundle = (Message) snapshot.get(i);
+            assertTrue(bundle.getUnknownFields().asMap().isEmpty());
+            assertEquals(100, field(bundle, 13));
+            assertEquals(true, field(bundle, 7), "Point marker, not an area hint");
+            assertEquals(0, field(bundle, 3));
+            var center = (Message) field(bundle, 10);
+            assertEquals(xz[i][0], (float) field(center, 1), 0.5f);
+            assertTrue((float) field(center, 2) > 130f);
+            assertEquals(xz[i][1], (float) field(center, 3), 0.5f);
+        }
+        var response = UnknownFieldSet.parseFrom(Protocol48.outbound(player.packets.get(1)).getData());
+        var activity = UnknownFieldSet.parseFrom(response.getField(1).getLengthDelimitedList().get(0));
+        var detail = UnknownFieldSet.parseFrom(activity.getField(1128).getLengthDelimitedList().get(0));
+        var levels = detail.getField(1).getLengthDelimitedList();
+        assertEquals(3, levels.size());
+        for (int i = 0; i < levels.size(); i++) {
+            var level = UnknownFieldSet.parseFrom(levels.get(i));
+            assertEquals(List.of(i + 1L), level.getField(6).getVarintList());
+            assertEquals(i < count, level.getField(5).getVarintList().contains(1L));
+            assertFalse(level.hasField(2) || level.hasField(7));
+        }
+    }
+
+    @Test void loginSendsAllThreeCurrentPointsBeforeThePlayerManagerIsAssigned() throws Exception {
+        fairyTales(6);
+        var manager = player.activities;
+        player.activities = null;
+        manager.sendActivityNavigation();
+        assertEquals(List.of(20320101, 20320102, 20320103), bundleIds());
+    }
+
+    @Test void aLaterPageOpeningUsesTheSameDayAsTheLevelList() throws Exception {
+        var fairy = fairyTales(6);
+        fairy.setOpenTime(new Date(System.currentTimeMillis() - 3600000L));
+        query(2032);
+        assertEquals(List.of(20320101, 20320102, 20320103), bundleIds());
+    }
+
+    @Test void eitherPageAndPhotoQuestRefreshKeepBothEventsInOneSnapshot() throws Exception {
+        fairyTales(6);
+        finished(39604);
+        finished(7451401);
+        query(2032, 5201, 2032);
+        assertEquals(2, player.packets.size());
+        var expected = bundleIds();
+        assertEquals(17, new HashSet<>(expected).size());
+        assertTrue(expected.containsAll(List.of(20320101, 20320102, 20320103, 52010101, 52010702)));
+        for (int id : new int[]{5201, 2032}) {
+            player.packets.clear();
+            query(id);
+            assertEquals(2, player.packets.size());
+            assertEquals(expected, bundleIds());
+        }
+        player.packets.clear();
+        player.activities.onQuestFinished(7451401);
+        assertEquals(expected, bundleIds());
+        player.packets.clear();
+        query(5200);
+        assertEquals(1, player.packets.size());
+    }
+
+    @Test void missingClosedAndQuestGatedFairyTalesDoNotPublishMarkers() throws Exception {
+        var fairy = fairyTales(6);
+        GAME_OPTIONS.questing.enabled = true;
+        query(2032);
+        GAME_OPTIONS.questing.enabled = false;
+        fairy.setCloseTime(new Date(1));
+        query(2032);
+        fairy.setCloseTime(fairy.getEndTime());
+        fairy.setEndTime(new Date(1));
+        query(2032);
+        fairy.setEndTime(config.getEndTime());
+        player.activities.getPlayerActivityDataMap().remove(2032);
+        query(2032);
+        assertEquals(4, player.packets.size());
+        assertTrue(player.packets.stream().allMatch(p -> p.getClass().getSimpleName().equals("PacketGetActivityInfoRsp")));
+    }
+
+    @Test void closingTheLastVisibleEventClearsStaleMarkersOnlyOnce() throws Exception {
+        var fairy = fairyTales(6);
+        query(2032);
+        assertEquals(3, bundles().size());
+        fairy.setCloseTime(new Date(1));
+        player.packets.clear();
+        query(2032);
+        assertTrue(bundles().isEmpty());
+        player.packets.clear();
+        query(2032);
+        assertEquals(1, player.packets.size());
     }
 }

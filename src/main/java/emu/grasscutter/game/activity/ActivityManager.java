@@ -7,6 +7,9 @@ import emu.grasscutter.game.activity.condition.*;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.props.*;
 import emu.grasscutter.net.proto.ActivityInfoOuterClass;
+import emu.grasscutter.net.proto.GroupLinkBundleOuterClass.GroupLinkBundle;
+import emu.grasscutter.net.proto48.ActivityDetails48;
+import emu.grasscutter.server.packet.send.PacketGroupLinkAllNotify;
 import emu.grasscutter.server.packet.send.PacketActivityScheduleInfoNotify;
 import emu.grasscutter.server.packet.send.PacketActivityInfoNotify;
 import java.util.*;
@@ -20,6 +23,7 @@ public class ActivityManager extends BasePlayerManager {
     @Getter private static final Map<Integer, ActivityConfigItem> scheduleActivityConfigMap;
     private final Map<Integer, PlayerActivityData> playerActivityDataMap;
     private final ActivityConditionExecutor conditionExecutor;
+    private boolean navigationPublished;
 
     static {
         activityConfigItemMap = new HashMap<>();
@@ -107,7 +111,30 @@ public class ActivityManager extends BasePlayerManager {
                         PlayerActivityDataMappingBuilder.buildPlayerActivityDataByActivityCondId(
                                 playerActivityDataMap),
                         AllActivityConditionBuilder.buildActivityConditions());
-        PhotographActivity48.sendNavigation(player, this);
+        sendActivityNavigation();
+    }
+
+    public int getCurrentScheduleId() {
+        var config = activityConfigItemMap.get(2032);
+        return config == null ? 0 : config.getScheduleId();
+    }
+
+    /** Scene 100 entrances and their map markers use the same schedule and unlock days. */
+    public List<ActivityDetails48.CurrentLevel> getOpenCurrentLevels() {
+        if (!playerActivityDataMap.containsKey(2032) || !isActivityActive(2032) || !isActivityOpen(2032))
+            return List.of();
+        return ActivityDetails48.openCurrentLevels(activityConfigItemMap.get(2032));
+    }
+
+    /** GroupLinkAllNotify replaces the map cache. Always publish both events together. */
+    public final void sendActivityNavigation() {
+        var bundles = new ArrayList<GroupLinkBundle>();
+        PhotographActivity48.appendNavigation(this, bundles);
+        ActivityDetails48.appendCurrentNavigation(getOpenCurrentLevels(), bundles);
+        // Clear a previous snapshot once when its last stage closes.
+        if (bundles.isEmpty() && !navigationPublished) return;
+        player.sendPacket(new PacketGroupLinkAllNotify(bundles));
+        navigationPublished = !bundles.isEmpty();
     }
 
     /** trigger activity watcher */
@@ -207,7 +234,7 @@ public class ActivityManager extends BasePlayerManager {
                     .anyMatch(condition -> condition.getType() == ActivityConditions.NEW_ACTIVITY_COND_QUEST_FINISH
                             && condition.getParam() != null && condition.getParam().contains(questId));
             if (affected) {
-                if (activityId == 5201) PhotographActivity48.sendNavigation(player, this);
+                if (activityId == 5201 || activityId == 2032) sendActivityNavigation();
                 player.sendPacket(new PacketActivityInfoNotify(getInfoProtoByActivityId(activityId)));
                 config.getActivityHandler().triggerCondEvents(player);
             }

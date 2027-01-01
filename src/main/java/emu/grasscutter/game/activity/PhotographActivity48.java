@@ -6,8 +6,6 @@ import emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo;
 import emu.grasscutter.net.proto.PhotoActivityDetailInfoOuterClass.PhotoActivityDetailInfo;
 import emu.grasscutter.net.proto.PhotoPosDataOuterClass.PhotoPosData;
 import emu.grasscutter.net.proto.GroupLinkBundleOuterClass.GroupLinkBundle;
-import emu.grasscutter.game.player.Player;
-import emu.grasscutter.server.packet.send.PacketGroupLinkAllNotify;
 import emu.grasscutter.utils.helpers.DateHelper;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +43,7 @@ public final class PhotographActivity48 {
     }
 
     /** The location button resolves a group-link bundle to a scene before opening the map. */
-    public static void sendNavigation(Player player, ActivityManager manager) {
+    static void appendNavigation(ActivityManager manager, List<GroupLinkBundle> bundles) {
         if (!manager.getPlayerActivityDataMap().containsKey(5201)
                 || !manager.isActivityActive(5201) || !manager.isActivityOpen(5201)) return;
         var info = manager.getInfoProtoByActivityId(5201);
@@ -53,7 +51,6 @@ public final class PhotographActivity48 {
         var open = new HashSet<Integer>();
         info.getPhotoInfo().getPhotoPosDataListList().stream().filter(PhotoPosData::getIsOpen)
                 .forEach(position -> open.add(position.getPosId()));
-        var bundles = new ArrayList<GroupLinkBundle>();
         for (var position : POSITIONS) {
             if (!open.contains(position.id())) continue;
             // The scene association removes the native map button's scene-0 failure.
@@ -63,6 +60,5 @@ public final class PhotographActivity48 {
             bundles.add(GroupLinkBundle.newBuilder().setBundleId(position.groupLinkId())
                     .setSceneId(position.sceneId()).setRadius(position.hintRadius()).build());
         }
-        if (!bundles.isEmpty()) player.sendPacket(new PacketGroupLinkAllNotify(bundles));
     }
 }

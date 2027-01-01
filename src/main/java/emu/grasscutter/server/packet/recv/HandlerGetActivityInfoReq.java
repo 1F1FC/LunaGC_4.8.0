@@ -11,13 +11,9 @@ public class HandlerGetActivityInfoReq extends PacketHandler {
     @Override
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var req = GetActivityInfoReqOuterClass.GetActivityInfoReq.parseFrom(payload);
-        if (req.getActivityIdListList().contains(5201)) {
-            emu.grasscutter.game.activity.PhotographActivity48.sendNavigation(
-                    session.getPlayer(), session.getPlayer().getActivityManager());
-        }
-
-        session.send(
-                new PacketGetActivityInfoRsp(
-                        new HashSet<>(req.getActivityIdListList()), session.getPlayer().getActivityManager()));
+        var ids = new HashSet<>(req.getActivityIdListList());
+        var manager = session.getPlayer().getActivityManager();
+        if (ids.contains(2032) || ids.contains(5201)) manager.sendActivityNavigation();
+        session.send(new PacketGetActivityInfoRsp(ids, manager));
     }
 }

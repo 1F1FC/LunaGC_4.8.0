@@ -435,7 +435,7 @@ public class EntityGadget extends EntityBaseGadget {
                         .setGroupId(this.getGroupId())
                         .setConfigId(this.getConfigId())
                         .setGadgetState(this.getState())
-                        .setIsEnableInteract(this.interactEnabled)
+                        .setIsEnableInteract(isInteractEnabled())
                         .setAuthorityPeerId(this.getScene().getWorld().getHostPeerId());
 
         if (this.metaGadget != null) {

@@ -134,7 +134,10 @@ public abstract class ActivityHandler {
 
         if (playerActivityData != null) {
             if (activityConfigItem.getActivityId() == 2032) {
-                if (playerActivityData.synchronizeFairyTalesHatWatchers(activityConfigItem.getScheduleId())) {
+                int schedule = activityConfigItem.getScheduleId();
+                boolean changed = playerActivityData.synchronizeFairyTalesHatWatchers(schedule);
+                changed |= playerActivityData.synchronizeCurrentObjectives(schedule);
+                if (changed) {
                     playerActivityData.save();
                 }
                 proto.putAllActivityCoinMap(playerActivityData.getFairyTalesCoins(
@@ -149,6 +152,8 @@ public abstract class ActivityHandler {
         onProtoBuild(playerActivityData, proto);
 
         if (activityConfigItem.getActivityId() == 2032 && playerActivityData != null) {
+            emu.grasscutter.net.proto48.ActivityDetails48.attachCurrentScores(
+                    proto, playerActivityData.getFairyTalesCurrentScores(activityConfigItem.getScheduleId()));
             emu.grasscutter.net.proto48.ActivityDetails48.attachHatRecords(
                     proto, playerActivityData, activityConfigItem.getScheduleId());
             emu.grasscutter.net.proto48.ActivityDetails48.attachToyWishes(
