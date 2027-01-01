@@ -251,6 +251,7 @@ public class Scene {
         player.setScene(this);
 
         this.setupPlayerAvatars(player);
+        player.getTeamManager().finishSceneTeamSetup();
     }
 
     public synchronized void removePlayer(Player player) {
@@ -258,6 +259,10 @@ public class Scene {
         // Remove from challenge if leaving
         if (this.getChallenge() != null && this.getChallenge().inProgress()) {
             player.sendPacket(new PacketDungeonChallengeFinishNotify(this.getChallenge()));
+        }
+
+        if (dungeonManager != null && dungeonManager.getFairyTalesCombat() != null) {
+            dungeonManager.leaveFairyTrial(player);
         }
 
         // Restore the normal team only after a transfer is accepted, including logout.
@@ -612,7 +617,7 @@ public class Scene {
         if (fairyTalesCurrent != null) fairyTalesCurrent.tick();
 
         // Triggers
-        if (this.dungeonManager != null) this.dungeonManager.updateDailyChallengeObjects();
+        if (this.dungeonManager != null) this.dungeonManager.updateChallengeObjects();
         this.scriptManager.checkRegions();
 
         if (challenge != null) {

@@ -47,6 +47,9 @@ public final class TeamManager extends BasePlayerDataManager {
     @Transient private List<TeamInfo> temporaryTeam; // Temporary Team for tower
     @Transient @Getter private TeamInfo roleCombatTeam;
     @Transient private int roleCombatCharacterIndex;
+    private record SceneTeam(int sceneId, TeamInfo lineup) {}
+    @Transient private SceneTeam sceneTeam;
+    @Transient private int sceneCharacterIndex;
     @Transient @Getter @Setter private boolean usingTrialTeam;
     @Transient @Getter @Setter private TeamInfo trialAvatarTeam;
     // hold trial avatars for later use in rebuilding active team
@@ -207,6 +210,8 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public TeamInfo getCurrentTeamInfo() {
         if (roleCombatTeam != null) return roleCombatTeam;
+        var lineup = activeSceneTeam();
+        if (lineup != null) return lineup;
         if (useTemporarilyTeamIndex >= 0 && useTemporarilyTeamIndex < temporaryTeam.size()) {
             return temporaryTeam.get(useTemporarilyTeamIndex);
         }
@@ -217,16 +222,60 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public int getCurrentCharacterIndex() {
+        if (activeSceneTeam() != null) return sceneCharacterIndex;
         return roleCombatTeam == null ? currentCharacterIndex : roleCombatCharacterIndex;
     }
 
     public void setCurrentCharacterIndex(int index) {
-        if (roleCombatTeam == null) currentCharacterIndex = index;
+        if (activeSceneTeam() != null) sceneCharacterIndex = index;
+        else if (roleCombatTeam == null) currentCharacterIndex = index;
         else roleCombatCharacterIndex = index;
+    }
+
+    /** Stage a validated lineup without changing the source scene or its selected slot. */
+    public boolean prepareSceneTeam(int sceneId, List<Integer> avatarIds) {
+        if (sceneTeam != null || roleCombatTeam != null || useTemporarilyTeamIndex >= 0
+                || avatarIds.isEmpty() || avatarIds.size() > getMaxTeamSize()) return false;
+        sceneTeam = new SceneTeam(sceneId, new TeamInfo(List.copyOf(avatarIds)));
+        sceneCharacterIndex = 0;
+        return true;
+    }
+
+    private TeamInfo activeSceneTeam() {
+        var team = sceneTeam;
+        if (team == null) return null;
+        var scene = player.getScene();
+        return scene != null && scene.getId() == team.sceneId() ? team.lineup() : null;
+    }
+
+    public void cancelSceneTeam() {
+        sceneTeam = null;
+    }
+
+    /** Called after Scene has built fresh entities, before INIT or any appearance packets. */
+    public void finishSceneTeamSetup() {
+        if (sceneTeam == null) return;
+        // A rejected exit never reaches Scene.addPlayer. Successful exits restore the saved slot.
+        if (activeSceneTeam() == null) cancelSceneTeam();
+        updateTeamResonances();
+        selectLivingAvatar();
+    }
+
+    /** Change halves only after the scene has loaded. Never edit the player's saved party. */
+    public boolean switchSceneTeam(List<Integer> ids) {
+        if (activeSceneTeam() == null || player.getSceneLoadState() != Player.SceneLoadState.LOADED
+                || ids.isEmpty() || ids.size() > getMaxTeamSize()) return false;
+        var lineup = ids.stream().map(player.getAvatars()::getAvatarById).toList();
+        if (lineup.contains(null)) return false;
+        return replaceLineup(lineup, true);
     }
 
     /** Keep the theatre lineup separate from the saved teams and quest trial team. */
     public boolean useRoleCombatTeam(List<Avatar> lineup) {
+        return replaceLineup(lineup, false);
+    }
+
+    private boolean replaceLineup(List<Avatar> lineup, boolean sceneLineup) {
         var scene = player.getScene();
         var previous = getCurrentAvatarEntity();
         var next = new ArrayList<EntityAvatar>();
@@ -241,12 +290,24 @@ public final class TeamManager extends BasePlayerDataManager {
 
         var oldTeam = roleCombatTeam;
         var oldIndex = roleCombatCharacterIndex;
+        var oldSceneTeam = sceneTeam;
+        var oldSceneIndex = sceneCharacterIndex;
         var oldEntities = List.copyOf(avatars);
-        roleCombatTeam = new TeamInfo(lineup.stream().map(Avatar::getAvatarId).toList());
+        var info = new TeamInfo(lineup.stream().map(Avatar::getAvatarId).toList());
+        if (sceneLineup) {
+            sceneTeam = new SceneTeam(scene.getId(), info);
+            sceneCharacterIndex = 0;
+        } else {
+            roleCombatTeam = info;
+            roleCombatCharacterIndex = 0;
+        }
         avatars.clear();
         avatars.addAll(next);
-        roleCombatCharacterIndex = 0;
         try {
+            if (sceneLineup) {
+                selectLivingAvatar();
+                applyAbilities(scene);
+            }
             updateTeamProperties();
             var leader = getCurrentAvatarEntity();
             if (previous == null) scene.addEntity(leader);
@@ -257,6 +318,8 @@ public final class TeamManager extends BasePlayerDataManager {
             avatars.addAll(oldEntities);
             roleCombatTeam = oldTeam;
             roleCombatCharacterIndex = oldIndex;
+            sceneTeam = oldSceneTeam;
+            sceneCharacterIndex = oldSceneIndex;
             updateTeamResonances();
             throw error;
         }
@@ -348,7 +411,7 @@ public final class TeamManager extends BasePlayerDataManager {
      * team is temporary, returns false.
      */
     public boolean canAddAvatarsToCurrentTeam(int avatars) {
-        if (this.useTemporarilyTeamIndex != -1) {
+        if (activeSceneTeam() != null || this.useTemporarilyTeamIndex != -1) {
             return false;
         }
         return this.canAddAvatarsToTeam(this.getCurrentTeamInfo(), avatars);
@@ -410,7 +473,7 @@ public final class TeamManager extends BasePlayerDataManager {
      * not add any.
      */
     public boolean addAvatarsToCurrentTeam(Collection<Avatar> avatars) {
-        if (this.useTemporarilyTeamIndex != -1) {
+        if (activeSceneTeam() != null || this.useTemporarilyTeamIndex != -1) {
             return false;
         }
         return this.addAvatarsToTeam(this.getCurrentTeamInfo(), avatars);
@@ -480,7 +543,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public void updateTeamEntities(BasePacket responsePacket) {
-        if (roleCombatTeam != null) return;
+        if (roleCombatTeam != null || activeSceneTeam() != null) return;
         fishing.exit();
         // Sanity check - Should never happen
         if (this.getCurrentTeamInfo().getAvatars().size() <= 0) {
@@ -550,24 +613,21 @@ public final class TeamManager extends BasePlayerDataManager {
         checkCurrentAvatarIsAlive(currentEntity);
     }
 
+    private void selectLivingAvatar() {
+        var leader = getCurrentAvatarEntity();
+        if (leader == null || leader.isAlive()) return;
+        int alive = getDeadAvatarReplacement();
+        setCurrentCharacterIndex(Math.max(0, alive));
+        // A wiped party needs its first member revived before the client can take control.
+        if (alive < 0) reviveAvatar(getCurrentAvatarEntity().getAvatar());
+    }
+
     public void checkCurrentAvatarIsAlive(EntityAvatar currentEntity) {
         if (currentEntity == null) {
             currentEntity = this.getCurrentAvatarEntity();
         }
 
-        // Ensure currently selected character is still alive
-        if (!this.getActiveTeam().get(this.currentCharacterIndex).isAlive()) {
-            // Character died in a dungeon challenge...
-            int replaceIndex = getDeadAvatarReplacement();
-            if (0 <= replaceIndex && replaceIndex < this.getActiveTeam().size()) {
-                this.currentCharacterIndex = replaceIndex;
-            } else {
-                // Team wiped in dungeon...
-                // Revive and change to first avatar.
-                this.currentCharacterIndex = 0;
-                this.reviveAvatar(this.getCurrentAvatarEntity().getAvatar());
-            }
-        }
+        selectLivingAvatar();
 
         // Check if character changed
         var newAvatarEntity = this.getCurrentAvatarEntity();
@@ -585,7 +645,7 @@ public final class TeamManager extends BasePlayerDataManager {
 
     public synchronized void setupAvatarTeam(int teamId, List<Long> list) {
         // Sanity checks
-        if (roleCombatTeam != null || this.getPlayer().isInMultiplayer()) {
+        if (roleCombatTeam != null || activeSceneTeam() != null || this.getPlayer().isInMultiplayer()) {
             this.getPlayer()
                     .sendPacket(
                             new PacketSetUpAvatarTeamRsp(teamId, Retcode.RET_TEAM_CAN_NOT_CHOSE_REPLACE_USE));
@@ -878,7 +938,7 @@ public final class TeamManager extends BasePlayerDataManager {
     }
 
     public synchronized void setCurrentTeam(int teamId) {
-        if (roleCombatTeam != null || this.getPlayer().isInMultiplayer()) {
+        if (roleCombatTeam != null || activeSceneTeam() != null || this.getPlayer().isInMultiplayer()) {
             return;
         }
 

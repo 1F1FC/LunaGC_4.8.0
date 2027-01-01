@@ -100,15 +100,10 @@ public final class FairyTalesCombat48 {
         var first = team(request, 7);
         var second = team(request, 3);
         if (player.getAvatars() == null || player.getTeamManager() == null || player.isInMultiplayer()) return -1;
-        var teams = new ArrayList<List<Long>>();
         for (var ids : List.of(first, second)) {
-            var guids = new ArrayList<Long>();
             for (int avatarId : ids) {
-                var avatar = player.getAvatars().getAvatarById(avatarId);
-                if (avatar == null) return -1;
-                guids.add(avatar.getGuid());
+                if (player.getAvatars().getAvatarById(avatarId) == null) return -1;
             }
-            teams.add(List.copyOf(guids));
         }
         var source = player.getScene();
         var data = GameData.getDungeonDataMap().get(level.dungeonId);
@@ -118,17 +113,25 @@ public final class FairyTalesCombat48 {
                 && source.getDungeonManager() != null
                 && selection.equals(source.getDungeonManager().getFairyTalesCombat())) return 0;
         if (source == null || source.getId() != SCENE || dungeons == null || !hasResources(data)) return -1;
-        // DungeonSystem historically returns true even if a teleport event rejects the transfer.
-        // Verify the actual destination before installing teams or acknowledging success.
-        if (!dungeons.enterDungeon(player, POINT, level.dungeonId, true)) return -1;
-        var destination = player.getScene();
-        if (destination == null || destination == source || destination.getId() != data.getSceneId()
-                || destination.getDungeonManager() == null) return -1;
-        destination.setPrevScene(SCENE);
-        destination.setPrevScenePoint(POINT);
-        player.getTeamManager().setupTemporaryTeam(teams);
-        player.getTeamManager().useTemporaryTeam(0);
-        destination.getDungeonManager().setFairyTalesCombat(selection);
-        return 0;
+        // Scene.addPlayer must create the selected avatars before World applies abilities.
+        // A live team swap here would spawn a replacement before the client finishes loading.
+        var teams = player.getTeamManager();
+        if (!teams.prepareSceneTeam(data.getSceneId(), first)) return -1;
+        boolean entered = false;
+        try {
+            // Set the return point on the confirmed destination only.
+            if (!dungeons.enterDungeon(player, POINT, level.dungeonId, false)) return -1;
+            // DungeonSystem can report success even when a teleport event rejects the transfer.
+            var destination = player.getScene();
+            if (destination == null || destination == source || destination.getId() != data.getSceneId()
+                    || destination.getDungeonManager() == null) return -1;
+            destination.setPrevScene(SCENE);
+            destination.setPrevScenePoint(POINT);
+            destination.getDungeonManager().setFairyTalesCombat(selection);
+            entered = true;
+            return 0;
+        } finally {
+            if (!entered) teams.cancelSceneTeam();
+        }
     }
 }

@@ -40,6 +40,8 @@ public final class DungeonManager {
     private final Set<Integer> activeDungeonWayPoints = new HashSet<>();
     private boolean ended = false;
     private DailyDungeonCompatibility dailyCompatibility;
+    private FairyTalesTrial48 fairyTrial;
+    private volatile boolean waitingForTrialScripts;
     private int newestWayPoint = 0;
     @Getter private int startSceneTime = 0;
     @Setter @Getter private boolean towerDungeon = false;
@@ -79,6 +81,11 @@ public final class DungeonManager {
             ended = true;
             finishDungeon();
         }
+    }
+
+    public void updateChallengeObjects() {
+        if (waitingForTrialScripts) ensureFairyTrial();
+        updateDailyChallengeObjects();
     }
 
     /** Compatibility is restricted to daily material domains with incomplete scene scripts. */
@@ -294,6 +301,31 @@ public final class DungeonManager {
 
         player.getTeamManager().removeTrialAvatar();
         this.trialTeam = null;
+    }
+
+    public void leaveFairyTrial(Player player) {
+        waitingForTrialScripts = false;
+        if (fairyTrial == null) return;
+        fairyTrial.leave(player);
+        fairyTrial = null;
+    }
+
+    /** Called after the player spawns. Scene metadata may still be loading on the script thread. */
+    public void ensureFairyTrial() {
+        if (fairyTalesCombat == null) return;
+        synchronized (scene) {
+            waitingForTrialScripts = false;
+            if (ended || fairyTrial != null || scene.getPlayers().size() != 1) return;
+            var player = scene.getPlayers().get(0);
+            var avatar = player.getTeamManager().getCurrentAvatarEntity();
+            if (player.getSceneLoadState() != Player.SceneLoadState.LOADED
+                    || avatar == null || !scene.isInScene(avatar)) return;
+            if (!scene.getScriptManager().isInit()) {
+                waitingForTrialScripts = true;
+                return;
+            }
+            fairyTrial = FairyTalesTrial48.install(this, player);
+        }
     }
 
     public void startDungeon() {
