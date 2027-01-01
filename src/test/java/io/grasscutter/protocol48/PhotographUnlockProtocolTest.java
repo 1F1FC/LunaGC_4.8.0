@@ -317,7 +317,7 @@ class PhotographUnlockProtocolTest {
         assertEquals(3, areas.size());
         var snapshot = bundles();
         assertEquals(count * 2, snapshot.size());
-        float[][] xz = {{-106.4f, -844.5f}, {266.2f, 205.4f}, {929.8f, 775.0f}};
+        float[][] xz = {{-101.1425f, -842.2789f}, {260.2141f, 210.1136f}, {924.6424f, 783.3832f}};
         for (int i = 0; i < areas.size(); i++) {
             var area = UnknownFieldSet.parseFrom(areas.get(i));
             assertEquals(List.of(i + 1L), area.getField(2).getVarintList());

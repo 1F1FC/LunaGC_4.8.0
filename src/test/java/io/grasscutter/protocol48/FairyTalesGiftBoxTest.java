@@ -60,10 +60,10 @@ abstract class FairyTalesGiftBoxFixture {
                 Path.of("resources/ExcelBinOutput/GadgetExcelConfigData.json"))).getAsJsonArray();
         for (var row : rows) {
             int id = row.getAsJsonObject().get("id").getAsInt();
-            if (Set.of(70291201, 70291206, 70291207).contains(id))
+            if (Set.of(70291201, 70291206, 70291207, 70294009, 70294010, 70294011).contains(id))
                 machines.put(id, JSON.fromJson(row, GadgetData.class));
         }
-        assertEquals(3, machines.size());
+        assertEquals(6, machines.size());
         router = new GameServerPacketHandler(PacketHandler.class);
     }
 
@@ -125,7 +125,7 @@ abstract class FairyTalesGiftBoxFixture {
         avatar.setMotionState(MotionState.MOTION_STATE_STANDBY);
         host.teams.getActiveTeam().add(avatar);
         scene.getEntities().put(avatar.getId(), avatar);
-        host.getPosition().set(-106.4f, 507.4f, -844.5f);
+        host.getPosition().set(-101.1425f, 507.4056f, -842.2789f);
     }
 
     void day(int day) {
@@ -150,6 +150,14 @@ abstract class FairyTalesGiftBoxFixture {
                 .filter(FairyTalesGiftBoxes48.Box.class::isInstance).toList();
         assertTrue(boxes.size() <= 1);
         return boxes.isEmpty() ? null : (EntityGadget) boxes.get(0);
+    }
+
+    EntityGadget shelf() {
+        var stands = scene.getEntities().values().stream()
+                .filter(FairyTalesGiftBoxes48.Fixture.class::isInstance)
+                .filter(e -> !(e instanceof FairyTalesGiftBoxes48.Box)).toList();
+        assertTrue(stands.size() <= 1);
+        return stands.isEmpty() ? null : (EntityGadget) stands.get(0);
     }
 
     static long number(UnknownFieldSet fields, int tag) {
@@ -188,12 +196,12 @@ class FairyTalesGiftBoxTest extends FairyTalesGiftBoxFixture {
 
     @ParameterizedTest
     @CsvSource({
-        "1,1,70291201,610003030,-106.4,507.4,-844.5",
-        "2,4,70291206,610001089,266.2,436.9195,205.4",
-        "3,6,70291207,610001090,929.8,238.7342,775"
+        "1,1,70291201,610003030,-101.1425,507.4056,-842.2789,262.0441",
+        "2,4,70291206,610001089,260.2141,436.8836,210.1136,138.6547",
+        "3,6,70291207,610001090,924.6424,239.0284,783.3832,182.7978"
     })
     void sceneUsesTheActivatedMarkersAndInteractiveMachines(
-            int area, int unlock, int gadget, int group, float x, float y, float z) throws Exception {
+            int area, int unlock, int gadget, int group, float x, float y, float z, float yaw) throws Exception {
         var marker = new Position(x, y, z);
         host.getPosition().set(marker).addX(2);
         day(unlock - 1);
@@ -206,7 +214,30 @@ class FairyTalesGiftBoxTest extends FairyTalesGiftBoxFixture {
         assertEquals("SceneObj_Stages_Property_Ani_Prop_FairyTalesCapsuleToys_0" + area,
                 box.getGadgetData().getJsonName());
         assertEquals(0, marker.computeDistance(box.getPosition()), 0.01);
-        var entity = child(message(21014), 8);
+        var stand = shelf();
+        assertNotNull(stand);
+        assertSame(stand, shelf());
+        assertEquals("SceneObj_FairyBook_Common_Prop_Thing_FairyTalesCapsuleToys_Base_0" + area,
+                stand.getGadgetData().getJsonName());
+        assertEquals(70294008 + area, stand.getGadgetId());
+        assertEquals(group, stand.getGroupId());
+        assertNotEquals(box.getConfigId(), stand.getConfigId());
+        assertEquals(y, stand.getPosition().getY());
+        double distance = marker.computeDistance(stand.getPosition());
+        assertTrue(distance > 4 && distance < 7);
+        var entries = message(21014).getField(8).getLengthDelimitedList();
+        assertEquals(2, entries.size());
+        var entity = UnknownFieldSet.parseFrom(entries.get(0));
+        var standEntity = UnknownFieldSet.parseFrom(entries.get(1));
+        var standInfo = child(standEntity, 13);
+        assertEquals(stand.getId(), number(standEntity, 2));
+        assertEquals(stand.getGadgetId(), number(standInfo, 1));
+        assertEquals(1, number(standInfo, 10));
+        assertTrue(child(standInfo, 60).asMap().isEmpty());
+        var rotation = child(child(entity, 4), 2);
+        assertEquals(yaw, Float.intBitsToFloat(rotation.getField(2).getFixed32List().get(0)));
+        var standRot = child(child(standEntity, 4), 2);
+        assertEquals(stand.getRotation().getY(), Float.intBitsToFloat(standRot.getField(2).getFixed32List().get(0)));
         assertEquals(box.getId(), number(entity, 2));
         var info = child(entity, 13);
         assertEquals(gadget, number(info, 1));
@@ -220,6 +251,11 @@ class FairyTalesGiftBoxTest extends FairyTalesGiftBoxFixture {
         interact(box.getId(), gadget, 1, true);
         interact(box.getId(), gadget, 0, true);
         assertSame(box, tick());
+        host.getPosition().set(stand.getPosition());
+        interact(stand.getId(), stand.getGadgetId(), 1, true);
+        interact(stand.getId(), stand.getGadgetId(), 0, true);
+        assertSame(box, tick());
+        assertSame(stand, shelf());
         scene.removePlayer(host);
         assertTrue(scene.getEntities().isEmpty());
     }
@@ -227,11 +263,14 @@ class FairyTalesGiftBoxTest extends FairyTalesGiftBoxFixture {
     @Test
     void travelRemovesStaleBoxesAndReentryDoesNotDuplicate() throws Exception {
         var first = tick();
+        var oldShelf = shelf();
         host.getPosition().addX(60);
         assertSame(first, tick());
         host.getPosition().addX(20);
         assertNull(tick());
         assertEquals(1, host.sent.stream().filter(p -> p.getOpcode() == 8439).count());
+        assertNull(shelf());
+        assertFalse(scene.isInScene(oldShelf));
         host.getPosition().addX(-80);
         var next = tick();
         assertNotEquals(first.getId(), next.getId());
@@ -239,25 +278,46 @@ class FairyTalesGiftBoxTest extends FairyTalesGiftBoxFixture {
         host.getPosition().set(266.2f, 436.9195f, 205.4f);
         assertEquals(70291206, tick().getGadgetId());
         assertFalse(scene.isInScene(next));
-        assertEquals(2, scene.getEntities().size());
+        assertEquals(70294010, shelf().getGadgetId());
+        assertEquals(3, scene.getEntities().size());
     }
 
     @Test
-    void landingCorrectsOnlyTheLocalHeightAndNeverMovesTheMarker() {
+    void movingBetweenFloorsDoesNotMoveOrReplaceTheMachineOrShelf() {
         var marker = host.activities.getOpenGiftBoxes().get(2);
         host.getPosition().set(marker.center()).addX(1).addY(30);
         avatar.setMotionState(MotionState.MOTION_STATE_FLY);
         var before = tick();
         assertTrue(marker.center().equal3d(before.getPosition()));
+        var stand = shelf();
         host.getPosition().setY(231.6f);
         avatar.setMotionState(MotionState.MOTION_STATE_RUN);
         var fixed = tick();
-        assertNotSame(before, fixed);
-        assertEquals(231.6f, fixed.getPosition().getY());
-        assertTrue(marker.center().equal2d(fixed.getPosition()));
+        assertSame(before, fixed);
+        assertSame(stand, shelf());
+        assertTrue(marker.shelfPosition().equal3d(stand.getPosition()));
+        assertTrue(marker.center().equal3d(fixed.getPosition()));
         host.getPosition().addY(3);
         assertSame(fixed, tick());
-        assertEquals(238.7342f, marker.center().getY());
+        assertEquals(239.0284f, marker.center().getY());
+    }
+
+    @Test
+    void realOrUnavailableShelvesNeverDuplicateOrDisableTheMachine() {
+        var real = new EntityGadget(scene, 70294009, host.activities.getOpenGiftBoxes().get(0).shelfPosition());
+        scene.addEntity(real);
+        assertNotNull(tick());
+        assertNull(shelf());
+        assertTrue(scene.isInScene(real));
+        scene.removeEntity(real);
+        assertNotNull(tick());
+        assertNotNull(shelf());
+        GameData.getGadgetDataMap().remove(70294009);
+        assertNotNull(tick());
+        assertNull(shelf());
+        GameData.getGadgetDataMap().put(70294009, machines.get(70294009));
+        assertNotNull(tick());
+        assertNotNull(shelf());
     }
 
     @Test

@@ -22,7 +22,7 @@ public class HandlerGadgetInteractReq extends PacketHandler {
             session.send(new emu.grasscutter.server.packet.send.PacketGadgetInteractRsp());
             return;
         }
-        if (target instanceof FairyTalesCurrent48.Entrance || target instanceof FairyTalesGiftBoxes48.Box) {
+        if (target instanceof FairyTalesCurrent48.Entrance || target instanceof FairyTalesGiftBoxes48.Fixture) {
             target.onInteract(session.getPlayer(), req);
             return;
         }

@@ -138,6 +138,7 @@ public abstract class ActivityHandler {
                 boolean changed = playerActivityData.synchronizeFairyTalesHatWatchers(schedule);
                 changed |= playerActivityData.synchronizeCurrentObjectives(schedule);
                 changed |= playerActivityData.synchronizeToyObjectives(schedule);
+                changed |= playerActivityData.resetExpiredShelves(schedule);
                 if (changed) {
                     playerActivityData.save();
                 }

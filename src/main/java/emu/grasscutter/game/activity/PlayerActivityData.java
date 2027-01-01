@@ -41,6 +41,8 @@ public class PlayerActivityData {
     int fairyTalesDrawScheduleId;
     Map<Integer, Integer> fairyTalesDrawsByArea;
     Set<Integer> fairyTalesDrawnToys;
+    int fairyTalesShelfScheduleId;
+    Map<Integer, byte[]> fairyTalesShelves;
     int birdBallScheduleId;
     Map<Integer, Integer> birdBallScores;
     Map<Integer, Integer> birdBallStatistics;
@@ -87,6 +89,53 @@ public class PlayerActivityData {
         fairyTalesToyScheduleId = scheduleId;
         fairyTalesToyWishes = new HashMap<>(wishes);
         save();
+    }
+
+    public synchronized byte[] getFairyTalesShelf(int schedule, int area) {
+        if (schedule != fairyTalesShelfScheduleId || fairyTalesShelves == null) return null;
+        var layout = fairyTalesShelves.get(area);
+        return layout == null ? null : layout.clone();
+    }
+
+    public synchronized boolean resetExpiredShelves(int schedule) {
+        if (schedule <= 0 || fairyTalesShelfScheduleId == 0 || fairyTalesShelfScheduleId == schedule)
+            return false;
+        fairyTalesShelves = null;
+        fairyTalesShelfScheduleId = 0;
+        if (watcherInfoMap != null) {
+            for (int id : List.of(12032303, 12032306, 12032309)) {
+                var watcher = watcherInfoMap.get(id);
+                if (watcher == null) continue;
+                watcher.setCurProgress(0);
+                watcher.setTakenReward(false);
+            }
+        }
+        return true;
+    }
+
+    // Keep the best simultaneous occupancy. Rearranging one figurine cannot fill eight slots.
+    synchronized WatcherInfo recordShelf(int schedule, int area, byte[] layout, int count) {
+        resetExpiredShelves(schedule);
+        fairyTalesShelfScheduleId = schedule;
+        if (fairyTalesShelves == null) fairyTalesShelves = new HashMap<>();
+        fairyTalesShelves.put(area, layout.clone());
+        int id = 12032303 + (area - 1) * 3;
+        var metadata = GameData.getActivityWatcherDataMap().get(id);
+        WatcherInfo changed = null;
+        if (metadata != null && metadata.getProgress() > 0 && metadata.getTriggerConfig() != null
+                && "TRIGGER_FAIRY_TALES_AREA_PLACE_TOY_CNT_REACH".equals(metadata.getTriggerConfig().getTriggerType())
+                && count > 0) {
+            if (watcherInfoMap == null) watcherInfoMap = new HashMap<>();
+            var watcher = watcherInfoMap.computeIfAbsent(id, key -> WatcherInfo.of().watcherId(key).build());
+            int progress = Math.min(count, metadata.getProgress());
+            if (progress > watcher.getCurProgress()) {
+                watcher.setTotalProgress(metadata.getProgress());
+                watcher.setCurProgress(progress);
+                changed = watcher;
+            }
+        }
+        save();
+        return changed;
     }
 
     // Draw history is independent of gifts, wishes and the current furniture inventory.
