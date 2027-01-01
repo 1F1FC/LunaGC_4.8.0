@@ -4,7 +4,9 @@ import emu.grasscutter.Grasscutter;
 import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.activity.PhotographActivity48;
 import emu.grasscutter.game.activity.PhotographActivity48.Spot;
+import emu.grasscutter.game.activity.PhotographActivity48.Target;
 import emu.grasscutter.game.entity.EntityGadget;
+import emu.grasscutter.game.entity.GameEntity;
 import emu.grasscutter.game.entity.gadget.GadgetWorktop;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.proto.GadgetInteractReqOuterClass.GadgetInteractReq;
@@ -13,17 +15,23 @@ import emu.grasscutter.net.proto.InteractTypeOuterClass.InteractType;
 import emu.grasscutter.net.proto.VisionTypeOuterClass.VisionType;
 import emu.grasscutter.net.proto48.ActivityEntryMessages48;
 import emu.grasscutter.server.packet.send.PacketGadgetInteractRsp;
+import emu.grasscutter.server.packet.send.PacketGadgetStateNotify;
+import emu.grasscutter.server.packet.send.PacketWorktopOptionNotify;
 import emu.grasscutter.utils.FileUtils;
 import java.nio.file.Files;
+import java.util.List;
 
 /** Local solo fallback for the missing scene 3 photograph groups. */
 public final class PhotographScene48 {
     private static final int CAMERA_OPERATOR = 70290325;
+    private static final int PHOTO_TARGET = 70290346;
     private static final int PREPARE = 190;
+    private static final int GEAR_START = 201;
     private static final int CLIENT_INTERRUPT = 2;
     private static final int LEAVE_SCENE = 5;
     private final Scene scene;
     private Worktop worktop;
+    private List<GameEntity> targets = List.of();
     private volatile int activeSpot;
 
     PhotographScene48(Scene scene) {
@@ -34,12 +42,28 @@ public final class PhotographScene48 {
         return activeSpot;
     }
 
+    // The preset check resolves these non-interactive gadgets by group ID and config ID.
+    private static final class PhotoTarget extends EntityGadget {
+        PhotoTarget(Scene scene, Spot spot, Target target) {
+            super(scene, PHOTO_TARGET, new Position(target.position()), new Position());
+            setGroupId(spot.groupId());
+            setConfigId(target.configId());
+            setLockHP(true);
+        }
+
+        @Override
+        public boolean isInteractEnabled() {
+            return false;
+        }
+    }
+
     public final class Worktop extends EntityGadget {
         private final Spot spot;
         private final int schedule;
 
-        private Worktop(Spot spot, int schedule, Position position) {
-            super(PhotographScene48.this.scene, CAMERA_OPERATOR, position, new Position());
+        private Worktop(Spot spot, int schedule) {
+            super(PhotographScene48.this.scene, CAMERA_OPERATOR,
+                    new Position(spot.marker().getCenter()), new Position());
             this.spot = spot;
             this.schedule = schedule;
             setGroupId(spot.groupId());
@@ -72,14 +96,38 @@ public final class PhotographScene48 {
             return avatar != null && avatar.isAlive() && scene.getEntities().get(avatar.getId()) == avatar;
         }
 
+        private void setTakingPhoto(boolean takingPhoto) {
+            var options = (GadgetWorktop) getContent();
+            if (takingPhoto) options.removeWorktopOption(PREPARE);
+            else options.addWorktopOptions(new int[] {PREPARE});
+            setState(takingPhoto ? GEAR_START : 0);
+            scene.broadcastPacket(new PacketGadgetStateNotify(this, getState()));
+            scene.broadcastPacket(new PacketWorktopOptionNotify(this));
+        }
+
         public boolean select(Player player, int option) {
             synchronized (scene) {
                 if (option != PREPARE || !canUse(player)) return false;
                 if (activeSpot != 0) return activeSpot == spot.id();
+            }
+            var data = GameData.getGadgetDataMap().get(PHOTO_TARGET);
+            if (data == null || data.getJsonName() == null || spot.targets().isEmpty()) return false;
+
+            // Entity IDs are allocated under the World lock. Recheck after taking Scene again.
+            var points = spot.targets().stream()
+                    .<GameEntity>map(point -> new PhotoTarget(scene, spot, point)).toList();
+            synchronized (scene) {
+                if (!canUse(player)) return false;
+                if (activeSpot != 0) return activeSpot == spot.id();
+                targets = points;
                 activeSpot = spot.id();
+                setTakingPhoto(true);
+                // The client looks up the targets as soon as it opens the preset camera.
+                scene.addEntities(targets);
                 ActivityEntryMessages48.galleryStarted(player, spot.galleryId());
                 player.getActivityManager().sendActivityNavigation();
-                Grasscutter.getLogger().info("[Photograph] start pos={} gallery={}", spot.id(), spot.galleryId());
+                Grasscutter.getLogger().info("[Photograph] start pos={} gallery={} targets={}",
+                        spot.id(), spot.galleryId(), targets.size());
                 return true;
             }
         }
@@ -102,12 +150,13 @@ public final class PhotographScene48 {
             return false;
         }
         for (var entity : scene.getEntities().values()) {
-            if (entity != worktop && entity.getGroupId() == spot.groupId()) return false;
+            if (entity != worktop && entity.getGroupId() == spot.groupId()
+                    && !targets.contains(entity)) return false;
         }
         return true;
     }
 
-    private record Spawn(Spot spot, int schedule, Position position) {}
+    private record Spawn(Spot spot, int schedule) {}
 
     private Spawn nearby(Player player) {
         if (!solo(player)) return null;
@@ -123,15 +172,7 @@ public final class PhotographScene48 {
                     || data.getType() == null || !"Worktop".equals(data.getType().name())
                     || !missingGroup(spot)) return null;
 
-            // Map coordinates give an approximate height. Near the marker, use the local
-            // ground level without following the avatar horizontally or while airborne.
-            var position = new Position(center);
-            if (same && worktop.schedule == schedule) position.setY(worktop.getPosition().getY());
-            if (activeSpot == 0 && distance <= 4 && Math.abs(here.getY() - position.getY()) > 1.5
-                    && FairyTalesScene48.grounded(player.getTeamManager().getCurrentAvatarEntity())) {
-                position.setY(here.getY());
-            }
-            return new Spawn(spot, schedule, position);
+            return new Spawn(spot, schedule);
         }
         return null;
     }
@@ -147,11 +188,11 @@ public final class PhotographScene48 {
                 return;
             }
             previous = worktop;
-            if (present() && worktop.spot == spawn.spot() && worktop.schedule == spawn.schedule()
-                    && worktop.getPosition().getY() == spawn.position().getY()) {
+            if (present() && worktop.spot == spawn.spot() && worktop.schedule == spawn.schedule()) {
                 if (activeSpot != 0) {
                     var avatar = player.getTeamManager().getCurrentAvatarEntity();
                     if (avatar == null || !avatar.isAlive()
+                            || targets.stream().anyMatch(t -> scene.getEntityById(t.getId()) != t || !t.isAlive())
                             || player.getPosition().computeDistance(worktop.getPosition())
                                     > spawn.spot().marker().getRadius()) stop(LEAVE_SCENE);
                 }
@@ -159,12 +200,10 @@ public final class PhotographScene48 {
             }
         }
         // World allocates entity IDs. Keep the same World -> Scene lock order as logout.
-        var candidate = new Worktop(spawn.spot(), spawn.schedule(), spawn.position());
+        var candidate = new Worktop(spawn.spot(), spawn.schedule());
         synchronized (scene) {
             var current = nearby(scene.getHost());
-            if (worktop != previous || current == null || current.spot() != spawn.spot()
-                    || current.schedule() != spawn.schedule()
-                    || current.position().getY() != spawn.position().getY()) return;
+            if (worktop != previous || !spawn.equals(current)) return;
             clear();
             worktop = candidate;
             scene.addEntity(candidate);
@@ -186,6 +225,10 @@ public final class PhotographScene48 {
     private void stop(int reason) {
         if (activeSpot == 0) return;
         activeSpot = 0;
+        scene.removeEntities(targets.stream().filter(t -> scene.getEntityById(t.getId()) == t).toList(),
+                VisionType.VISION_TYPE_REMOVE);
+        targets = List.of();
+        if (present()) worktop.setTakingPhoto(false);
         var player = scene.getHost();
         if (player != null && player.getScene() == scene) {
             int galleryId = worktop.spot.galleryId();

@@ -11,6 +11,7 @@ import emu.grasscutter.data.excels.GadgetData;
 import emu.grasscutter.data.excels.scene.SceneData;
 import emu.grasscutter.game.activity.*;
 import emu.grasscutter.game.activity.condition.ActivityConditionExecutor;
+import emu.grasscutter.game.entity.EntityGadget;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.world.*;
 import emu.grasscutter.net.proto.MotionStateOuterClass.MotionState;
@@ -22,7 +23,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class PhotographSceneTest extends FairyTalesGiftBoxFixture {
     private static final int CAMERA = 70290325;
+    private static final int TARGET = 70290346;
     private static GadgetData camera;
+    private static GadgetData target;
+    private GadgetData originalTarget;
     private GadgetData originalCamera;
     private final ActivityConfigItem photo = new ActivityConfigItem();
     private Map<Integer, ActivityConfigItem> configurations;
@@ -35,14 +39,17 @@ class PhotographSceneTest extends FairyTalesGiftBoxFixture {
         for (var row : rows) {
             if (row.getAsJsonObject().get("id").getAsInt() == CAMERA) {
                 camera = new Gson().fromJson(row, GadgetData.class);
-                break;
+            } else if (row.getAsJsonObject().get("id").getAsInt() == TARGET) {
+                target = new Gson().fromJson(row, GadgetData.class);
             }
         }
         assertNotNull(camera);
+        assertNotNull(target);
     }
 
     @BeforeEach @SuppressWarnings("unchecked")
     void setupPhoto() throws Exception {
+        originalTarget = GameData.getGadgetDataMap().put(TARGET, target);
         originalCamera = GameData.getGadgetDataMap().put(CAMERA, camera);
         var map = ActivityManager.class.getDeclaredField("activityConfigItemMap");
         map.setAccessible(true);
@@ -72,11 +79,13 @@ class PhotographSceneTest extends FairyTalesGiftBoxFixture {
         var ctor = PhotographScene48.class.getDeclaredConstructor(Scene.class);
         ctor.setAccessible(true);
         set(scene, Scene.class, "photograph", ctor.newInstance(scene));
-        host.getPosition().set(2643.4f, 445, 3915.2f);
+        host.getPosition().set(PhotographActivity48.spots().get(7).marker().getCenter());
         host.sent.clear();
     }
 
     @AfterEach void restorePhoto() {
+        if (originalTarget == null) GameData.getGadgetDataMap().remove(TARGET);
+        else GameData.getGadgetDataMap().put(TARGET, originalTarget);
         if (originalCamera == null) GameData.getGadgetDataMap().remove(CAMERA);
         else GameData.getGadgetDataMap().put(CAMERA, originalCamera);
         if (originalSchedule == null) configurations.remove(5201);
@@ -259,20 +268,103 @@ class PhotographSceneTest extends FairyTalesGiftBoxFixture {
         assertEquals(0, scene.getPhotograph().activeSpot());
     }
 
-    @Test void correctsGroundHeightOnlyNearThePinAndClearsOnTransfer() throws Exception {
-        host.getPosition().addX(20).setY(410);
+    @Test void fixedPivotDoesNotFollowPlayersOnOtherFloors() throws Exception {
         var first = nearby();
-        assertEquals(445f, first.getPosition().getY());
-        avatar.setMotionState(MotionState.MOTION_STATE_FLY);
-        host.getPosition().addX(-19);
-        assertSame(first, nearby());
+        host.getPosition().setY(410);
         avatar.setMotionState(MotionState.MOTION_STATE_STANDBY);
-        var corrected = nearby();
-        assertEquals(410f, corrected.getPosition().getY());
-        assertEquals(2643.4f, corrected.getPosition().getX());
-        assertSame(corrected, nearby());
+        assertSame(first, nearby());
+        assertEquals(439.988f, first.getPosition().getY(), 0.001f);
+        select(first.getId(), 190, false);
+        assertTrue(targets().isEmpty());
+    }
+
+    private List<EntityGadget> targets() {
+        return scene.getEntities().values().stream().filter(EntityGadget.class::isInstance)
+                .map(EntityGadget.class::cast).filter(g -> g.getGadgetId() == TARGET).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "29,3", "30,3", "31,3", "32,1", "33,2", "34,2", "35,2",
+        "36,2", "37,1", "38,2", "39,2", "40,3", "41,3", "42,1"
+    })
+    void cameraGetsEveryRequiredTargetBeforeGalleryAndRecreatesThemOnRetry(int id, int count)
+            throws Exception {
+        var spot = PhotographActivity48.spots().get(id - 29);
+        host.getPosition().set(spot.marker().getCenter());
+        var top = nearby();
+        assertTrue(targets().isEmpty());
+        Set<Integer> used = new HashSet<>();
+        for (int round = 0; round < 2; round++) {
+            select(top.getId(), 190, true);
+            var points = targets();
+            assertEquals(count, points.size());
+            var sent = host.sent.stream().map(p -> p.getOpcode()).toList();
+            assertTrue(sent.indexOf(21014) >= 0 && sent.indexOf(21014) < sent.indexOf(29611));
+            assertEquals(spot.galleryId(), number(message(29611), 14));
+            assertEquals(201, number(message(25589), 6));
+            assertFalse(message(20351).hasField(15));
+            var configs = new HashSet<Integer>();
+            for (var row : message(21014).getField(8).getLengthDelimitedList()) {
+                var entity = UnknownFieldSet.parseFrom(row);
+                int entityId = (int) number(entity, 2);
+                assertTrue(used.add(entityId));
+                var gadget = child(entity, 13);
+                assertEquals(TARGET, number(gadget, 1));
+                assertEquals(spot.groupId(), number(gadget, 2));
+                assertEquals(0, number(gadget, 10));
+                assertTrue(configs.add((int) number(gadget, 3)));
+                var point = (EntityGadget) scene.getEntityById(entityId);
+                assertTrue(points.contains(point));
+                assertTrue(point.getPosition().computeDistance(top.getPosition()) > 20);
+                assertTrue(points.stream().allMatch(other -> other == point
+                        || point.getPosition().computeDistance(other.getPosition()) > 2));
+            }
+            assertEquals(count, configs.size());
+            for (int j = 1; j <= count; j++) assertTrue(configs.contains(spot.configId() + j));
+            assertSame(top, nearby());
+            assertEquals(id, scene.getPhotograph().activeSpot());
+            select(top.getId(), 190, true);
+            assertEquals(1, host.sent.size());
+            assertTrue(targets().containsAll(points));
+            if (round == 0) interrupt(spot.galleryId());
+            else {
+                host.sent.clear();
+                host.getPosition().addX(21);
+                assertSame(top, nearby());
+            }
+            assertEquals(0, scene.getPhotograph().activeSpot());
+            assertTrue(targets().isEmpty());
+            assertEquals(0, number(message(25589), 6));
+            var options = message(20351).getField(15).getLengthDelimitedList().get(0).newCodedInput();
+            assertEquals(190, options.readUInt32());
+            var gone = message(8439).getField(6).getLengthDelimitedList().get(0).newCodedInput();
+            var removed = new HashSet<Integer>();
+            while (!gone.isAtEnd()) removed.add(gone.readUInt32());
+            assertEquals(count, removed.size());
+            for (var point : points) assertTrue(removed.contains(point.getId()));
+        }
+    }
+
+    @Test void transferringWhileTakingPhotosRemovesTargetsAndCamera() throws Exception {
+        var top = nearby();
+        select(top.getId(), 190, true);
+        assertEquals(2, targets().size());
         scene.removePlayer(host);
-        assertFalse(scene.getEntities().containsKey(corrected.getId()));
+        assertTrue(targets().isEmpty());
+        assertEquals(0, scene.getPhotograph().activeSpot());
+        assertFalse(scene.getEntities().containsKey(top.getId()));
+    }
+
+    @Test void missingTargetDataRejectsStartWithoutLeavingPartialState() throws Exception {
+        var top = nearby();
+        GameData.getGadgetDataMap().remove(TARGET);
+        select(top.getId(), 190, false);
+        assertEquals(0, scene.getPhotograph().activeSpot());
+        assertTrue(targets().isEmpty());
+        GameData.getGadgetDataMap().put(TARGET, target);
+        select(top.getId(), 190, true);
+        assertEquals(2, targets().size());
     }
 
     @Test void respectsExistingSceneGroupsAndLoadState() throws Exception {
