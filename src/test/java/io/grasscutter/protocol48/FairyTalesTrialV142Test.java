@@ -39,7 +39,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** Real 4.8 resources, handshake, worktop router, monster death, team replacement and dungeon pass. */
 class FairyTalesTrialV142Test {
     private static ConfigGlobalCombat oldCombat;
-    private final FairyTalesSceneV141Test fixture = new FairyTalesSceneV141Test();
+    final FairyTalesSceneV141Test fixture = new FairyTalesSceneV141Test();
     private FairyTalesSceneV141Test.Host host;
     private DungeonSystem dungeons;
     private GameServerPacketHandler router;
@@ -116,7 +116,7 @@ class FairyTalesTrialV142Test {
         return host.getScene();
     }
 
-    private void loadScene() throws Exception {
+    void loadScene() throws Exception {
         fixture.stage(2166, 11);
         fixture.stage(22854, 8);
         assertTrue(host.getScene().getEntities().isEmpty());
@@ -145,7 +145,7 @@ class FairyTalesTrialV142Test {
         router.handle(host.getSession(), 25393, new byte[0], request.toByteArray());
     }
 
-    private void start() throws Exception {
+    void start() throws Exception {
         var key = key();
         host.getPosition().set(key.getPosition());
         host.packets.clear();
@@ -202,7 +202,7 @@ class FairyTalesTrialV142Test {
         set(scene.getScriptManager(), SceneScriptManager.class, "isInit", true);
         scene.getDungeonManager().updateChallengeObjects();
         var device = key();
-        scene.getDungeonManager().ensureFairyTrial();
+        scene.getDungeonManager().ensureActivityTrial();
         assertSame(device, key());
         assertTrue(device.isAlive());
     }
@@ -354,7 +354,7 @@ class FairyTalesTrialV142Test {
         assertEquals(host.getPosition().getY(), key.getPosition().getY());
         fixture.stage(3164, 13);
         router.handle(host.getSession(), 25078, new byte[0], new byte[0]);
-        scene.getDungeonManager().ensureFairyTrial();
+        scene.getDungeonManager().ensureActivityTrial();
         assertSame(key, key());
         int shown = 0;
         for (var packet : host.packets) {

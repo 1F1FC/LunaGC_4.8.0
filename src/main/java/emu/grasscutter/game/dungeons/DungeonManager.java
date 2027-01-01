@@ -40,7 +40,9 @@ public final class DungeonManager {
     private final Set<Integer> activeDungeonWayPoints = new HashSet<>();
     private boolean ended = false;
     private DailyDungeonCompatibility dailyCompatibility;
-    private FairyTalesTrial48 fairyTrial;
+    private ActivityTrial48 activityTrial;
+    private boolean retryingActivityTrial;
+    @Getter @Setter private emu.grasscutter.net.proto48.RechargeDiskMessages48.Run rechargeDisk;
     private volatile boolean waitingForTrialScripts;
     private int newestWayPoint = 0;
     @Getter private int startSceneTime = 0;
@@ -84,7 +86,7 @@ public final class DungeonManager {
     }
 
     public void updateChallengeObjects() {
-        if (waitingForTrialScripts) ensureFairyTrial();
+        if (waitingForTrialScripts) ensureActivityTrial();
         updateDailyChallengeObjects();
     }
 
@@ -104,6 +106,7 @@ public final class DungeonManager {
     }
 
     public int getLevelForMonster(int id) {
+        if (rechargeDisk != null) return rechargeDisk.monsterLevel();
         if (fairyTalesCombat != null) return fairyTalesCombat.monsterLevel();
         if (isTowerDungeon()) {
             // Tower dungeons have their own level setting in TowerLevelData
@@ -303,19 +306,49 @@ public final class DungeonManager {
         this.trialTeam = null;
     }
 
-    public void leaveFairyTrial(Player player) {
+    /** A rejected teleport must leave the current wave, lineup and trial GUIDs intact. */
+    void retryActivityTrial(Player player) {
+        boolean keepScene = scene.isDontDestroyWhenEmpty();
+        retryingActivityTrial = true;
+        try {
+            if (player.getWorld().transferPlayerToScene(player, scene.getId(), dungeonData)
+                    && player.getScene() == scene) {
+                // World temporarily keeps the old scene alive for a same-scene transfer.
+                scene.setDontDestroyWhenEmpty(keepScene);
+                restartDungeon();
+                if (rechargeDisk != null) rechargeDisk.notifyFirstRound(player);
+            }
+        } finally {
+            retryingActivityTrial = false;
+        }
+    }
+
+    public void leaveActivityTrial(Player player) {
+        if (fairyTalesCombat == null && rechargeDisk == null) return;
         waitingForTrialScripts = false;
-        if (fairyTrial == null) return;
-        fairyTrial.leave(player);
-        fairyTrial = null;
+        if (activityTrial != null) activityTrial.leave(player);
+        activityTrial = null;
+
+        var teams = player.getTeamManager();
+        if (retryingActivityTrial && player.getWorld() != null) {
+            // Removal runs only after the transfer event accepts a retry.
+            teams.cancelSceneTeam();
+            if (rechargeDisk != null) rechargeDisk.prepare(player, scene.getId());
+            else teams.prepareSceneTeam(scene.getId(), fairyTalesCombat.firstTeam());
+            return;
+        }
+        if (rechargeDisk != null) rechargeDisk.removeMirrors(player);
+        // During transfer, finishSceneTeamSetup clears the temporary team once the world
+        // entities exist, so it can restore elemental resonance and pick a living character.
+        if (player.getWorld() == null) teams.cancelSceneTeam();
     }
 
     /** Called after the player spawns. Scene metadata may still be loading on the script thread. */
-    public void ensureFairyTrial() {
-        if (fairyTalesCombat == null) return;
+    public void ensureActivityTrial() {
+        if (fairyTalesCombat == null && rechargeDisk == null) return;
         synchronized (scene) {
             waitingForTrialScripts = false;
-            if (ended || fairyTrial != null || scene.getPlayers().size() != 1) return;
+            if (ended || activityTrial != null || scene.getPlayers().size() != 1) return;
             var player = scene.getPlayers().get(0);
             var avatar = player.getTeamManager().getCurrentAvatarEntity();
             if (player.getSceneLoadState() != Player.SceneLoadState.LOADED
@@ -324,7 +357,7 @@ public final class DungeonManager {
                 waitingForTrialScripts = true;
                 return;
             }
-            fairyTrial = FairyTalesTrial48.install(this, player);
+            activityTrial = ActivityTrial48.install(this, player);
         }
     }
 

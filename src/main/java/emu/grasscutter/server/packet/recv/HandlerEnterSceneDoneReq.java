@@ -46,7 +46,7 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
         session.send(new PacketGroupSuiteNotify(questGroupSuites));
 
         var dungeon = player.getScene().getDungeonManager();
-        if (dungeon != null) dungeon.ensureFairyTrial();
+        if (dungeon != null) dungeon.ensureActivityTrial();
 
         // Reset timer for sending player locations
         player.resetSendPlayerLocTime();

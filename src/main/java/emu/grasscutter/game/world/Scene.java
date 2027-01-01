@@ -264,9 +264,7 @@ public class Scene {
             player.sendPacket(new PacketDungeonChallengeFinishNotify(this.getChallenge()));
         }
 
-        if (dungeonManager != null && dungeonManager.getFairyTalesCombat() != null) {
-            dungeonManager.leaveFairyTrial(player);
-        }
+        if (dungeonManager != null) dungeonManager.leaveActivityTrial(player);
 
         // Restore the normal team only after a transfer is accepted, including logout.
         if (RoleCombatRoom48.isStage(getId())) {
@@ -315,7 +313,7 @@ public class Scene {
         // Add new entities for player
         TeamInfo teamInfo = player.getTeamManager().getCurrentTeamInfo();
         for (int avatarId : teamInfo.getAvatars()) {
-            Avatar avatar = player.getAvatars().getAvatarById(avatarId);
+            Avatar avatar = player.getTeamManager().resolveSceneAvatar(avatarId);
             if (avatar == null) {
                 if (player.getTeamManager().isUsingTrialTeam()) {
                     avatar = player.getTeamManager().getTrialAvatars().get(avatarId);

@@ -17,22 +17,32 @@ import emu.grasscutter.scripts.constants.ScriptGadgetState;
 import emu.grasscutter.scripts.data.*;
 import java.util.*;
 
-/** Playable fallback for the four Metropole Trials missing their encounter groups. */
-final class FairyTalesTrial48 extends KillMonsterCountTrigger {
+/** Fallback encounters for Metropole Trials and Recharge Disk when the local Lua groups are missing. */
+final class ActivityTrial48 extends KillMonsterCountTrigger {
     private static final int KEY = 70360010, START = 7;
 
     // Local compatibility rosters, not the official wave scripts. The 4.8 gallery data
     // identifies the first group of each arena, but has no enemy lists.
-    private record Arena(int dungeonId, int sceneId, int groupId, List<Integer> first, List<Integer> second) {}
+    private record Arena(int sceneId, int groupId, List<List<Integer>> waves) {}
+    private static Arena arena(int scene, List<Integer> first, List<Integer> second) {
+        return new Arena(scene, 200000001 + scene * 1000, List.of(first, second));
+    }
+
+    private static Arena disk(int scene, List<Integer> first, List<Integer> second, List<Integer> third) {
+        return new Arena(scene, 200000001 + scene * 1000, List.of(first, second, third));
+    }
+
     private static final Map<Integer, Arena> ARENAS = Map.of(
-            1, new Arena(9113, 47817, 247817001,
-                    List.of(25010101, 25010301, 25010401, 25010201), List.of(25010701, 25060101, 25010701)),
-            2, new Arena(9114, 47818, 247818001,
-                    List.of(26030101, 26030101), List.of(26040101, 26030101)),
-            3, new Arena(9115, 47819, 247819001,
-                    List.of(24060101, 24061201, 24060101), List.of(24060801, 24061001)),
-            4, new Arena(9116, 47820, 247820001,
-                    List.of(24020201, 24020301, 24020401), List.of(24010101, 24010301)));
+            9113, arena(47817, List.of(25010101, 25010301, 25010401, 25010201), List.of(25010701, 25060101, 25010701)),
+            9114, arena(47818, List.of(26030101, 26030101), List.of(26040101, 26030101)),
+            9115, arena(47819, List.of(24060101, 24061201, 24060101), List.of(24060801, 24061001)),
+            9116, arena(47820, List.of(24020201, 24020301, 24020401), List.of(24010101, 24010301)),
+            9121, disk(47741, List.of(25010101, 25010201, 25010301), List.of(26030101, 26040101), List.of(24010101, 24010301)),
+            9122, disk(47742, List.of(24060101, 24061201), List.of(25010701, 25060101, 25010701), List.of(24020201, 24020301)),
+            9123, disk(47743, List.of(26030101, 26030101), List.of(24060801, 24061001), List.of(26040101, 26030101)),
+            9124, disk(47744, List.of(25010301, 25010401, 25010101), List.of(24020201, 24020401), List.of(24010101, 24010301)),
+            9125, disk(47745, List.of(24020301, 24020401), List.of(24060101, 24061201, 24060101), List.of(24060801, 24061001)),
+            9126, disk(47746, List.of(26030101, 26040101), List.of(25010701, 25060101, 25010701), List.of(24010101, 24010301)));
 
     private final DungeonManager manager;
     private final Scene scene;
@@ -43,24 +53,24 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
     private final Set<Integer> remaining = new HashSet<>();
     private EntityGadget key;
     private WorldChallenge battle;
-    private boolean secondHalf;
+    private int round;
 
-    private FairyTalesTrial48(DungeonManager manager, Player host, Arena arena) {
+    private ActivityTrial48(DungeonManager manager, Player host, Arena arena) {
         this.manager = manager;
         this.scene = manager.getScene();
         this.host = host;
         this.arena = arena;
         this.selection = manager.getFairyTalesCombat();
-        // All four spawn at (100, floor, 85.4) looking along +Z. Keep the native floor height.
+        // Metropole faces +Z, Recharge Disk faces +X. Keep the scene floor height.
         var config = scene.getScriptManager().getConfig();
         var spawn = config != null ? config.born_pos : manager.getDungeonData().getStartPosition();
-        this.center = new Position(100f, spawn.getY(), 100f);
+        this.center = selection == null ? spawn.clone().addX(12f) : new Position(100f, spawn.getY(), 100f);
     }
 
-    static FairyTalesTrial48 install(DungeonManager manager, Player host) {
+    static ActivityTrial48 install(DungeonManager manager, Player host) {
         var scene = manager.getScene();
-        var arena = ARENAS.get(manager.getFairyTalesCombat().levelId());
-        if (arena == null || arena.dungeonId() != manager.getDungeonData().getId()
+        var arena = ARENAS.get(manager.getDungeonData().getId());
+        if (arena == null || (arena.waves().size() == 3) != (manager.getRechargeDisk() != null)
                 || arena.sceneId() != scene.getId() || scene.getDungeonManager() != manager
                 || host.getScene() != scene || host.isInMultiplayer() || scene.getChallenge() != null)
             return null;
@@ -69,11 +79,11 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
                 || DailyDungeonCompatibility.hasNativeChallengeObjects(scene)) return null;
         var keyData = GameData.getGadgetDataMap().get(KEY);
         if (keyData == null || keyData.getType() != EntityType.Worktop
-                || !keyData.isInteractive() || !hasMonsters(arena.first()) || !hasMonsters(arena.second())) {
-            Grasscutter.getLogger().warn("[FairyCombat] Missing challenge resources in scene {}", scene.getId());
+                || !keyData.isInteractive() || !arena.waves().stream().allMatch(ActivityTrial48::hasMonsters)) {
+            Grasscutter.getLogger().warn("[ActivityTrial] Missing challenge resources in scene {}", scene.getId());
             return null;
         }
-        var trial = new FairyTalesTrial48(manager, host, arena);
+        var trial = new ActivityTrial48(manager, host, arena);
         trial.spawnKey();
         return trial;
     }
@@ -101,7 +111,7 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
         });
         key = device;
         scene.addEntity(device);
-        Grasscutter.getLogger().info("[FairyCombat] Ready scene={} key={} option={} pos={}",
+        Grasscutter.getLogger().info("[ActivityTrial] Ready scene={} key={} option={} pos={}",
                 scene.getId(), key.getId(), START, center);
     }
 
@@ -118,9 +128,11 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
                     || !(host.getPosition().computeDistance(center) <= 6)) return;
             var group = SceneGroup.of(arena.groupId());
             group.monsters = new HashMap<>();
-            int total = arena.first().size() + arena.second().size();
-            var wave = createWave(group, arena.first(), 1002);
-            battle = new WorldChallenge(scene, group, 1, 1, List.of(total, group.id), 0, total, List.of(this));
+            int total = arena.waves().stream().mapToInt(List::size).sum();
+            var wave = createWave(group, arena.waves().get(0), 1002);
+            // Challenge type 1 counts kills. Pass config 159 requires challenge index 101.
+            int index = selection == null ? 101 : 1;
+            battle = new WorldChallenge(scene, group, 1, index, List.of(total, group.id), 0, total, List.of(this));
             scene.setChallenge(battle);
             scene.removeEntity(device, VisionType.VISION_TYPE_REMOVE);
             key = null;
@@ -134,7 +146,7 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
         for (int i = 0; i < roster.size(); i++) {
             int id = roster.get(i);
             // A shallow arc on the far side of the central platform, facing the entrance.
-            double angle = Math.toRadians((i - (roster.size() - 1) / 2.0) * 36);
+            double angle = Math.toRadians((selection == null ? 90 : 0) + (i - (roster.size() - 1) / 2.0) * 36);
             var pos = center.clone().addX((float) (5 * Math.sin(angle))).addZ((float) (5 * Math.cos(angle)));
             var monster = new EntityMonster(scene, GameData.getMonsterDataMap().get(id), pos,
                     new Position(0, 180 + (float) Math.toDegrees(angle), 0), manager.getLevelForMonster(id));
@@ -151,8 +163,8 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
     private void spawn(List<EntityMonster> enemies) {
         for (var monster : enemies) remaining.add(monster.getId());
         scene.addEntities(enemies);
-        Grasscutter.getLogger().info("[FairyCombat] Started scene={} half={} enemies={} level={}",
-                scene.getId(), secondHalf ? 2 : 1, enemies.size(), selection.monsterLevel());
+        Grasscutter.getLogger().info("[ActivityTrial] Started scene={} round={} enemies={} level={}",
+                scene.getId(), round + 1, enemies.size(), enemies.get(0).getLevel());
     }
 
     @Override
@@ -161,14 +173,19 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
             if (!present() || battle != challenge || scene.getChallenge() != battle
                     || !remaining.remove(monster.getId())) return;
             super.onMonsterDeath(challenge, monster);
-            if (secondHalf || !remaining.isEmpty() || !challenge.inProgress()) return;
-            if (!host.getTeamManager().switchSceneTeam(selection.secondTeam())) {
+            if (round + 1 >= arena.waves().size() || !remaining.isEmpty() || !challenge.inProgress()) return;
+            if (!switchTeam(round + 1)) {
                 challenge.fail();
                 return;
             }
-            secondHalf = true;
-            spawn(createWave(challenge.getGroup(), arena.second(), 1102));
+            round++;
+            spawn(createWave(challenge.getGroup(), arena.waves().get(round), 1002 + round * 100));
         }
+    }
+
+    private boolean switchTeam(int index) {
+        if (manager.getRechargeDisk() != null) return manager.getRechargeDisk().switchRound(host, index);
+        return host.getTeamManager().switchSceneTeam(index == 0 ? selection.firstTeam() : selection.secondTeam());
     }
 
     @Override
@@ -177,14 +194,14 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
             if (battle != challenge || !present()) return;
             remaining.clear();
             if (challenge.isSuccess()) {
-                // Dungeon pass condition 51 runs before onFinish.
-                Grasscutter.getLogger().info("[FairyCombat] Finished scene={} defeated={} settled={}",
+                // The dungeon pass check runs before onFinish.
+                Grasscutter.getLogger().info("[ActivityTrial] Finished scene={} defeated={} settled={}",
                         scene.getId(), challenge.getScore().get(), manager.isFinishedSuccessfully());
                 return;
             }
             removeParticles();
-            if (secondHalf) host.getTeamManager().switchSceneTeam(selection.firstTeam());
-            secondHalf = false;
+            if (round != 0) switchTeam(0);
+            round = 0;
             battle = null;
             scene.setChallenge(null);
             spawnKey();
@@ -218,10 +235,5 @@ final class FairyTalesTrial48 extends KillMonsterCountTrigger {
         }
         if (battle != null) removeParticles();
         remaining.clear();
-        // Same-scene retries must start with the first team. On exit the next scene
-        // clears this temporary lineup and restores the saved world character.
-        var teams = player.getTeamManager();
-        teams.cancelSceneTeam();
-        if (player.getWorld() != null) teams.prepareSceneTeam(scene.getId(), selection.firstTeam());
     }
 }

@@ -47,7 +47,7 @@ public final class TeamManager extends BasePlayerDataManager {
     @Transient private List<TeamInfo> temporaryTeam; // Temporary Team for tower
     @Transient @Getter private TeamInfo roleCombatTeam;
     @Transient private int roleCombatCharacterIndex;
-    private record SceneTeam(int sceneId, TeamInfo lineup) {}
+    private record SceneTeam(int sceneId, TeamInfo lineup, Map<Integer, Avatar> trials) {}
     @Transient private SceneTeam sceneTeam;
     @Transient private int sceneCharacterIndex;
     @Transient @Getter @Setter private boolean usingTrialTeam;
@@ -234,9 +234,13 @@ public final class TeamManager extends BasePlayerDataManager {
 
     /** Stage a validated lineup without changing the source scene or its selected slot. */
     public boolean prepareSceneTeam(int sceneId, List<Integer> avatarIds) {
+        return prepareSceneTeam(sceneId, avatarIds, Map.of());
+    }
+
+    public boolean prepareSceneTeam(int sceneId, List<Integer> avatarIds, Map<Integer, Avatar> trials) {
         if (sceneTeam != null || roleCombatTeam != null || useTemporarilyTeamIndex >= 0
                 || avatarIds.isEmpty() || avatarIds.size() > getMaxTeamSize()) return false;
-        sceneTeam = new SceneTeam(sceneId, new TeamInfo(List.copyOf(avatarIds)));
+        sceneTeam = new SceneTeam(sceneId, new TeamInfo(List.copyOf(avatarIds)), Map.copyOf(trials));
         sceneCharacterIndex = 0;
         return true;
     }
@@ -246,6 +250,12 @@ public final class TeamManager extends BasePlayerDataManager {
         if (team == null) return null;
         var scene = player.getScene();
         return scene != null && scene.getId() == team.sceneId() ? team.lineup() : null;
+    }
+
+    /** A selected trial takes precedence over the owned copy only in its destination scene. */
+    public Avatar resolveSceneAvatar(int id) {
+        if (activeSceneTeam() != null && sceneTeam.trials().containsKey(id)) return sceneTeam.trials().get(id);
+        return player.getAvatars().getAvatarById(id);
     }
 
     public void cancelSceneTeam() {
@@ -267,6 +277,12 @@ public final class TeamManager extends BasePlayerDataManager {
                 || ids.isEmpty() || ids.size() > getMaxTeamSize()) return false;
         var lineup = ids.stream().map(player.getAvatars()::getAvatarById).toList();
         if (lineup.contains(null)) return false;
+        return switchSceneLineup(lineup);
+    }
+
+    public boolean switchSceneLineup(List<Avatar> lineup) {
+        if (activeSceneTeam() == null || player.getSceneLoadState() != Player.SceneLoadState.LOADED
+                || lineup.isEmpty() || lineup.size() > getMaxTeamSize()) return false;
         return replaceLineup(lineup, true);
     }
 
@@ -295,7 +311,11 @@ public final class TeamManager extends BasePlayerDataManager {
         var oldEntities = List.copyOf(avatars);
         var info = new TeamInfo(lineup.stream().map(Avatar::getAvatarId).toList());
         if (sceneLineup) {
-            sceneTeam = new SceneTeam(scene.getId(), info);
+            var trials = new HashMap<Integer, Avatar>();
+            for (var avatar : lineup) {
+                if (avatar.getTrialAvatarId() != 0) trials.put(avatar.getAvatarId(), avatar);
+            }
+            sceneTeam = new SceneTeam(scene.getId(), info, trials);
             sceneCharacterIndex = 0;
         } else {
             roleCombatTeam = info;
