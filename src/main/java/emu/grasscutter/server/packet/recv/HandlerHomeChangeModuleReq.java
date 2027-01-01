@@ -11,6 +11,7 @@ import emu.grasscutter.server.game.GameSession;
 import emu.grasscutter.server.packet.send.PacketHomeAvatarTalkFinishInfoNotify;
 import emu.grasscutter.server.packet.send.PacketHomeChangeModuleRsp;
 import emu.grasscutter.server.packet.send.PacketHomeComfortInfoNotify;
+import emu.grasscutter.server.packet.send.PacketHomeMarkPointNotify;
 import emu.grasscutter.server.packet.send.PacketPlayerHomeCompInfoNotify;
 
 @Opcodes(PacketOpcodes.HomeChangeModuleReq)
@@ -50,6 +51,7 @@ public class HandlerHomeChangeModuleReq extends PacketHandler {
         session.send(new PacketHomeChangeModuleRsp(req.getTargetModuleId()));
         session.send(new PacketPlayerHomeCompInfoNotify(session.getPlayer()));
         session.send(new PacketHomeComfortInfoNotify(session.getPlayer()));
+        session.send(new PacketHomeMarkPointNotify(player));
 
         var pos = homeWorld.getHome().getHomeSceneItem(realmId).getBornPos();
 

@@ -51,6 +51,7 @@ import lombok.*;
 
 public class Scene {
     @Getter private final FairyTalesCurrent48 fairyTalesCurrent;
+    @Getter private final FairyTalesGiftBoxes48 fairyTalesGiftBoxes;
     private final WorldBossSpawn48 worldBossSpawns = new WorldBossSpawn48();
     private final Map<Integer, EntityGadget> supplementalFishPools = new HashMap<>();
     @Getter private final World world;
@@ -90,6 +91,7 @@ public class Scene {
         this.world = world;
         this.sceneData = sceneData;
         this.fairyTalesCurrent = getId() == 100 ? new FairyTalesCurrent48(this) : null;
+        this.fairyTalesGiftBoxes = getId() == 100 ? new FairyTalesGiftBoxes48(this) : null;
         this.players = new CopyOnWriteArrayList<>();
         this.entities = new ConcurrentHashMap<>();
         this.weaponEntities = new ConcurrentHashMap<>();
@@ -256,6 +258,7 @@ public class Scene {
 
     public synchronized void removePlayer(Player player) {
         if (fairyTalesCurrent != null) fairyTalesCurrent.leave(player);
+        if (fairyTalesGiftBoxes != null && player == getHost()) fairyTalesGiftBoxes.clear();
         // Remove from challenge if leaving
         if (this.getChallenge() != null && this.getChallenge().inProgress()) {
             player.sendPacket(new PacketDungeonChallengeFinishNotify(this.getChallenge()));
@@ -615,6 +618,7 @@ public class Scene {
 
         // Missing scene 100 block scripts must not prevent the sandbox entrances from loading.
         if (fairyTalesCurrent != null) fairyTalesCurrent.tick();
+        if (fairyTalesGiftBoxes != null) fairyTalesGiftBoxes.tick();
 
         // Triggers
         if (this.dungeonManager != null) this.dungeonManager.updateChallengeObjects();

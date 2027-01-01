@@ -66,6 +66,9 @@
       "levelId": 1,
       "openDay": 1,
       "groupLinkId": 20320201,
+      "groupId": 610003030,
+      "configId": 30001,
+      "gadgetId": 70291201,
       "center": {
         "x": -106.4,
         "y": 507.4,
@@ -76,9 +79,12 @@
       "levelId": 2,
       "openDay": 4,
       "groupLinkId": 20320202,
+      "groupId": 610001089,
+      "configId": 89001,
+      "gadgetId": 70291206,
       "center": {
         "x": 266.2,
-        "y": 462.7,
+        "y": 436.9195,
         "z": 205.4
       }
     },
@@ -86,9 +92,12 @@
       "levelId": 3,
       "openDay": 6,
       "groupLinkId": 20320203,
+      "groupId": 610001090,
+      "configId": 90001,
+      "gadgetId": 70291207,
       "center": {
         "x": 929.8,
-        "y": 252.6,
+        "y": 238.7342,
         "z": 775.0
       }
     }

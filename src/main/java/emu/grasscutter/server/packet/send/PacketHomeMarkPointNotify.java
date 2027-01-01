@@ -1,14 +1,12 @@
 package emu.grasscutter.server.packet.send;
 
 import emu.grasscutter.Grasscutter;
-import emu.grasscutter.game.home.HomeBlockItem;
 import emu.grasscutter.game.home.HomeMarkPointProtoFactory;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.net.packet.BasePacket;
 import emu.grasscutter.net.packet.PacketOpcodes;
 import emu.grasscutter.net.proto.HomeMarkPointNotifyOuterClass.HomeMarkPointNotify;
 import emu.grasscutter.net.proto.HomeMarkPointSceneDataOuterClass.HomeMarkPointSceneData;
-import java.util.Collection;
 import java.util.Set;
 
 public class PacketHomeMarkPointNotify extends BasePacket {
@@ -27,15 +25,16 @@ public class PacketHomeMarkPointNotify extends BasePacket {
 
         // send current home mark points.
         var moduleId = owner.getCurrentRealmId();
-        var scene = world.getSceneById(moduleId + 2000);
+        var sceneId = world.getActiveOutdoorSceneId();
+        var scene = world.getSceneById(sceneId);
         if (scene == null) {
             Grasscutter.getLogger()
                     .warn(
                             "Current Realm id is invalid! SceneExcelConfigData.json, game resource not loaded correctly or the realm id maybe wrong?!");
             return;
         }
-        var homeScene = home.getHomeSceneItem(moduleId + 2000);
-        var mainHouse = home.getMainHouseItem(moduleId + 2000);
+        var homeScene = home.getHomeSceneItem(sceneId);
+        var mainHouse = home.getMainHouseItem(sceneId);
 
         Set.of(homeScene, mainHouse)
                 .forEach(
@@ -49,7 +48,7 @@ public class PacketHomeMarkPointNotify extends BasePacket {
                                 var config = scene.getScriptManager().getConfig();
                                 markPointData
                                         .setSafePointPos(
-                                                config == null
+                                                config == null || config.born_pos == null
                                                         ? homeSceneItem.getBornPos().toProto()
                                                         : config.born_pos.toProto())
                                         .setTeapotSpiritPos(homeSceneItem.getDjinnPos().toProto());

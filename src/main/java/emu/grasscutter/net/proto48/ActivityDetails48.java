@@ -4,6 +4,8 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
 import com.google.gson.Gson;
 import emu.grasscutter.game.activity.ActivityConfigItem;
+import emu.grasscutter.game.activity.FairyTalesToyDraw48;
+import emu.grasscutter.game.activity.PlayerActivityData;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.proto.GroupLinkBundleOuterClass.GroupLinkBundle;
 import java.io.IOException;
@@ -18,28 +20,35 @@ public final class ActivityDetails48 {
     private static final int CURRENT_RECORD_CARRIER = 60005;
     private static final int HAT_RECORD_CARRIER = 60000;
     private static final int TOY_WISH_CARRIER = 60003;
+    private static final int TOY_DRAW_CARRIER = 60006;
     private static class Level { int levelId; int openDay; }
     private static class MapLevel extends Level {
-        int groupLinkId;
+        int groupLinkId, groupId, configId;
         Position center;
+
+        public int levelId() { return levelId; }
+        public int groupId() { return groupId; }
+        public int configId() { return configId; }
+        public Position center() { return center.clone(); }
+    }
+    public static final class GiftBox extends MapLevel {
+        private int gadgetId;
+
+        public int gadgetId() { return gadgetId; }
     }
     public static final class CurrentLevel extends MapLevel {
-        private int galleryId, groupId, configId, routeId;
+        private int galleryId, routeId;
         private float speed;
         private Position end;
 
-        public int levelId() { return levelId; }
         public int galleryId() { return galleryId; }
-        public int groupId() { return groupId; }
-        public int configId() { return configId; }
         public int routeId() { return routeId; }
         public float speed() { return speed; }
-        public Position center() { return center.clone(); }
         public boolean atEnd(Position pos) { return pos.computeDistance(end) <= 10; }
     }
     private static final class Levels {
         List<CurrentLevel> current;
-        List<MapLevel> toy;
+        List<GiftBox> toy;
         List<Level> hat;
         List<Level> combat;
     }
@@ -75,10 +84,17 @@ public final class ActivityDetails48 {
         return begin > 0 ? activityDay(System.currentTimeMillis() / 1000, begin) : 0;
     }
 
-    public static List<CurrentLevel> openCurrentLevels(ActivityConfigItem config) {
-        long day = navigationDay(config);
+    private static <T extends MapLevel> List<T> openLevels(List<T> levels, long day) {
         if (day < 1) return List.of();
-        return LEVELS.current.stream().filter(level -> day >= level.openDay).toList();
+        return levels.stream().filter(level -> day >= level.openDay).toList();
+    }
+
+    public static List<CurrentLevel> openCurrentLevels(ActivityConfigItem config) {
+        return openLevels(LEVELS.current, navigationDay(config));
+    }
+
+    public static List<GiftBox> openGiftBoxes(ActivityConfigItem config) {
+        return openLevels(LEVELS.toy, navigationDay(config));
     }
 
     /** Both Boreal Flurry and the gift boxes resolve a groupLinkId before opening the map. */
@@ -90,8 +106,7 @@ public final class ActivityDetails48 {
     }
 
     private static void appendPoints(List<? extends MapLevel> levels, long day, List<GroupLinkBundle> bundles) {
-        for (var level : levels) {
-            if (day < level.openDay) continue;
+        for (var level : openLevels(levels, day)) {
             bundles.add(GroupLinkBundle.newBuilder().setBundleId(level.groupLinkId)
                     .setSceneId(100).setCenter(level.center.toProto()).setIsActivated(true).build());
         }
@@ -135,6 +150,40 @@ public final class ActivityDetails48 {
                 .addField(HAT_RECORD_CARRIER, entries.build()).build());
     }
 
+    public static void attachToyDraws(
+            emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo.Builder info,
+            PlayerActivityData data, int schedule) {
+        var counts = data.getFairyTalesDraws(schedule);
+        if (counts.isEmpty()) return;
+        var records = UnknownFieldSet.newBuilder();
+        for (var area : LEVELS.toy) {
+            int used = counts.getOrDefault(area.levelId, 0);
+            if (used > 0) records.addField(area.levelId, integer(used));
+        }
+        data.getFairyTalesDrawnToys(schedule).stream().sorted().forEach(id ->
+                records.mergeLengthDelimitedField(8, UnknownFieldSet.newBuilder()
+                        .addField(1, integer(id)).build().toByteString()));
+        info.mergeUnknownFields(UnknownFieldSet.newBuilder()
+                .mergeLengthDelimitedField(TOY_DRAW_CARRIER, records.build().toByteString()).build());
+    }
+
+    private static ByteString toyDetail(UnknownFieldSet legacy, long day, boolean active) throws IOException {
+        var saved = legacy.getField(TOY_DRAW_CARRIER).getLengthDelimitedList();
+        var records = saved.isEmpty() ? UnknownFieldSet.getDefaultInstance() : UnknownFieldSet.parseFrom(saved.get(0));
+        var toy = UnknownFieldSet.newBuilder();
+        if (records.hasField(8)) toy.addField(8, records.getField(8));
+        for (var area : LEVELS.toy) {
+            var entry = UnknownFieldSet.newBuilder().addField(2, integer(area.levelId));
+            if (active && day >= area.openDay) {
+                // LDBKHEFHACB +0x2c is the remaining allowance, independent of the coin balance.
+                long left = Math.max(0, FairyTalesToyDraw48.LIMIT - value(records, area.levelId));
+                entry.addField(13, integer(1)).addField(10, integer(left));
+            }
+            toy.mergeLengthDelimitedField(14, entry.build().toByteString());
+        }
+        return toy.build().toByteString();
+    }
+
     public static void attachToyWishes(
             emu.grasscutter.net.proto.ActivityInfoOuterClass.ActivityInfo.Builder info,
             emu.grasscutter.game.activity.PlayerActivityData data, int scheduleId) {
@@ -149,7 +198,8 @@ public final class ActivityDetails48 {
     static byte[] complete(byte[] payload, byte[] legacyPayload) throws IOException {
         payload = RechargeDiskDetails48.complete(payload);
         payload = BirdBallDetails48.complete(payload, legacyPayload);
-        var currentPlay = UnknownFieldSet.parseFrom(legacyPayload).getField(60002).getLengthDelimitedList();
+        var legacy = UnknownFieldSet.parseFrom(legacyPayload);
+        var currentPlay = legacy.getField(60002).getLengthDelimitedList();
         if (!currentPlay.isEmpty()) {
             payload = UnknownFieldSet.parseFrom(payload).toBuilder().addField(480,
                     UnknownFieldSet.Field.newBuilder().addLengthDelimited(currentPlay.get(0)).build())
@@ -161,7 +211,7 @@ public final class ActivityDetails48 {
             return payload;
         }
 
-        var wishes = UnknownFieldSet.parseFrom(legacyPayload).getField(TOY_WISH_CARRIER);
+        var wishes = legacy.getField(TOY_WISH_CARRIER);
         if (!wishes.getLengthDelimitedList().isEmpty()) {
             info = info.toBuilder().addField(123, wishes).build();
         }
@@ -180,12 +230,8 @@ public final class ActivityDetails48 {
             boolean active = begin > 0 && value(info, 15) > 0 && now >= value(info, 15)
                     && now < value(info, 3)
                     && value(info, 13) == 0;
-            // KNMDIBENAAE.MCOJAFEPMGL exits before initializing its schedule and
-            // selectable toys if this native area list is absent. Do not mark toys owned.
-            var toy = UnknownFieldSet.newBuilder();
-            addLevels(toy, LEVELS.toy, 14, 2, 13, day, active);
-            detail.clearField(9).mergeLengthDelimitedField(9, toy.build().toByteString());
-            var scores = UnknownFieldSet.parseFrom(legacyPayload)
+            detail.clearField(9).mergeLengthDelimitedField(9, toyDetail(legacy, day, active));
+            var scores = legacy
                     .getField(CURRENT_RECORD_CARRIER).getLengthDelimitedList();
             var savedScores = scores.isEmpty() ? UnknownFieldSet.getDefaultInstance()
                     : UnknownFieldSet.parseFrom(scores.get(0));
@@ -198,7 +244,7 @@ public final class ActivityDetails48 {
             }
             addLevels(detail, LEVELS.combat, 10, 13, 6, day, active);
             addLevels(detail, LEVELS.hat, 13, 15, 5, day, active);
-            var saved = UnknownFieldSet.parseFrom(legacyPayload)
+            var saved = legacy
                     .getField(HAT_RECORD_CARRIER).getLengthDelimitedList();
             if (!saved.isEmpty()) {
                 var records = new java.util.HashMap<Long, UnknownFieldSet>();

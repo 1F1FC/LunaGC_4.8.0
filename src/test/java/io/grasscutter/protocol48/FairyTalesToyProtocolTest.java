@@ -194,6 +194,7 @@ class FairyTalesToyProtocolTest {
             var areas=(List<?>)field(toy,14); assertEquals(3,areas.size());
             for(int i=0;i<3;i++) {
                 var area=(Message)areas.get(i);assertEquals(i+1,field(area,2));assertEquals(true,field(area,13));
+                assertEquals(30, field(area,10)); // Allowance is independent of currency and wishes.
                 assertTrue(((List<?>)field(area,5)).isEmpty());
             }
             assertTrue(((List<?>)field(toy,8)).isEmpty());

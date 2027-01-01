@@ -1,14 +1,21 @@
 package emu.grasscutter.net.proto48;
 
+import static emu.grasscutter.net.proto48.ClientPlayMessages48.*;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.UnknownFieldSet;
+import emu.grasscutter.net.proto.RetcodeOuterClass.Retcode;
+import java.util.List;
 import emu.grasscutter.net.packet.BasePacket;
 
-/** Exact 4.8 toy-exchange messages, absent from the legacy Java schema. */
+/** Native 4.8 toy messages, absent from the legacy Java schema. */
 public final class FairyTalesToyMessages48 {
     private FairyTalesToyMessages48() {}
 
     public static int opcode(String name) {
         return switch (name) {
+            case "FairyTalesToyDrawReq" -> 27582; // MHGFPBHMKJB
+            case "FairyTalesToyDrawRsp" -> 20465; // CLGBHFOOGOH
             case "FairyTalesGetGiftStockReq" -> 4853; // PFFCOIOJJDO
             case "FairyTalesGetGiftStockRsp" -> 22892; // JPEKOLCIEKB
             case "FairyTalesSetWishListReq" -> 7900; // JGNEFJDPHHD
@@ -19,6 +26,22 @@ public final class FairyTalesToyMessages48 {
             case "FairyTalesGetRecvGiftListRsp" -> 9196; // EBNJGGANJEE
             default -> 0;
         };
+    }
+
+    public static ToyPacket drawReply(int area, int count, Retcode result, List<Integer> ids) {
+        var fields = UnknownFieldSet.newBuilder().addField(4, integerField(result.getNumber()))
+                .addField(5, integerField(area)).addField(7, integerField(count));
+        if (!ids.isEmpty()) {
+            // 4.8 consumes a packed uint32 list in draw order, including repeated results.
+            var bytes = ByteString.newOutput();
+            var out = CodedOutputStream.newInstance(bytes);
+            try {
+                for (int id : ids) out.writeUInt32NoTag(id);
+                out.flush();
+            } catch (java.io.IOException impossible) { throw new AssertionError(impossible); }
+            fields.addField(3, messageField(bytes.toByteString()));
+        }
+        return new ToyPacket("FairyTalesToyDrawRsp", fields.build());
     }
 
     public static final class ToyPacket extends BasePacket {
