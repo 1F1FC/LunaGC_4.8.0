@@ -61,6 +61,38 @@
       }
     }
   ],
+  "toy": [
+    {
+      "levelId": 1,
+      "openDay": 1,
+      "groupLinkId": 20320201,
+      "center": {
+        "x": -106.4,
+        "y": 507.4,
+        "z": -844.5
+      }
+    },
+    {
+      "levelId": 2,
+      "openDay": 4,
+      "groupLinkId": 20320202,
+      "center": {
+        "x": 266.2,
+        "y": 462.7,
+        "z": 205.4
+      }
+    },
+    {
+      "levelId": 3,
+      "openDay": 6,
+      "groupLinkId": 20320203,
+      "center": {
+        "x": 929.8,
+        "y": 252.6,
+        "z": 775.0
+      }
+    }
+  ],
   "hat": [
     {
       "levelId": 1,
