@@ -11,6 +11,8 @@ public class ContentLuaNotify extends BaseContent {
     @Override
     public boolean execute(
             GameQuest quest, QuestData.QuestContentCondition condition, String paramStr, int... params) {
+        if (FairyTalesQuest48.supports(quest.getMainQuestId())
+                && !condition.getParamStr().equals(paramStr)) return false;
         var targetAmount = condition.getCount();
         if (targetAmount == 0) {
             targetAmount = 1;

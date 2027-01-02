@@ -218,6 +218,34 @@ public class GameMainQuest {
                 .get(0);
     }
 
+    // Build a detached replacement so a failed write does not close a live quest in memory.
+    // Preserve the original document ID, successful branches and talks across GM replays.
+    int markFinished(GameMainQuest prior, List<QuestData> steps, int now) {
+        if (prior != null) {
+            id = prior.id;
+            questVars = prior.questVars.clone();
+            suggestTrackMainQuestList = prior.suggestTrackMainQuestList;
+            if (prior.talks != null) talks.putAll(prior.talks);
+            if (prior.completedTalks != null) talks.putAll(prior.completedTalks);
+        }
+        // Some 4.8 Excel steps are absent from the parent's BinOutput subQuests array.
+        for (var data : steps) childQuests.computeIfAbsent(data.getId(), ignored -> new GameQuest(this, data));
+        int changed = 0;
+        for (var child : childQuests.values()) {
+            int subId = child.getSubQuestId();
+            var old = prior == null ? null : prior.getChildQuestById(subId);
+            if (old == null || old.getState() != QuestState.QUEST_STATE_FINISHED) changed++;
+            if (prior != null && prior.completedQuests != null) {
+                var saved = prior.completedQuests.get(subId);
+                if (saved != null && saved.getState() == QuestState.QUEST_STATE_FINISHED) old = saved;
+            }
+            child.markFinished(old, now);
+        }
+        isFinished = true;
+        state = ParentQuestState.PARENT_QUEST_STATE_FINISHED;
+        return changed;
+    }
+
     public void finish() {
         // Avoid recursion from child finish() in GameQuest
         // when auto finishing all child quests with QUEST_STATE_UNFINISHED (below)
@@ -386,7 +414,13 @@ public class GameMainQuest {
      */
     public boolean hasTeleportPosition(int subId, List<Position> posAndRot) {
         TeleportData questTransmit = GameData.getTeleportDataMap().get(subId);
-        if (questTransmit == null) return false;
+        if (questTransmit == null || questTransmit.getTransmit_points() == null) return false;
+        var embedded = FairyTalesQuest48.supports(parentQuestId) ? QuestPoint48.transmit(subId, 0) : null;
+        if (embedded != null) {
+            posAndRot.add(embedded.pos());
+            posAndRot.add(embedded.rot());
+            return true;
+        }
 
         TeleportData.TransmitPoint transmitPoint =
                 !questTransmit.getTransmit_points().isEmpty()
@@ -409,7 +443,7 @@ public class GameMainQuest {
 
         List<Float> transmitPosPos = dummyPointMap.get(transmitPos + ".pos");
         List<Float> transmitPosRot = dummyPointMap.get(transmitPos + ".rot");
-        if (transmitPosPos == null) return false;
+        if (transmitPosPos == null || transmitPosRot == null) return false;
 
         posAndRot.add(
                 0,

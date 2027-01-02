@@ -53,6 +53,7 @@ public class Scene {
     @Getter private final PhotographScene48 photograph;
     @Getter private final FairyTalesCurrent48 fairyTalesCurrent;
     @Getter private final FairyTalesGiftBoxes48 fairyTalesGiftBoxes;
+    @Getter private final FairyTalesQuestScene48 fairyTalesQuests;
     private final WorldBossSpawn48 worldBossSpawns = new WorldBossSpawn48();
     private final Map<Integer, EntityGadget> supplementalFishPools = new HashMap<>();
     @Getter private final World world;
@@ -92,6 +93,7 @@ public class Scene {
         this.world = world;
         this.sceneData = sceneData;
         this.photograph = getId() == 3 ? new PhotographScene48(this) : null;
+        this.fairyTalesQuests = FairyTalesQuestScene48.forScene(this);
         this.fairyTalesCurrent = getId() == 100 ? new FairyTalesCurrent48(this) : null;
         this.fairyTalesGiftBoxes = getId() == 100 ? new FairyTalesGiftBoxes48(this) : null;
         this.players = new CopyOnWriteArrayList<>();
@@ -262,6 +264,7 @@ public class Scene {
         if (photograph != null && player == getHost()) photograph.clear();
         if (fairyTalesCurrent != null) fairyTalesCurrent.leave(player);
         if (fairyTalesGiftBoxes != null && player == getHost()) fairyTalesGiftBoxes.clear();
+        if (fairyTalesQuests != null && player == getHost()) fairyTalesQuests.clear();
         // Remove from challenge if leaving
         if (this.getChallenge() != null && this.getChallenge().inProgress()) {
             player.sendPacket(new PacketDungeonChallengeFinishNotify(this.getChallenge()));
@@ -622,6 +625,7 @@ public class Scene {
         // Missing scene 100 block scripts must not prevent the sandbox entrances from loading.
         if (fairyTalesCurrent != null) fairyTalesCurrent.tick();
         if (fairyTalesGiftBoxes != null) fairyTalesGiftBoxes.tick();
+        if (fairyTalesQuests != null) fairyTalesQuests.tick();
 
         // Triggers
         if (this.dungeonManager != null) this.dungeonManager.updateChallengeObjects();

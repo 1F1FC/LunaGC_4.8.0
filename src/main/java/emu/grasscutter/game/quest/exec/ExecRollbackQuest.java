@@ -12,6 +12,9 @@ public class ExecRollbackQuest extends QuestExecHandler {
     public boolean execute(GameQuest quest, QuestData.QuestExecParam condition, String... paramStr) {
         var targetQuestId = Integer.parseInt(paramStr[0]);
         var targetQuest = quest.getOwner().getQuestManager().getQuestById(targetQuestId);
+        // The concurrent escape monitor can finish the hidden giant encounter
+        // while an earlier retry action is still queued.
+        if (quest.getMainQuestId() == 79064 && !quest.getMainQuest().isActive()) return false;
         var targetPosition = targetQuest.getMainQuest().rewindTo(targetQuest, true);
         if (targetPosition == null) {
             return false;

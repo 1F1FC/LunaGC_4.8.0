@@ -19,6 +19,17 @@ public class HandlerQuestCreateEntityReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         val req = QuestCreateEntityReq.parseFrom(payload);
         val entity = req.getEntity();
+        // Some quest actors request their active scene implicitly. Never create a scene
+        // or trust a client-supplied position to resolve an existing story character.
+        if (entity.hasNpcId()) {
+            var player = session.getPlayer();
+            var current = player.getScene();
+            var recovery = current == null ? null : current.getFairyTalesQuests();
+            var npc = recovery == null || entity.getSceneId() != 0 && entity.getSceneId() != current.getId()
+                    ? null : recovery.resolveNpc(player, req.getParentQuestId(), req.getQuestId(), entity.getNpcId());
+            session.send(new PacketQuestCreateEntityRsp(npc == null ? -1 : npc.getId(), req));
+            return;
+        }
         val scene = session.getPlayer().getWorld().getSceneById(entity.getSceneId());
 
         val pos = new Position(entity.getPos());
@@ -63,7 +74,6 @@ public class HandlerQuestCreateEntityReq extends PacketHandler {
                 MonsterData monsterData = GameData.getMonsterDataMap().get(monsterId);
                 gameEntity = new EntityMonster(scene, monsterData, pos, rot, level);
             }
-            case NPC_ID -> {}
         }
 
         if (gameEntity != null) {

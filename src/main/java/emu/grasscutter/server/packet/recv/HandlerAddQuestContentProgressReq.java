@@ -18,6 +18,8 @@ public class HandlerAddQuestContentProgressReq extends PacketHandler {
         boolean valid = req.getContentType() == QuestContent.QUEST_CONTENT_FINISH_PLOT.getValue()
                 && req.getParam() > 0 && req.getAddProgress() == 1;
         if (valid) {
+            if (emu.grasscutter.game.quest.FairyTalesQuest48.supports(req.getParam() / 100))
+                emu.grasscutter.Grasscutter.getLogger().info("[FairyQuest] plot request={}", req.getParam());
             session.getPlayer().getQuestManager().queueEvent(
                     QuestContent.QUEST_CONTENT_FINISH_PLOT, req.getParam());
         }

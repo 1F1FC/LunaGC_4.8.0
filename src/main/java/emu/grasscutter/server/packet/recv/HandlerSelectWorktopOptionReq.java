@@ -27,6 +27,10 @@ public class HandlerSelectWorktopOptionReq extends PacketHandler {
             if (!(entity instanceof EntityGadget)) {
                 return;
             }
+            if (entity instanceof emu.grasscutter.game.world.FairyTalesQuestScene48.Operator quest) {
+                accepted = quest.select(player, req.getOptionId());
+                return;
+            }
             if (entity instanceof PhotographScene48.Worktop photo) {
                 accepted = photo.select(player, req.getOptionId());
                 return;

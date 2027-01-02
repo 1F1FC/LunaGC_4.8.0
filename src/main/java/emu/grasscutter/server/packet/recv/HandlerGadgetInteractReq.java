@@ -24,6 +24,7 @@ public class HandlerGadgetInteractReq extends PacketHandler {
             return;
         }
         if (target instanceof FairyTalesCurrent48.Entrance || target instanceof FairyTalesGiftBoxes48.Fixture
+                || target instanceof emu.grasscutter.game.world.FairyTalesQuestScene48.Interaction
                 || target instanceof PhotographScene48.Worktop) {
             target.onInteract(session.getPlayer(), req);
             return;

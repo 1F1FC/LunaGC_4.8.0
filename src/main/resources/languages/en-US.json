@@ -250,9 +250,13 @@
     "quest": {
       "added": "Quest %s added.",
       "finished": "Finished quest %s.",
+      "retry_sent": "Refreshed quest %s and nearby actors. Progress is unchanged.",
+      "retry_unavailable": "Retry step %s in single-player at an active Simulanka dialogue, plot marker or aboard the moving train.",
+      "batch_finished": "Updated %s quest lines and completed %s steps. No rewards were granted.",
+      "batch_failed": "Batch completion failed. Check the server log and current quest progress.",
       "not_found": "Quest not found.",
       "invalid_id": "Invalid quest ID.",
-      "description": "Add or finish quests",
+      "description": "Add or finish quests. Use finish current for active quest lines, all for every quest, or summer for the three Simulanka acts and epilogue. Batches only change progress. Use retry <step ID> to refresh a Simulanka scene or its train passengers.",
       "running": "Quest %s is %s (%s).",
       "talking": "Talk %s is %s for main quest %s (%s).",
       "state": {

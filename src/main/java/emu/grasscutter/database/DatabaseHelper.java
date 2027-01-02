@@ -515,6 +515,11 @@ public final class DatabaseHelper {
                 .toList();
     }
 
+    // The caller runs on the player's quest queue and acknowledges only persisted progress.
+    public static void saveQuestBatch(List<GameMainQuest> quests) {
+        DatabaseManager.getGameDatastore().save(quests);
+    }
+
     public static void saveQuest(GameMainQuest quest) {
         DatabaseHelper.saveGameAsync(quest);
     }

@@ -250,9 +250,13 @@
     "quest": {
       "added": "已添加任务 %s。",
       "finished": "已完成任务 %s。",
+      "retry_sent": "已重新同步任务 %s 和附近角色，任务进度保持不变。",
+      "retry_unavailable": "请在单人模式下靠近进行中的欢夏对话、剧情点或乘坐中的列车，再重试任务 %s。",
+      "batch_finished": "已更新 %s 条任务线，完成 %s 个子任务。仅修改进度，未发放奖励。",
+      "batch_failed": "批量完成任务时出错，请检查服务端日志和当前任务进度。",
       "not_found": "任务不存在。",
       "invalid_id": "无效的任务 ID。",
-      "description": "添加或完成任务",
+      "description": "添加或完成任务。finish current 完成当前任务线，all 完成全部任务，summer 完成欢夏前三章及尾声。批量完成仅修改进度。用 retry 子任务ID 重新同步欢夏剧情或车上乘客。",
       "running": "任务 %s 的状态为 %s (%s)。",
       "talking": "对话 %s 的状态为 %s [主要任务 %s] (%s)。",
       "state": {

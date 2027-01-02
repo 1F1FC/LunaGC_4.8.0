@@ -236,9 +236,13 @@
     "quest": {
       "added": "已添加任務 %s",
       "finished": "已完成任務 %s",
+      "retry_sent": "已重新同步任務 %s 和附近角色，任務進度保持不變。",
+      "retry_unavailable": "請在單人模式下靠近進行中的歡夏對話、劇情點或乘坐中的列車，再重試任務 %s。",
+      "batch_finished": "已更新 %s 條任務線，完成 %s 個子任務。僅修改進度，未發放獎勵。",
+      "batch_failed": "批次完成任務時出錯，請檢查伺服器日誌與目前進度。",
       "not_found": "未找到任務",
       "invalid_id": "無效的任務ID",
-      "description": "添加或完成任務",
+      "description": "新增或完成任務。finish current 完成目前任務線，all 完成全部任務，summer 完成歡夏前三章及尾聲。批次完成僅修改進度。用 retry 子任務ID 重新同步歡夏劇情或車上乘客。",
       "running": "任務 %s 的狀態為 %s (%s)。",
       "talking": "對話 %s 的狀態為 %s，主任務為 %s (%s)。",
       "state": {

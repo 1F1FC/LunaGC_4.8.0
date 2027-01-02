@@ -57,12 +57,16 @@ public final class Aranyaka48 {
         return parent == null ? null : parent.getChildQuestById(id);
     }
 
+    public static boolean isStoryStep(int id) {
+        return Arrays.binarySearch(STORY, id) >= 0;
+    }
+
     public static List<Quest> missingStory(Player player) {
         if (GAME_OPTIONS.questing.enabled || !canSync(player)) return List.of();
         var result = new ArrayList<Quest>();
         for (int id : STORY) {
             var actual = saved(player, id);
-            // PacketQuestListNotify already sends every started quest, including active ones.
+            // PacketQuestListNotify includes these story steps even with compact history.
             if (actual != null && actual.getState() != QUEST_STATE_UNSTARTED) continue;
             result.add(
                     Quest.newBuilder()

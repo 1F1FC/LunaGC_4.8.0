@@ -29,6 +29,10 @@ public class HandlerPostEnterSceneReq extends PacketHandler {
         questManager.queueEvent(QuestContent.QUEST_CONTENT_LEAVE_SCENE, scene.getPrevScene());
 
         session.send(new PacketPostEnterSceneRsp(session.getPlayer()));
+        if (scene.getFairyTalesQuests() != null) {
+            scene.getFairyTalesQuests().finishLoading(player);
+            emu.grasscutter.Grasscutter.getLogger().info("[QuestSync] POST scene={} client ready", scene.getId());
+        }
         session.resendGameSpeed();
         if (scene.getId() == emu.grasscutter.game.world.RoleCombatRoom48.SCENE
                 || emu.grasscutter.game.world.RoleCombatRoom48.isStage(scene.getId())) {

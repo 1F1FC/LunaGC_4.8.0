@@ -60,6 +60,13 @@ public class SceneBlock {
             Grasscutter.getLogger().debug("[FairyCombat] No scripted encounter for scene {}", sceneId);
             return this;
         }
+        // No placeholder groups: the quest scene manages its own short-lived fixtures.
+        if (emu.grasscutter.game.world.FairyTalesQuestScene48.missingBlocks(sceneId)
+                && Files.notExists(FileUtils.getScriptPath(path))) {
+            if (id == 910001 || id == sceneId)
+                Grasscutter.getLogger().warn("[FairyQuest] Missing block Lua for scene {}, using solo quest fixtures", sceneId);
+            return this;
+        }
         CompiledScript cs = ScriptLoader.getScript(path);
 
         if (cs == null) {

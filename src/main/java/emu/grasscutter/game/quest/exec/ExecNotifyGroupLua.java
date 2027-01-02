@@ -14,7 +14,9 @@ public class ExecNotifyGroupLua extends QuestExecHandler {
     @Override
     public boolean execute(GameQuest quest, QuestData.QuestExecParam condition, String... paramStr) {
         val sceneId = Integer.parseInt(paramStr[0]);
-        val groupId = Integer.parseInt(paramStr[1]);
+        // Some 4.8 event steps notify several comma-separated groups.
+        var groupIds = java.util.Arrays.stream(paramStr[1].split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).mapToInt(Integer::parseInt).toArray();
 
         val scene = quest.getOwner().getScene();
         val scriptManager = scene.getScriptManager();
@@ -28,7 +30,7 @@ public class ExecNotifyGroupLua extends QuestExecHandler {
                             quest.getState() == QuestState.QUEST_STATE_FINISHED
                                     ? EventType.EVENT_QUEST_FINISH
                                     : EventType.EVENT_QUEST_START;
-                    scriptManager.callEvent(
+                    for (int groupId : groupIds) scriptManager.callEvent(
                             new ScriptArgs(
                                             groupId,
                                             eventType,
