@@ -5,14 +5,13 @@ import static emu.grasscutter.utils.lang.Language.translate;
 import emu.grasscutter.command.*;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.quest.GameQuest;
-import emu.grasscutter.game.quest.enums.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Command(
         label = "quest",
         aliases = {"q"},
-        usage = {"(add|finish|running|talking|debug|triggers|grouptriggers) [<questId>]", "dungeons"},
+        usage = {"(add|finish|running|talking|debug|triggers|grouptriggers) [<questId>]", "dungeons", "list"},
         permission = "player.quest",
         permissionTargeted = "player.quest.others")
 public final class QuestCommand implements CommandHandler {
@@ -156,11 +155,7 @@ public final class QuestCommand implements CommandHandler {
                 var mainQuests = questManager.getActiveMainQuests();
                 var allQuestIds =
                         mainQuests.stream()
-                                .filter(quest -> questManager.getLoggedQuests().contains(quest.getParentQuestId()))
-                                .filter(quest -> quest.getState() != ParentQuestState.PARENT_QUEST_STATE_FINISHED)
-                                .map(quest -> quest.getChildQuests().values())
-                                .flatMap(Collection::stream)
-                                .filter(quest -> quest.getState() == QuestState.QUEST_STATE_UNFINISHED)
+                                .flatMap(quest -> quest.getActiveQuests().stream())
                                 .map(GameQuest::getSubQuestId)
                                 .map(String::valueOf)
                                 .toList();

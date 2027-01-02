@@ -58,6 +58,7 @@ public class GameQuest {
     }
 
     public void start() {
+        this.finishTime = 0;
         this.acceptTime = Utils.getCurrentSeconds();
         this.startTime = this.acceptTime;
         this.startGameDay = getOwner().getWorld().getTotalGameTimeDays();
@@ -86,15 +87,7 @@ public class GameQuest {
             }
         }
 
-        this.getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
-
-        if (ChapterData.getBeginQuestChapterMap().containsKey(subQuestId)) {
-            this.getOwner()
-                    .sendPacket(
-                            new PacketChapterStateNotify(
-                                    ChapterData.getBeginQuestChapterMap().get(subQuestId).getId(),
-                                    ChapterStateOuterClass.ChapterState.CHAPTER_STATE_BEGIN));
-        }
+        sendStart();
 
         // Some subQuests and talks become active when some other subQuests are unfinished (even from
         // different MainQuests)
@@ -110,6 +103,37 @@ public class GameQuest {
         }
 
         this.save();
+    }
+
+    void sendStart() {
+        // The parent update must include the child that just became active.
+        getOwner().sendPacket(new PacketFinishedParentQuestUpdateNotify(mainQuest));
+        getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
+        var chapter = ChapterData.getBeginQuestChapterMap().get(subQuestId);
+        if (chapter != null) {
+            getOwner().sendPacket(new PacketChapterStateNotify(
+                    chapter.getId(), ChapterStateOuterClass.ChapterState.CHAPTER_STATE_BEGIN));
+        }
+    }
+
+    // A manual add can jump over the normal chapter entry (e.g. 4016302).
+    void sendSkippedChapterStart() {
+        var chapter = skippedChapterStart();
+        if (chapter != null) {
+            getOwner().sendPacket(new PacketChapterStateNotify(
+                    chapter.getId(), ChapterStateOuterClass.ChapterState.CHAPTER_STATE_BEGIN));
+        }
+    }
+
+    private ChapterData skippedChapterStart() {
+        var data = GameData.getMainQuestDataMap().get(mainQuestId);
+        if (data == null || data.getChapterId() <= 0) return null;
+        var chapter = GameData.getChapterDataMap().get(data.getChapterId());
+        if (chapter == null) return null;
+        var entry = mainQuest.getChildQuestById(chapter.getBeginQuestId());
+        if (entry == null || entry.getQuestData().getOrder() >= questData.getOrder()) return null;
+        if (!mainQuest.isReplaying() && entry.getState() != QuestState.QUEST_STATE_UNSTARTED) return null;
+        return chapter;
     }
 
     /**
@@ -218,32 +242,24 @@ public class GameQuest {
         }
         this.finishTime = Utils.getCurrentSeconds();
 
+        boolean replay = mainQuest.isReplaying();
         this.getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
-        Aranyaka48.onQuestFinished(this);
+        if (!replay) Aranyaka48.onQuestFinished(this);
 
         if (this.getQuestData().isFinishParent()) {
             // This quest finishes the questline - the main quest will also save the quest to db, so we
             // don't have to call save() here
             this.getMainQuest().finish();
+        } else {
+            getOwner().sendPacket(new PacketFinishedParentQuestUpdateNotify(mainQuest));
         }
 
         this.getQuestData()
                 .getFinishExec()
                 .forEach(e -> getOwner().getServer().getQuestSystem().triggerExec(this, e, e.getParam()));
-        // Some subQuests have conditions that subQuests are finished (even from different MainQuests)
-        this.getOwner()
-                .getQuestManager()
-                .queueEvent(
-                        QuestContent.QUEST_CONTENT_QUEST_STATE_EQUAL,
-                        this.subQuestId,
-                        this.state.getValue(),
-                        0,
-                        0,
-                        0);
-        this.getOwner()
-                .getQuestManager()
-                .queueEvent(QuestContent.QUEST_CONTENT_FINISH_PLOT, this.subQuestId, 0);
         this.triggerStateEvents();
+        // Some other objectives reference this step as their plot ID.
+        getOwner().getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_FINISH_PLOT, subQuestId, 0);
         this.getOwner()
                 .getScene()
                 .triggerDungeonEvent(DungeonPassConditionType.DUNGEON_COND_FINISH_QUEST, getSubQuestId());
@@ -259,13 +275,14 @@ public class GameQuest {
                                     ChapterStateOuterClass.ChapterState.CHAPTER_STATE_END));
         }
 
-        // Give items for completing the quest.
-        this.getQuestData()
-                .getGainItems()
-                .forEach(item -> this.getOwner().getInventory().addItem(item, ActionReason.QuestItem));
+        if (!replay) {
+            this.getQuestData()
+                    .getGainItems()
+                    .forEach(item -> this.getOwner().getInventory().addItem(item, ActionReason.QuestItem));
+        }
 
         this.save();
-        if (this.getOwner().getActivityManager() != null) {
+        if (!replay && this.getOwner().getActivityManager() != null) {
             this.getOwner().getActivityManager().onQuestFinished(this.subQuestId);
         }
         Grasscutter.getLogger().debug("Quest {} was completed.", subQuestId);
@@ -277,6 +294,7 @@ public class GameQuest {
         this.finishTime = Utils.getCurrentSeconds();
 
         this.getOwner().sendPacket(new PacketQuestListUpdateNotify(this));
+        this.getOwner().sendPacket(new PacketFinishedParentQuestUpdateNotify(mainQuest));
 
         // Some subQuests have conditions that subQuests fail (even from different MainQuests)
         this.triggerStateEvents();
@@ -291,6 +309,7 @@ public class GameQuest {
                     .forEach(t -> this.getOwner().getTeamManager().removeTrialAvatar(t));
         }
 
+        save();
         Grasscutter.getLogger().debug("Quest {} is failed", subQuestId);
     }
 

@@ -18,6 +18,7 @@ public class QuestData extends GameResource {
     @Getter private int subId;
     @Getter private int mainId;
     @Getter private int order;
+    @Getter private String showType;
     @Getter private long descTextMapHash;
 
     @Getter private boolean finishParent;

@@ -112,7 +112,7 @@ public final class QuestSystem extends BaseGameSystem {
             return;
         }
 
-        QuestManager.eventExecutor.submit(
+        quest.getOwner().getQuestManager().queueAction(
                 () -> {
                     if (!handler.execute(quest, execParam, params)) {
                         Grasscutter.getLogger()

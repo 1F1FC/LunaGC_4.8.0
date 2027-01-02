@@ -59,6 +59,8 @@
     "UpdatePlayerShowNameCardListReq": "PKKHCFMEFPH",
     "AvatarFightPropNotify": "CCEDEEPOMIE",
     "AvatarFightPropUpdateNotify": "MBGLLGNGMAH",
+    "AddQuestContentProgressReq": "ELDLACAHMCH",
+    "AddQuestContentProgressRsp": "OIIMEBDDMCK",
     "QuestListNotify": "EGBDJGCKJFE",
     "QuestListUpdateNotify": "AEKCIJLFILB",
     "FinishedParentQuestNotify": "HHPFFOKAJFO",
@@ -544,6 +546,18 @@
     "AvatarFightPropUpdateNotify": {
       "9": "avatar_guid",
       "11": "fight_prop_map"
+    },
+    "GroupLinkBundle": {
+      "7": "is_activated"
+    },
+    "AddQuestContentProgressReq": {
+      "8": "add_progress",
+      "11": "content_type",
+      "12": "param"
+    },
+    "AddQuestContentProgressRsp": {
+      "1": "retcode",
+      "5": "content_type"
     },
     "QuestListNotify": {
       "11": "quest_list"

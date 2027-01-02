@@ -13,7 +13,9 @@ public class ExecRefreshGroupSuite extends QuestExecHandler {
     public boolean execute(GameQuest quest, QuestData.QuestExecParam condition, String... paramStr) {
         val sceneId = Integer.parseInt(paramStr[0]);
         val entries = paramStr[1].split(";");
-        val scriptManager = quest.getOwner().getWorld().getSceneById(sceneId).getScriptManager();
+        var scene = quest.getOwner().getWorld().getSceneById(sceneId);
+        if (scene == null) return false;
+        var scriptManager = scene.getScriptManager();
 
         boolean result = true;
         for (var entry : entries) {
@@ -23,8 +25,10 @@ public class ExecRefreshGroupSuite extends QuestExecHandler {
 
             if (!scriptManager.refreshGroupSuite(groupId, suiteId, quest)) {
                 result = false;
+                continue;
             }
-            scriptManager.getGroupById(groupId).dontUnload = true;
+            var group = scriptManager.getGroupById(groupId);
+            if (group != null) group.dontUnload = true;
         }
 
         return result;

@@ -33,6 +33,11 @@ public class GameMainQuest {
     @Getter private long[] timeVar;
     @Getter private ParentQuestState state;
     @Getter private boolean isFinished;
+
+    // A GM replay uses working copies. Keep completion (including the reward guard)
+    // and the original children/talks across reconnects until the replay ends.
+    private Map<Integer, GameQuest> completedQuests;
+    private Map<Integer, TalkData> completedTalks;
     @Getter List<QuestGroupSuite> questGroupSuites;
 
     @Getter int[] suggestTrackMainQuestList;
@@ -85,6 +90,66 @@ public class GameMainQuest {
     public void setOwner(Player player) {
         if (player.getUid() != this.getOwnerUid()) return;
         this.owner = player;
+        this.questManager = player.getQuestManager();
+    }
+
+    public boolean isReplaying() {
+        return completedQuests != null;
+    }
+
+    public boolean isActive() {
+        return isReplaying() || (!isFinished && state != ParentQuestState.PARENT_QUEST_STATE_FINISHED);
+    }
+
+    void beginReplay(GameQuest target) {
+        if (!isReplaying()) {
+            completedQuests = childQuests;
+            completedTalks = talks;
+        }
+        var next = new HashMap<Integer, GameQuest>();
+        for (var child : childQuests.values()) {
+            var data = child.getQuestData();
+            // A later terminal step must not close the chapter on the client.
+            boolean keep = child.getState() == QuestState.QUEST_STATE_FINISHED
+                    && !data.isFinishParent() && data.getOrder() < target.getQuestData().getOrder();
+            next.put(data.getId(), keep ? child : new GameQuest(this, data));
+            questManager.getAcceptProgressLists().remove(data.getId());
+        }
+        childQuests = next;
+        talks = new HashMap<>();
+    }
+
+    void resumeLegacyReplay() {
+        if (isActive() || !isFinished) return;
+        // Before v156, /quest add could leave a newer active step under a finished
+        // parent. Do not resurrect optional objectives left over from the original run.
+        int ended = childQuests.values().stream()
+                .filter(q -> q.getQuestData().isFinishParent()
+                        && q.getState() == QuestState.QUEST_STATE_FINISHED)
+                .mapToInt(GameQuest::getFinishTime).max().orElse(0);
+        if (ended <= 0) return;
+        var resumed = getActiveQuests().stream().filter(q -> q.getStartTime() > ended).toList();
+        if (resumed.isEmpty()) return;
+        var furthest = resumed.stream()
+                .max(Comparator.comparingInt(q -> q.getQuestData().getOrder())).orElseThrow();
+        beginReplay(furthest);
+        for (var step : resumed) childQuests.put(step.getSubQuestId(), step);
+    }
+
+    private void endReplay() {
+        // Restore previously completed branches that this run did not visit.
+        completedQuests.forEach((id, saved) -> {
+            var now = childQuests.get(id);
+            if (saved.getState() == QuestState.QUEST_STATE_FINISHED && now != null
+                    && now.getState() != QuestState.QUEST_STATE_FINISHED) {
+                saved.setMainQuest(this);
+                saved.setConfig(now.getQuestData());
+                childQuests.put(id, saved);
+            }
+        });
+        if (completedTalks != null) talks.putAll(completedTalks);
+        completedQuests = null;
+        completedTalks = null;
     }
 
     public int getQuestVar(int i) {
@@ -157,6 +222,12 @@ public class GameMainQuest {
         // Avoid recursion from child finish() in GameQuest
         // when auto finishing all child quests with QUEST_STATE_UNFINISHED (below)
         synchronized (this) {
+            if (isReplaying()) {
+                endReplay();
+                owner.sendPacket(new PacketFinishedParentQuestUpdateNotify(this));
+                save();
+                return;
+            }
             if (this.isFinished || this.state == ParentQuestState.PARENT_QUEST_STATE_FINISHED) {
                 Grasscutter.getLogger()
                         .debug(
@@ -187,13 +258,8 @@ public class GameMainQuest {
                 RewardGrant.deliverCompletion(getOwner(), items, ActionReason.QuestReward);
             }
         }
-
-        // handoff main quest
-        // if (mainQuestData.getSuggestTrackMainQuestList() != null) {
-        //     Arrays.stream(mainQuestData.getSuggestTrackMainQuestList())
-        //         .forEach(getQuestManager()::startMainQuest);
-        // }
     }
+
     // TODO
     public void fail() {}
 
@@ -463,7 +529,7 @@ public class GameMainQuest {
                 if (shouldFinish) subQuestWithCond.finish();
             }
         } catch (Exception e) {
-            Grasscutter.getLogger().debug("An error occurred while trying to finish quest.", e);
+            Grasscutter.getLogger().warn("Could not process {} for parent quest {}", condType, parentQuestId, e);
         }
     }
 
@@ -479,8 +545,12 @@ public class GameMainQuest {
         var proto =
                 ParentQuest.newBuilder()
                         .setParentQuestId(getParentQuestId())
-                        .setIsFinished(isFinished())
-                        .setParentQuestState(getState().getValue())
+                        .setIsFinished(isFinished() && !isReplaying())
+                        .setParentQuestState(isReplaying() ? ParentQuestState.PARENT_QUEST_STATE_NONE.getValue()
+                                : getState().getValue())
+                        .setAcceptTime(childQuests.values().stream()
+                                .filter(q -> q.getState() != QuestState.QUEST_STATE_UNSTARTED)
+                                .mapToInt(GameQuest::getAcceptTime).filter(t -> t > 0).min().orElse(0))
                         .setVideoKey(QuestManager.getQuestKey(parentQuestId));
 
         if (withChildQuests) {

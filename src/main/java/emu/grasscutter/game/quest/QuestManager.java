@@ -10,7 +10,6 @@ import emu.grasscutter.data.excels.quest.QuestData;
 import emu.grasscutter.database.DatabaseHelper;
 import emu.grasscutter.game.player.*;
 import emu.grasscutter.game.quest.enums.*;
-import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.proto.GivingRecordOuterClass.GivingRecord;
 import emu.grasscutter.server.packet.send.*;
 import io.netty.util.concurrent.FastThreadLocalThread;
@@ -227,24 +226,29 @@ public final class QuestManager extends BasePlayerManager {
             this.sendGivingRecords();
         }
 
-        List<GameMainQuest> activeQuests = getActiveMainQuests();
-        List<GameQuest> activeSubs = new ArrayList<>(activeQuests.size());
-        for (GameMainQuest quest : activeQuests) {
-            List<Position> rewindPos = quest.rewind(); // <pos, rotation>
-            var activeQuest = quest.getActiveQuests();
-            if (rewindPos != null) {
-                getPlayer().getPosition().set(rewindPos.get(0));
-                getPlayer().getRotation().set(rewindPos.get(1));
-            }
-            if (activeQuest != null && rewindPos != null) {
-                // activeSubs.add(activeQuest);
-                // player.sendPacket(new PacketQuestProgressUpdateNotify(activeQuest));
+        for (var quest : getActiveMainQuests()) {
+            // A replay may start midway through a chapter. Going back to a normal
+            // checkpoint on login can discard that step or restart its dialogue.
+            if (!quest.isReplaying()) {
+                var rewindPos = quest.rewind();
+                if (rewindPos != null) {
+                    getPlayer().getPosition().set(rewindPos.get(0));
+                    getPlayer().getRotation().set(rewindPos.get(1));
+                }
             }
             quest.checkProgress();
         }
 
         if (this.player.getActivityManager() != null)
             this.player.getActivityManager().triggerActivityConditions();
+    }
+
+    public void sendSkippedChapterStarts() {
+        for (var main : getActiveMainQuests()) {
+            main.getActiveQuests().stream()
+                    .max(Comparator.comparingInt(q -> q.getQuestData().getOrder()))
+                    .ifPresent(GameQuest::sendSkippedChapterStart);
+        }
     }
 
     public void onTick() {
@@ -420,36 +424,50 @@ public final class QuestManager extends BasePlayerManager {
     public GameMainQuest addMainQuest(QuestData questConfig) {
         var mainQuest = new GameMainQuest(getPlayer(), questConfig.getMainId());
         this.getMainQuests().put(mainQuest.getParentQuestId(), mainQuest);
-        this.getPlayer().sendPacket(new PacketFinishedParentQuestUpdateNotify(mainQuest));
 
         return mainQuest;
     }
 
-    public GameQuest addQuest(int questId) {
-        var questConfig = GameData.getQuestDataMap().get(questId);
-        if (questConfig == null) {
-            return null;
+    public synchronized GameQuest addQuest(int questId) {
+        var data = GameData.getQuestDataMap().get(questId);
+        if (data == null || !GameData.getMainQuestDataMap().containsKey(data.getMainId())) return null;
+        var main = getMainQuestById(data.getMainId());
+        var existing = main == null ? null : main.getChildQuestById(questId);
+        if (existing != null && main.isActive()
+                && existing.getState() == QuestState.QUEST_STATE_UNFINISHED) {
+            // Reissuing /quest add is also useful to repair a stale client list.
+            existing.sendStart();
+            existing.sendSkippedChapterStart();
+            return existing;
         }
 
-        return this.addQuest(questConfig);
+        boolean replay = main != null && (!main.isActive() || main.isReplaying());
+        if (replay) {
+            if (existing == null) return null;
+            main.beginReplay(existing);
+        } else if (existing != null && existing.getState() != QuestState.QUEST_STATE_UNSTARTED) {
+            existing.clearProgress(false);
+        }
+        var quest = addQuest(data);
+        if (replay && quest != null) {
+            // Replace the old terminal and downstream entries in the client's cache.
+            player.sendPacket(new PacketQuestListNotify(player));
+        }
+        if (quest != null) quest.sendSkippedChapterStart();
+        return quest;
     }
 
-    public GameQuest addQuest(@Nonnull QuestData questConfig) {
-        // Main quest
-        var mainQuest = this.getMainQuestById(questConfig.getMainId());
-
-        // Create main quest if it doesnt exist
-        if (mainQuest == null) {
-            mainQuest = addMainQuest(questConfig);
+    /** Automatic acceptance must never reopen a completed quest or repeat start actions. */
+    public synchronized GameQuest addQuest(@Nonnull QuestData data) {
+        var main = getMainQuestById(data.getMainId());
+        if (main == null) {
+            if (!GameData.getMainQuestDataMap().containsKey(data.getMainId())) return null;
+            main = addMainQuest(data);
         }
-
-        // Sub quest
-        var quest = mainQuest.getChildQuestById(questConfig.getSubId());
-        // Forcefully start
+        if (!main.isActive()) return null;
+        var quest = main.getChildQuestById(data.getSubId());
+        if (quest == null || quest.getState() != QuestState.QUEST_STATE_UNSTARTED) return null;
         quest.start();
-        // Check conditions.
-        this.checkQuestAlreadyFulfilled(quest);
-
         return quest;
     }
 
@@ -473,6 +491,17 @@ public final class QuestManager extends BasePlayerManager {
         // }
     }
 
+    // Order each player's events without blocking a worker on other players.
+    // A successor must be accepted before the same state change is checked as content.
+    private CompletableFuture<Void> pendingEvents = CompletableFuture.completedFuture(null);
+
+    synchronized void queueAction(Runnable action) {
+        pendingEvents = pendingEvents.thenRunAsync(action, eventExecutor).exceptionally(error -> {
+            Grasscutter.getLogger().warn("Quest event failed for player {}", player.getUid(), error);
+            return null;
+        });
+    }
+
     public void queueEvent(QuestCond condType, int... params) {
         queueEvent(condType, "", params);
     }
@@ -482,15 +511,14 @@ public final class QuestManager extends BasePlayerManager {
     }
 
     public void queueEvent(QuestContent condType, String paramStr, int... params) {
-        if(params.length>0) {
-            if(condType==QuestContent.QUEST_CONTENT_MONSTER_DIE)
-                emu.grasscutter.game.player.InvestigationProgress50.record(player,"TRIGGER_MONSTER_DIE",params[0],1);
+        if (params.length > 0 && condType == QuestContent.QUEST_CONTENT_MONSTER_DIE) {
+            InvestigationProgress50.record(player, "TRIGGER_MONSTER_DIE", params[0], 1);
         }
-        eventExecutor.submit(() -> triggerEvent(condType, paramStr, params));
+        queueAction(() -> triggerEvent(condType, paramStr, params));
     }
 
     public void queueEvent(QuestCond condType, String paramStr, int... params) {
-        eventExecutor.submit(() -> triggerEvent(condType, paramStr, params));
+        queueAction(() -> triggerEvent(condType, paramStr, params));
     }
 
     public void triggerEvent(QuestCond condType, String paramStr, int... params) {
@@ -512,7 +540,17 @@ public final class QuestManager extends BasePlayerManager {
                     acceptProgressLists.putIfAbsent(questData.getId(), new int[acceptCond.size()]);
                     for (int i = 0; i < acceptCond.size(); i++) {
                         val condition = acceptCond.get(i);
-                        if (condition.getType() == condType) {
+                        // Persistent prerequisites may already hold when this quest first
+                        // becomes a candidate (e.g. level, or another quest not finished).
+                        boolean persistent = switch (condition.getType()) {
+                            case QUEST_COND_STATE_EQUAL, QUEST_COND_STATE_NOT_EQUAL,
+                                    QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER, QUEST_COND_OPEN_STATE_EQUAL,
+                                    QUEST_COND_QUEST_VAR_EQUAL, QUEST_COND_QUEST_VAR_GREATER,
+                                    QUEST_COND_QUEST_VAR_LESS, QUEST_COND_QUEST_GLOBAL_VAR_EQUAL,
+                                    QUEST_COND_QUEST_GLOBAL_VAR_GREATER, QUEST_COND_QUEST_GLOBAL_VAR_LESS -> true;
+                            default -> false;
+                        };
+                        if (condition.getType() == condType || persistent) {
                             boolean result =
                                     questSystem.triggerCondition(owner, questData, condition, paramStr, params);
                             acceptProgressLists.get(questData.getId())[i] = result ? 1 : 0;
@@ -547,8 +585,7 @@ public final class QuestManager extends BasePlayerManager {
                         }
                     }
 
-                    if (shouldAccept) {
-                        GameQuest quest = owner.getQuestManager().addQuest(questData);
+                    if (shouldAccept && addQuest(questData) != null) {
                         Grasscutter.getLogger().debug("Added quest {}", questData.getSubId());
                     }
                 });
@@ -566,7 +603,7 @@ public final class QuestManager extends BasePlayerManager {
 
         List<GameMainQuest> checkMainQuests =
                 this.getMainQuests().values().stream()
-                        .filter(i -> i.getState() != ParentQuestState.PARENT_QUEST_STATE_FINISHED)
+                        .filter(GameMainQuest::isActive)
                         .toList();
         for (GameMainQuest mainQuest : checkMainQuests) {
             mainQuest.tryFailSubQuests(condType, paramStr, params);
@@ -574,52 +611,75 @@ public final class QuestManager extends BasePlayerManager {
         }
     }
 
-    /**
-     * TODO maybe trigger them delayed to allow basic communication finish first TODO move content
-     * checks to use static informations where possible to allow direct already fulfilled checking
-     *
-     * @param quest The ID of the quest.
-     */
+    /** Check conditions that can already hold when the quest is accepted. */
     public void checkQuestAlreadyFulfilled(GameQuest quest) {
-        Grasscutter.getThreadPool()
-                .submit(
-                        () -> {
-                            for (var condition : quest.getQuestData().getFinishCond()) {
-                                switch (condition.getType()) {
-                                    case QUEST_CONTENT_OBTAIN_ITEM, QUEST_CONTENT_ITEM_LESS_THAN -> {
-                                        // check if we already own enough of the item
-                                        var item = getPlayer().getInventory().getItemByGuid(condition.getParam()[0]);
-                                        queueEvent(
-                                                condition.getType(),
-                                                condition.getParam()[0],
-                                                item != null ? item.getCount() : 0);
-                                    }
-                                    case QUEST_CONTENT_UNLOCK_TRANS_POINT -> {
-                                        var scenePoints =
-                                                getPlayer().getUnlockedScenePoints().get(condition.getParam()[0]);
-                                        if (scenePoints != null && scenePoints.contains(condition.getParam()[1])) {
-                                            queueEvent(
-                                                    condition.getType(), condition.getParam()[0], condition.getParam()[1]);
-                                        }
-                                    }
-                                    case QUEST_CONTENT_UNLOCK_AREA -> {
-                                        var sceneAreas =
-                                                getPlayer().getUnlockedSceneAreas().get(condition.getParam()[0]);
-                                        if (sceneAreas != null && sceneAreas.contains(condition.getParam()[1])) {
-                                            queueEvent(
-                                                    condition.getType(), condition.getParam()[0], condition.getParam()[1]);
-                                        }
-                                    }
-                                    case QUEST_CONTENT_PLAYER_LEVEL_UP -> queueEvent(
-                                            condition.getType(), player.getLevel());
-                                }
-                            }
-                        });
+        queueAction(() -> {
+            if (quest.getState() != QuestState.QUEST_STATE_UNFINISHED
+                    || getQuestById(quest.getSubQuestId()) != quest) return;
+            if (!GAME_OPTIONS.questing.enabled) {
+                var talk = parallelTalk(quest);
+                if (talk != null) addQuest(talk);
+            }
+            for (var condition : quest.getQuestData().getFinishCond()) {
+                switch (condition.getType()) {
+                    case QUEST_CONTENT_OBTAIN_ITEM, QUEST_CONTENT_ITEM_LESS_THAN -> {
+                        // check if we already own enough of the item
+                        int itemId = condition.getParam()[0];
+                        queueEvent(condition.getType(), itemId, player.getInventory().getItemCountById(itemId));
+                    }
+                    case QUEST_CONTENT_UNLOCK_TRANS_POINT -> {
+                        var scenePoints =
+                                getPlayer().getUnlockedScenePoints().get(condition.getParam()[0]);
+                        if (scenePoints != null && scenePoints.contains(condition.getParam()[1])) {
+                            queueEvent(
+                                    condition.getType(), condition.getParam()[0], condition.getParam()[1]);
+                        }
+                    }
+                    case QUEST_CONTENT_UNLOCK_AREA -> {
+                        var sceneAreas =
+                                getPlayer().getUnlockedSceneAreas().get(condition.getParam()[0]);
+                        if (sceneAreas != null && sceneAreas.contains(condition.getParam()[1])) {
+                            queueEvent(
+                                    condition.getType(), condition.getParam()[0], condition.getParam()[1]);
+                        }
+                    }
+                    case QUEST_CONTENT_PLAYER_LEVEL_UP -> queueEvent(
+                            condition.getType(), player.getLevel());
+                }
+            }
+        });
+    }
+
+    // The sandbox export linearizes some optional event plot triggers. In 40163,
+    // the hidden trigger 4016329 fails when the visible dialogue 4016305 finishes.
+    // Both have to be available at the destination. Do not complete either here.
+    private QuestData parallelTalk(GameQuest quest) {
+        var plot = quest.getQuestData();
+        if (!"QUEST_HIDDEN".equals(plot.getShowType()) || plot.getFinishCond().size() != 1
+                || plot.getFailCond().size() != 1 || !plot.getFinishExec().isEmpty()) return null;
+        var finish = plot.getFinishCond().get(0);
+        var fail = plot.getFailCond().get(0);
+        if (finish.getType() != QuestContent.QUEST_CONTENT_FINISH_PLOT
+                || finish.getParam()[0] != plot.getId()
+                || fail.getType() != QuestContent.QUEST_CONTENT_QUEST_STATE_EQUAL
+                || fail.getParam()[1] != QuestState.QUEST_STATE_FINISHED.getValue()) return null;
+        var main = GameData.getMainQuestDataMap().get(plot.getMainId());
+        var talk = GameData.getQuestDataMap().get(fail.getParam()[0]);
+        if (main == null || main.getType() != QuestType.EQ || talk == null
+                || talk.getMainId() != plot.getMainId() || talk.getOrder() != plot.getOrder() + 1
+                || !"QUEST_SHOW".equals(talk.getShowType()) || talk.getAcceptCond().size() != 1
+                || talk.getFinishCond().size() != 1
+                || talk.getFinishCond().get(0).getType() != QuestContent.QUEST_CONTENT_COMPLETE_TALK)
+            return null;
+        var accept = talk.getAcceptCond().get(0);
+        return accept.getType() == QuestCond.QUEST_COND_STATE_EQUAL
+                && accept.getParam()[0] == plot.getId()
+                && accept.getParam()[1] == QuestState.QUEST_STATE_FINISHED.getValue() ? talk : null;
     }
 
     public List<QuestGroupSuite> getSceneGroupSuite(int sceneId) {
         return getMainQuests().values().stream()
-                .filter(i -> i.getState() != ParentQuestState.PARENT_QUEST_STATE_FINISHED)
+                .filter(GameMainQuest::isActive)
                 .map(GameMainQuest::getQuestGroupSuites)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
@@ -648,13 +708,14 @@ public final class QuestManager extends BasePlayerManager {
             }
 
             if (!cancelAdd) {
+                mainQuest.resumeLegacyReplay();
                 this.getMainQuests().put(mainQuest.getParentQuestId(), mainQuest);
             }
         }
     }
 
     public List<GameMainQuest> getActiveMainQuests() {
-        return getMainQuests().values().stream().filter(p -> !p.isFinished()).toList();
+        return getMainQuests().values().stream().filter(GameMainQuest::isActive).toList();
     }
 
     /**
