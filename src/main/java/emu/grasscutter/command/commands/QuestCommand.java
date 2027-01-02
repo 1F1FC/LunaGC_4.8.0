@@ -2,16 +2,19 @@ package emu.grasscutter.command.commands;
 
 import static emu.grasscutter.utils.lang.Language.translate;
 
+import emu.grasscutter.Grasscutter;
 import emu.grasscutter.command.*;
 import emu.grasscutter.game.player.Player;
 import emu.grasscutter.game.quest.GameQuest;
+import emu.grasscutter.game.quest.QuestBatch;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Command(
         label = "quest",
         aliases = {"q"},
-        usage = {"(add|finish|running|talking|debug|triggers|grouptriggers) [<questId>]", "dungeons", "list"},
+        usage = {"(add|retry|running|talking|debug|triggers|grouptriggers) <questId>",
+                "finish <questId>", "finish current", "finish all", "finish summer", "dungeons", "list"},
         permission = "player.quest",
         permissionTargeted = "player.quest.others")
 public final class QuestCommand implements CommandHandler {
@@ -24,7 +27,31 @@ public final class QuestCommand implements CommandHandler {
             return;
         }
 
-        var cmd = args.get(0).toLowerCase();
+        var cmd = args.get(0).toLowerCase(Locale.ROOT);
+        if (cmd.equals("finish")) {
+            if (args.size() != 2) {
+                sendUsageMessage(sender);
+                return;
+            }
+            var scope = switch (args.get(1).toLowerCase(Locale.ROOT)) {
+                case "current", "当前" -> QuestBatch.CURRENT;
+                case "all", "全部" -> QuestBatch.ALL;
+                case "summer", "欢夏" -> QuestBatch.SUMMER;
+                default -> null;
+            };
+            if (scope != null) {
+                targetPlayer.getQuestManager().finishQuests(scope).whenComplete((result, error) -> {
+                    if (error != null) {
+                        Grasscutter.getLogger().error("Quest batch {} failed for UID {}", scope, targetPlayer.getUid(), error);
+                        CommandHandler.sendTranslatedMessage(sender, "commands.quest.batch_failed");
+                    } else {
+                        CommandHandler.sendTranslatedMessage(sender, "commands.quest.batch_finished",
+                                result.parents(), result.children());
+                    }
+                });
+                return;
+            }
+        }
         int questId = -1;
 
         if (!SINGLE_ARG.contains(cmd)) {
@@ -37,6 +64,17 @@ public final class QuestCommand implements CommandHandler {
         }
 
         switch (cmd) {
+            case "retry", "重试" -> {
+                if (args.size() != 2) {
+                    sendUsageMessage(sender);
+                    return;
+                }
+                var scene = targetPlayer.getScene();
+                var event = scene == null ? null : scene.getFairyTalesQuests();
+                boolean sent = event != null && event.retry(targetPlayer, questId);
+                CommandHandler.sendTranslatedMessage(sender,
+                        sent ? "commands.quest.retry_sent" : "commands.quest.retry_unavailable", questId);
+            }
             case "add" -> {
                 var quest = targetPlayer.getQuestManager().addQuest(questId);
 

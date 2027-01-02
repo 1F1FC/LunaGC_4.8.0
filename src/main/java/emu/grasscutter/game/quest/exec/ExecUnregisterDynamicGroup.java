@@ -13,8 +13,6 @@ public class ExecUnregisterDynamicGroup extends QuestExecHandler {
     @Override
     public boolean execute(GameQuest quest, QuestData.QuestExecParam condition, String... paramStr) {
         val groupId = Integer.parseInt(paramStr[0]);
-        val unknownParam =
-                Integer.parseInt(paramStr[1]); // TODO: Goes from 0 to 1, maybe is a boolean. Investigate
         val scene = quest.getOwner().getScene();
 
         Grasscutter.getLogger().debug("Unregistering group {}", groupId);

@@ -94,7 +94,10 @@ public final class PlayerProgressManager extends BasePlayerDataManager {
             this.player.getUnlockedSceneAreas(3).add(1);
             // Allow the player to visit all areas.
             this.setOpenState(47, 1, true);
-            this.player.sendPacket(new PacketQuestListUpdateNotify(this.player));
+            // Login sends the same statue states in the initial quest list. Avoid
+            // queuing a child update ahead of its parent history on large saves.
+            if (!QuestProgressPackets.compactHistory(this.player))
+                this.player.sendPacket(new PacketQuestListUpdateNotify(this.player));
         }
     }
 

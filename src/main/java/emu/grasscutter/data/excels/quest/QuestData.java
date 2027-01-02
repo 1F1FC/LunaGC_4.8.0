@@ -50,8 +50,11 @@ public class QuestData extends GameResource {
     }
 
     public void onLoad() {
+        emu.grasscutter.game.quest.FairyTalesQuest48.normalize(this);
         this.acceptCond = acceptCond.stream().filter(p -> p.getType() != null).toList();
-        this.finishCond = finishCond.stream().filter(p -> p.getType() != null).toList();
+        this.finishCond = finishCond.stream().filter(p -> p.getType() != null)
+                .filter(p -> p.getType() != QuestContent.QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE
+                        || mainId == 40164 || mainId == 79067).toList();
         this.failCond = failCond.stream().filter(p -> p.getType() != null).toList();
 
         this.beginExec = beginExec.stream().filter(p -> p.type != null).toList();
@@ -60,7 +63,13 @@ public class QuestData extends GameResource {
 
         if (this.acceptCondComb == null) this.acceptCondComb = LogicType.LOGIC_NONE;
 
-        if (this.finishCondComb == null) this.finishCondComb = LogicType.LOGIC_NONE;
+        if (this.finishCondComb == null) {
+            // Each statue has its own talk, and both offerings are required.
+            this.finishCondComb = switch (subId) {
+                case 7906010, 7906029, 7906015 -> LogicType.LOGIC_AND;
+                default -> LogicType.LOGIC_NONE;
+            };
+        }
 
         if (this.failCondComb == null) this.failCondComb = LogicType.LOGIC_NONE;
 

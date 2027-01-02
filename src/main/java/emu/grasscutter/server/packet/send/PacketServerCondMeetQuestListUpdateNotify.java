@@ -9,6 +9,15 @@ import java.util.List;
 
 public class PacketServerCondMeetQuestListUpdateNotify extends BasePacket {
 
+    /** Change one client condition without replacing the player's quest list. */
+    public PacketServerCondMeetQuestListUpdateNotify(int questId, boolean active) {
+        super(PacketOpcodes.ServerCondMeetQuestListUpdateNotify);
+        var update = ServerCondMeetQuestListUpdateNotify.newBuilder();
+        if (active) update.addAddQuestIdList(questId);
+        else update.addDelQuestIdList(questId);
+        this.setData(update);
+    }
+
     public PacketServerCondMeetQuestListUpdateNotify(Player player) {
         super(PacketOpcodes.ServerCondMeetQuestListUpdateNotify);
 

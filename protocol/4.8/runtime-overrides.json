@@ -1,5 +1,6 @@
 {
   "types": {
+    "MovingPlatformType": "IHNANEHNAEN",
     "BuyResinReq": "MDPMENALDHO",
     "BuyResinRsp": "IHDPAOGENGJ",
     "ResinChangeNotify": "FNMGMFNOELM",

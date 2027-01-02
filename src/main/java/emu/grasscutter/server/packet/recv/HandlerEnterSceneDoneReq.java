@@ -13,7 +13,9 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
     public void handle(GameSession session, byte[] header, byte[] payload) throws Exception {
         var player = session.getPlayer();
 
-        // Finished loading
+        // Do not start the Simulanka actor recovery before client UI/Lua initialization.
+        var event = player.getScene().getFairyTalesQuests();
+        if (event != null) event.beginLoading(player);
         player.setSceneLoadState(SceneLoadState.LOADED);
 
         // Done
@@ -53,6 +55,7 @@ public class HandlerEnterSceneDoneReq extends PacketHandler {
 
         // Rsp
         session.send(new PacketEnterSceneDoneRsp(player));
+        emu.grasscutter.game.quest.FairyTalesQuest48.entered(player);
 
         // The 4.8 handbook consumes an initial domain list even before issuing a query.
         // Supply the main-world catalog after the client finishes initializing its scene data.

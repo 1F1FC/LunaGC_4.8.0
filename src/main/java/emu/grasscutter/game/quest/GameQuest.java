@@ -169,6 +169,15 @@ public class GameQuest {
     public void setConfig(QuestData config) {
         if (config == null || getSubQuestId() != config.getId()) return;
         this.questData = config;
+        // v156 discarded unsupported item/scene conditions before sizing the saved array.
+        if (FairyTalesQuest48.supports(mainQuestId)
+                && (finishProgressList == null || finishProgressList.length != config.getFinishCond().size())) {
+            finishProgressList = new int[config.getFinishCond().size()];
+        }
+        if (mainQuestId == 79060 && getSubQuestId() == 7906002
+                && (failProgressList == null || failProgressList.length != config.getFailCond().size())) {
+            failProgressList = new int[config.getFailCond().size()];
+        }
     }
 
     public void setFinishProgress(int index, int value) {
@@ -226,6 +235,17 @@ public class GameQuest {
         return true;
     }
 
+    // A GM batch writes completion only. Never start the quest or execute its rewards and scripts.
+    void markFinished(GameQuest prior, int now) {
+        state = QuestState.QUEST_STATE_FINISHED;
+        acceptTime = prior != null && prior.acceptTime > 0 ? prior.acceptTime : now;
+        startTime = prior != null && prior.startTime > 0 ? prior.startTime : acceptTime;
+        startGameDay = prior != null ? prior.startGameDay : 0;
+        finishTime = prior != null && prior.state == QuestState.QUEST_STATE_FINISHED && prior.finishTime > 0
+                ? prior.finishTime : now;
+        Arrays.fill(finishProgressList, 1);
+    }
+
     public void finish() {
         // Call PlayerCompleteQuestEvent.
         var event = new PlayerCompleteQuestEvent(this.getOwner(), this);
@@ -257,6 +277,7 @@ public class GameQuest {
         this.getQuestData()
                 .getFinishExec()
                 .forEach(e -> getOwner().getServer().getQuestSystem().triggerExec(this, e, e.getParam()));
+        FairyTalesQuest48.afterFinish(this);
         this.triggerStateEvents();
         // Some other objectives reference this step as their plot ID.
         getOwner().getQuestManager().queueEvent(QuestContent.QUEST_CONTENT_FINISH_PLOT, subQuestId, 0);

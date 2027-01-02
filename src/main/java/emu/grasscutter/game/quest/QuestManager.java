@@ -24,7 +24,7 @@ import lombok.*;
 public final class QuestManager extends BasePlayerManager {
     @Getter private final Player player;
 
-    @Getter private final Int2ObjectMap<GameMainQuest> mainQuests;
+    @Getter private volatile Int2ObjectMap<GameMainQuest> mainQuests;
     @Getter private Int2ObjectMap<int[]> acceptProgressLists;
     @Getter private final List<Integer> loggedQuests;
 
@@ -229,7 +229,10 @@ public final class QuestManager extends BasePlayerManager {
         for (var quest : getActiveMainQuests()) {
             // A replay may start midway through a chapter. Going back to a normal
             // checkpoint on login can discard that step or restart its dialogue.
-            if (!quest.isReplaying()) {
+            // Preserve live event steps across reconnects, including time gates and story scenes.
+            if (FairyTalesQuest48.supports(quest.getParentQuestId())) {
+                FairyTalesQuest48.resume(quest);
+            } else if (!quest.isReplaying()) {
                 var rewindPos = quest.rewind();
                 if (rewindPos != null) {
                     getPlayer().getPosition().set(rewindPos.get(0));
@@ -273,9 +276,11 @@ public final class QuestManager extends BasePlayerManager {
         this.lastDayCheck = currentDays;
         this.lastHourCheck = currentHours;
 
-        player
-                .getActiveQuestTimers()
-                .forEach(
+        Set<Integer> timers;
+        synchronized (this) {
+            timers = Set.copyOf(player.getActiveQuestTimers());
+        }
+        timers.forEach(
                         mainQuestId -> {
                             if (checkHours) {
                                 this.queueEvent(QuestCond.QUEST_COND_TIME_VAR_GT_EQ, mainQuestId);
@@ -451,7 +456,7 @@ public final class QuestManager extends BasePlayerManager {
         var quest = addQuest(data);
         if (replay && quest != null) {
             // Replace the old terminal and downstream entries in the client's cache.
-            player.sendPacket(new PacketQuestListNotify(player));
+            PacketQuestListNotify.send(player);
         }
         if (quest != null) quest.sendSkippedChapterStart();
         return quest;
@@ -495,6 +500,26 @@ public final class QuestManager extends BasePlayerManager {
     // A successor must be accepted before the same state change is checked as content.
     private CompletableFuture<Void> pendingEvents = CompletableFuture.completedFuture(null);
 
+    /** Serialize with quest events, but do not block the game session thread on database writes. */
+    public synchronized CompletableFuture<QuestBatch.Result> finishQuests(QuestBatch scope) {
+        var targets = scope.targets(this);
+        var result = pendingEvents.thenApplyAsync(ignored ->
+                QuestBatch.finish(this, targets, DatabaseHelper::saveQuestBatch), eventExecutor);
+        pendingEvents = result.handle((value, error) -> null);
+        return result;
+    }
+
+    // Called under this manager's lock after a successful write. Readers see either complete map.
+    void publishFinished(List<GameMainQuest> changed) {
+        var updated = new Int2ObjectOpenHashMap<>(mainQuests);
+        for (var main : changed) {
+            updated.put(main.getParentQuestId(), main);
+            player.getActiveQuestTimers().remove(main.getParentQuestId());
+            for (int subId : main.getChildQuests().keySet()) acceptProgressLists.remove(subId);
+        }
+        mainQuests = updated;
+    }
+
     synchronized void queueAction(Runnable action) {
         pendingEvents = pendingEvents.thenRunAsync(action, eventExecutor).exceptionally(error -> {
             Grasscutter.getLogger().warn("Quest event failed for player {}", player.getUid(), error);
@@ -523,7 +548,7 @@ public final class QuestManager extends BasePlayerManager {
 
     public void triggerEvent(QuestCond condType, String paramStr, int... params) {
         Grasscutter.getLogger().trace("Trigger Event {}, {}, {}", condType, paramStr, params);
-        var potentialQuests = GameData.getQuestDataByConditions(condType, params[0], paramStr);
+        var potentialQuests = GameData.getQuestDataByConditions(condType, params.length == 0 ? 0 : params[0], paramStr);
         if (potentialQuests == null) {
             return;
         }
@@ -620,6 +645,7 @@ public final class QuestManager extends BasePlayerManager {
                 var talk = parallelTalk(quest);
                 if (talk != null) addQuest(talk);
             }
+            FairyTalesQuest48.recheck(quest);
             for (var condition : quest.getQuestData().getFinishCond()) {
                 switch (condition.getType()) {
                     case QUEST_CONTENT_OBTAIN_ITEM, QUEST_CONTENT_ITEM_LESS_THAN -> {

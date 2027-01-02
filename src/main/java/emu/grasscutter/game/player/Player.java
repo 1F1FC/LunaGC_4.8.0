@@ -1645,9 +1645,9 @@ public class Player implements PlayerHook, FieldFetch {
 
         this.getProgressManager().onPlayerLogin();
 
-        session.send(new PacketFinishedParentQuestNotify(this));
+        PacketFinishedParentQuestNotify.send(this);
         session.send(new PacketBattlePassAllDataNotify(this));
-        session.send(new PacketQuestListNotify(this));
+        PacketQuestListNotify.send(this);
         getQuestManager().sendSkippedChapterStarts();
         emu.grasscutter.net.proto48.ActivityEntryMessages48.sendSchedule(this);
         FountainOffering48.sendSnapshot(this);

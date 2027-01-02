@@ -1,6 +1,7 @@
 package emu.grasscutter.server.packet.recv;
 
 import emu.grasscutter.data.GameData;
+import emu.grasscutter.game.quest.*;
 import emu.grasscutter.game.world.Position;
 import emu.grasscutter.net.packet.*;
 import emu.grasscutter.net.proto.QuestTransmitReqOuterClass.QuestTransmitReq;
@@ -17,7 +18,16 @@ public class HandlerQuestTransmitReq extends PacketHandler {
 
         var posAndRot = new ArrayList<Position>();
         boolean result = false;
-        if (mainQuest.hasTeleportPosition(req.getQuestId(), posAndRot)) {
+        var player = session.getPlayer();
+        var id = req.getQuestId();
+        if (FairyTalesQuest48.supports(id / 100)) {
+            var step = mainQuest == null ? null : mainQuest.getChildQuestById(id);
+            var point = QuestPoint48.transmit(id, req.getPointId());
+            if (step != null && point != null && mainQuest.isActive() && !player.isInMultiplayer()
+                    && FairyTalesQuest48.canTransmit(step)) {
+                result = player.getWorld().transferPlayerToScene(player, point.scene(), point.pos());
+            }
+        } else if (mainQuest != null && mainQuest.hasTeleportPosition(id, posAndRot)) {
             var sceneId =
                     GameData.getTeleportDataMap()
                             .get(req.getQuestId())
