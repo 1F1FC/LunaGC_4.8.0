@@ -5,11 +5,13 @@ import emu.grasscutter.data.GameData;
 import emu.grasscutter.game.quest.enums.QuestType;
 import java.util.*;
 import lombok.Data;
+import lombok.Getter;
 
 public class MainQuestData {
     private int id;
     private int ICLLDPJFIMA;
     private int series;
+    @Getter private int chapterId;
     private QuestType type;
 
     private long titleTextMapHash;
